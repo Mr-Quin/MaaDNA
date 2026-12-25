@@ -16,6 +16,7 @@ from src.inventory.catalog import corrected
 from src.inventory.farm import Farm
 from src.inventory.goals import section, unfinished_reading
 from src.inventory.match import alike
+from src.inventory.ranks import ranked
 from src.inventory.store import Store
 from src.nav import World
 from src.run.job import Failed, Lost, Unplayable
@@ -33,7 +34,7 @@ class Field:
 
     @property
     def data(self):
-        return corrected(self.store.data)
+        return corrected(ranked(self.store.data))
 
 
 NOW = Field()

@@ -119,7 +119,24 @@ Seen on every category unless marked otherwise.
 - **The rows under 获取途径 are links.** 命运纺锤 opens a purchase window at once, 夜航手册 and 铸造 leave the page. The scan clicks the grid only.
 - 获取途径 as worded there: 铸造（可铸造：n）; 密函：… 持有数：n; 夜航手册 Lv.n (any stage of that level); an enemy with a level, such as 浴血 精锐士官 Lv.70 (the night book stage of that name; see 夜航手册 below for the page it is on); 委托：…; 命运纺锤 (a shop); 重铸回收器概率获取 (by chance when recycling). White and event ones may list none.
 - One notch moves the grid about .219 of a row. Scroll by a distance that is not close to whole rows: with names repeating, that is the only way to tell a scroll that did nothing. The cursor hides the label under it, so the scan scrolls with the cursor between two columns.
-- From guides, not checked in the game: a gold one goes from +5 to +10 by using up copies of itself, 1, 1, 2, 2 and 3, so ten copies in all.
+- 魔之匣 never shows how far a gold one has been raised past +5. That is on the equip page, see 整备 below.
+
+## 整备 (what characters wear, and the 增幅 of gold 魔之楔)
+
+`src/inventory/ranks.py` reads the 增幅 here. All of this was seen in the game unless it says otherwise.
+
+- A gold 魔之楔 has five diamonds. Each 增幅 fills one and raises the highest level by one, so +6 is one diamond and +10 is all five. Purple ones and below have no diamonds and stop at +5.
+- Every copy has its own level: the same one can be held at +10, at +6 and at +0 at once. From guides, not checked: the five steps use up 1, 1, 2, 2 and 3 copies, so ten copies in all.
+- Main menu → 整备 opens on 角色, with the character of the team. 「魔之楔」 at (.772, .753) opens the equip page. Its title is 魔之楔/NAME.
+- The left strip of the equip page has up to four portraits with LV. under them: the character, the melee weapon, the ranged weapon and the 同律武器. Characters outside the team show only themselves. The 同律武器 page is reachable only here. No character with a 近战同律武器 was seen.
+- The list at the bottom holds every copy this character or weapon can use, also those others wear, but not those it wears itself. Order: rarity, level, cost. Gold weapon ones fit every weapon of their class. Gold character ones fit all characters or one element, so one character per element, a melee, a ranged and a 同律 weapon cover everything.
+- Left click only selects and opens the description on the right. **Right click equips and V is 增幅.** The buttons under the description (卸下, 快捷装配, 增幅) and 自动装配 and 调整槽位趋向 change the player's gear.
+- The same gold one can be worn twice, so two slots can look exactly alike.
+- Some names have a small icon in front of them that OCR reads as a character: 「永羽蛇之决断」.
+- At (.772, .753), where 整备 has its 「魔之楔」 button, the equip page shows nothing to click. What a click there does was not tried.
+- Not known: what a click on an empty place in the list does. A list without any 魔之楔 below +5 therefore ends as not read.
+- 「隐藏冲突魔之楔」 at (.985, .76) hides part of the list when ticked.
+- The round button under the portraits of 整备, (.042, .847), opens 替换角色/NAME with element filters down the left. Clicking a character only looks at it. **出战 at (.85, .84) puts it in the team.** Esc goes back one page at a time.
 
 ## 陈列室 (which characters and weapons exist)
 

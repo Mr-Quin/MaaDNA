@@ -187,9 +187,9 @@ def number(pattern, text):
     return int(found[1]) if found else None
 
 
-def color(scr):
+def color(scr, title=TITLE):
     h, w = scr.img.shape[:2]
-    x0, y0, x1, y1 = TITLE
+    x0, y0, x1, y1 = title
     hsv = cv2.cvtColor(scr.img[round(y0 * h) : round(y1 * h), round(x0 * w) : round(x1 * w), :3], cv2.COLOR_BGR2HSV).reshape(-1, 3)
     text = hsv[hsv[:, 2] > 150]
     if len(text) < 60:

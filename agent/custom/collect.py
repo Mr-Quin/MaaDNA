@@ -1,4 +1,4 @@
-"""魔之楔清单和角色、武器清单。该做哪一步由 src/inventory/ 里的 Collection 和 Gallery 决定，点击都在流水线里。"""
+"""魔之楔清单、魔之楔的增幅和角色、武器清单。该做哪一步由 src/inventory/ 里的 Collection、Ranks 和 Gallery 决定，点击都在流水线里。"""
 
 import json
 import os
@@ -16,7 +16,7 @@ from custom.report import publish
 from custom.screen import FrameClock, look
 from device import Reader
 from src.device import anticheat
-from src.inventory import roster, wedges
+from src.inventory import ranks, roster, wedges
 from src.inventory.collection import Collection
 from src.inventory.farm import filled
 from src.inventory.gallery import Gallery
@@ -52,6 +52,7 @@ class Desk:
 
 WEDGES = Desk('wedges', 'tab', wedges.read_page, Collection)
 ROSTER = Desk('roster', 'kind', lambda scr, line: roster.read_page(scr, line, ROSTER.known), Gallery)
+RANKS = Desk('wedge_ranks', 'group', ranks.read_page, ranks.Ranks)
 
 
 class ScanStep(CustomRecognition):
@@ -141,6 +142,44 @@ class ScanDone(CustomAction):
         if not brief:
             for line in summary(self.desk, store.data[self.desk.section]['items']):
                 say(context, line)
+        publish(store)
+        return True
+
+
+class StartRanks(CustomAction):
+    def __init__(self, data):
+        super().__init__()
+        self.path = os.path.join(data, 'inventory', 'inventory.json')
+
+    @reported
+    def run(self, context, argv):
+        store = Store(self.path)
+        if not store.items('wedges'):
+            raise Failed('还没有魔之楔清单。请将「更新范围」设为「全部」后重新运行')
+        RANKS.start(store, items=store.items('wedges'))
+        return True
+
+
+class RanksDone(CustomAction):
+    @reported
+    def run(self, context, argv):
+        job, store = RANKS.job, RANKS.store
+        RANKS.start(None)
+        context.tasker.clear_cache()
+        for panel in job.doubts:
+            trace.line(f'未能确认是哪一个魔之楔：{replace(panel, look=None)}')
+        found = job.found()
+        for group, items in found:
+            store.put_part('wedge_ranks', 'group', group, None, items)
+        if job.problem:
+            raise Failed(f'{job.problem}。任务已停止，请在游戏中确认')
+        if json.loads(argv.custom_action_param or 'null') == 'lost':
+            raise Failed('在整备界面长时间没有进展，任务已停止。请返回大世界后重试')
+        grown = [i for _, items in found for i in items if i['rank']]
+        full = sum(i['rank'] == ranks.TOP for i in grown)
+        say(context, f'已增幅的金色魔之楔 {len(grown)} 种，其中满级 {full} 种')
+        if missed := sorted(job.wanted - job.done):
+            say(context, f'以下类型的增幅未能读取：{"、".join(ranks.title(g) for g in missed)}')
         publish(store)
         return True
 

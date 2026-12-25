@@ -25,6 +25,7 @@ from collections import Counter
 
 from src.inventory import craft
 from src.inventory.match import alike, pair
+from src.inventory.ranks import COSTS
 from src.inventory.roster import CHARACTERS, KINDS
 from src.inventory.wedges import TABS
 from src.nav.screens import LEVELS
@@ -360,7 +361,10 @@ def wedge_goals(data, copies=1):
     found = []
     for item in section(data, 'wedges').get('items') or []:
         # 颜色没读出来时不知道用不用得上更多，只要一个
-        count = progress(item['held'], copies if item['color'] == '金' else 1)
+        want = copies if item['color'] == '金' else 1
+        # 增幅用掉的不在持有数里
+        want = max(1, want - sum(COSTS[: item.get('rank') or 0]))
+        count = progress(item['held'], want)
         if count['short'] == 0:
             continue
         goal = {'kind': 'wedge', **{k: item['kind' if k == 'kind_of' else k] for k in WEDGE_ID}, 'cap': item['cap'], 'seen': item['seen']}

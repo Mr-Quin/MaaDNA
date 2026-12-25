@@ -8,6 +8,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+import numpy as np
 from maa.resource import Resource
 from maa.tasker import Tasker
 
@@ -19,9 +20,12 @@ import custom  # noqa: E402
 from custom import collect, screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
+from src.device.base import Screen  # noqa: E402
 from src.inventory import wedges as W  # noqa: E402
+from src.inventory.store import VERSION  # noqa: E402
 from tests.test_collection import Book, book, hall, item, wedge  # noqa: E402
 from tests.test_inventory_pipeline import Counter  # noqa: E402
+from tests.test_ranks import Loadout, example, gem, held  # noqa: E402
 
 ESC = 27
 
@@ -50,21 +54,35 @@ class Hands(Counter):
 
     def click_key(self, key):
         self.keys.append(key)
-        self.shop.kind = None
+        if hasattr(self.shop, 'back_out'):
+            self.shop.back_out()
+        else:
+            self.shop.kind = None
         return True
 
 
+class Both:
+    """先打开图鉴，读完以后换成整备。"""
+
+    def __init__(self, book, loadout):
+        self.pages = [book, loadout]
+
+    def __getattr__(self, name):
+        return getattr(self.pages[0], name)
+
+
 class CollectionPipelineTest(unittest.TestCase):
-    def run_task(self, entry, page, more=()):
+    def run_task(self, entry, page, more=(), saved=None):
         anticheat.tripped.clear()
         screen.look.key = None
         game, said = Hands(page), []
-        ours = ('Wedge', 'Roster')
+        ours = ('Wedge', 'Roster', 'Rank')
         override = {n: {'post_delay': 0, 'rate_limit': 0, 'timeout': 9000} for n in check.load([])[0] if n.startswith(ours)}
-        for scene in ('InWedgeBook', 'InGallery'):
+        for scene in ('InWedgeBook', 'InGallery', 'InLoadout'):
             override[scene] = {'recognition': {'type': 'DirectHit'}}
         for prefix in ours:
             override[f'{prefix}Finish']['next'] = []
+        self.saved = saved or {}
         resource, tasker = Resource(), Tasker()
         resource.post_bundle(str(check.BASE)).wait()
         with (
@@ -74,12 +92,15 @@ class CollectionPipelineTest(unittest.TestCase):
             patch.object(collect, 'say', lambda context, text: said.append(text)),
             patch.object(screen, 'say', lambda context, text, **_: said.append(text)),
         ):
+            path = os.path.join(data, 'inventory', 'inventory.json')
+            if saved:
+                os.makedirs(os.path.dirname(path))
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump({'version': VERSION, **saved}, f)
             custom.register(resource, data)
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
             job = tasker.post_task(entry, override | dict(more)).wait()
-            path = os.path.join(data, 'inventory', 'inventory.json')
-            self.saved = {}
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     self.saved = json.load(f)
@@ -175,6 +196,46 @@ class CollectionPipelineTest(unittest.TestCase):
         self.assertEqual(self.game.keys, [ESC, ESC])
         self.assertEqual(self.said[0], '角色：已拥有 26/31')
         self.assertIn('未拥有的角色 5 个', ''.join(self.said))
+
+    def ranks(self):
+        return {(i['name'], i['kind']): i['rank'] for i in self.saved['wedge_ranks']['items'] if i['rank']}
+
+    def test_only_the_ranks(self):
+        page, items, right = example()
+        only = {'WedgeUpdateList': {'enabled': False}}
+        self.assertTrue(self.run_task('WedgeUpdate', page, only, {'wedges': {'read_at': 1, 'items': items}}), self.said)
+        self.assertEqual((self.ranks(), page.harm, set(self.game.keys)), (right, 0, {ESC}))
+        self.assertEqual(self.said, ['已增幅的金色魔之楔 5 种，其中满级 2 种'])
+
+    def test_ranks_on_several_pages(self):
+        many = [gem(f'人面狮之{chr(0x4E10 + n * 7)}{chr(0x5E10 + n)}', rank=1 + n % 5) for n in range(20)]
+        page = Loadout({'风': [('赛琪', [], [*many, *(gem('人面狮之进击', level=0) for _ in range(18))])]})
+        page.jump = 9
+        saved = {'wedges': {'read_at': 1, 'items': [*(held(g['name']) for g in many), held('人面狮之进击')]}}
+        self.assertTrue(self.run_task('RankMain', page, saved=saved), self.said)
+        self.assertEqual((self.ranks(), page.harm), ({(g['name'], '角色'): g['rank'] for g in many}, 0))
+
+    def test_what_was_read_is_kept_when_the_game_stalls(self):
+        page, items, right = example()
+        turn = page.back_out
+        page.back_out = lambda: (turn(), setattr(page, 'screen', lambda: Screen(np.zeros((720, 1280, 3), np.uint8), [])))
+        self.assertFalse(self.run_task('RankMain', page, {'RankLoop': {'timeout': 2000}}, {'wedges': {'read_at': 1, 'items': items}}))
+        self.assertIn('长时间没有进展', ''.join(self.said))
+        self.assertEqual(self.ranks(), {k: v for k, v in right.items() if k[1] != '角色，雷属性'})
+
+    def test_ranks_need_a_list(self):
+        page = example()[0]
+        self.assertFalse(self.run_task('WedgeUpdate', page, {'WedgeUpdateList': {'enabled': False}}))
+        self.assertEqual((page.kind, '还没有魔之楔清单' in ''.join(self.said)), ('整备', True))
+
+    def test_the_list_and_then_the_ranks(self):
+        pages = Both(whole(book(33)), example()[0])
+        publish = collect.publish
+        with patch.object(collect, 'publish', lambda store: (publish(store), pages.pages[1:] and pages.pages.pop(0))):
+            self.assertTrue(self.run_task('WedgeUpdate', pages), self.said)
+        self.assertEqual((len(pages.pages), pages.harm), (1, 0))
+        self.assertEqual(self.said[0], '角色：已收集 13/33')
+        self.assertIn('已增幅的金色魔之楔', ''.join(self.said))
 
 
 if __name__ == '__main__':

@@ -8,6 +8,9 @@
     {"name": "薄暮契约", "batch": 1, "plans": 设计稿数量或 "unlimited", "owned": 0, "coins": 280000, "ready": 能不能铸造,
      "costs": [{"have": 6, "need": 1, "name": 材料名称, "from": [获取途径]}]}，材料名称只有不够的才会读。
 
+"wedge_ranks" 是金色魔之楔的增幅，按适用类型分组读，几个同名的里记最高的，rank 是亮了几个菱形：
+    {"group": "雷", "name": "契约者之炽灼·昂扬", "color": "金", "kind": "角色，雷属性", "rank": 5}
+
 finished 是已达到最终根源或五级熔炼。读不出来的是 null。没有列出的是商店里没有密函的。read_at 是从头到尾读完的时间。
 """
 
@@ -51,12 +54,12 @@ class Store:
         self.save()
 
     def put_part(self, section, field, part, total, items):
-        """换掉一个分类的内容，field 是条目里记着分类的那一项。read_at 是最早读的那个分类的时间。"""
+        """换掉一个分类的内容，field 是条目里记着分类的那一项。read_at 是最早读的那个分类的时间，total 没有时是 None。"""
         old = self.data.get(section, {})
         read = {**old.get('read', {}), part: round(self.now())}
         rest = [i for i in old.get('items', []) if i[field] != part]
-        totals = {**old.get('totals', {}), part: list(total)}
-        self.put(section, read_at=min(read.values()), read=read, totals=totals, items=rest + items)
+        totals = {'totals': {**old.get('totals', {}), part: list(total)}} if total else {}
+        self.put(section, read_at=min(read.values()), read=read, **totals, items=rest + items)
 
     def put_items(self, section, field, part, items):
         """只换掉一个分类里的几项：{第几个: 新的}。其他的没有重新读，读取时间不变。"""

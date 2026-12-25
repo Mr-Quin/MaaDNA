@@ -8,6 +8,7 @@ import time
 
 from src.device import anticheat
 from src.inventory.catalog import corrected
+from src.inventory.ranks import ranked
 from src.inventory.roster import KINDS
 from src.inventory.store import VERSION, Store
 from src.inventory.wedges import TABS
@@ -254,7 +255,7 @@ class Tools:
     def get_inventory(self, section='summary', search='', only=None, limit=50, offset=0):
         # Windows 上文件正被读取时不能替换，会让扫描保存失败，所以扫描期间用开始前读好的
         data = self.kept if self.scanning() else Saved(self.host.inventory).data
-        data = corrected(data, shop=False)
+        data = corrected(ranked(data), shop=False)
         if section == 'summary':
             return said(summary(data, time.time()))
         return said(listed(data, section, search, only, limit, offset, time.time()))

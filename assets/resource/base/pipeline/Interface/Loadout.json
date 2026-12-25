@@ -1,0 +1,110 @@
+{
+    "$comment": "「整备」的角色页。右下角的「出战」会换掉队伍里的角色，不要点。",
+    "SceneAnyEnterLoadout": {
+        "desc": "打开「整备」。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "__LoadoutOpened",
+            "[JumpBack]__LoadoutOpen",
+            "[JumpBack]__LoadoutMenu"
+        ],
+        "on_error": [
+            "__SceneLost"
+        ]
+    },
+    "__LoadoutMenu": {
+        "desc": "打开主菜单。次数有上限，菜单里找不到入口时才会超时",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "SceneAnyEnterMainMenu"
+        ],
+        "max_hit": 5
+    },
+    "InLoadout": {
+        "desc": "「整备」的角色页",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "整备"
+                        ],
+                        "roi": [
+                            60,
+                            0,
+                            75,
+                            38
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^角色$"
+                        ],
+                        "roi": [
+                            150,
+                            40,
+                            65,
+                            28
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "魔之楔"
+                        ],
+                        "roi": [
+                            950,
+                            528,
+                            90,
+                            34
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "__LoadoutOpened": {
+        "desc": "已打开「整备」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InLoadout"
+                ]
+            }
+        }
+    },
+    "__LoadoutOpen": {
+        "desc": "打开「整备」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMainMenu",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^整备$"
+                        ],
+                        "roi": [
+                            0,
+                            300,
+                            400,
+                            420
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 1200,
+        "max_hit": 10
+    }
+}

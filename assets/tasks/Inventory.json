@@ -42,10 +42,13 @@
         {
             "name": "WedgeList",
             "label": "更新魔之楔清单",
-            "description": "在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，约需 10 至 20 分钟。只查看，不会铸造或购买。",
-            "entry": "WedgeListMain",
+            "description": "在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，再到整备界面读取金色魔之楔的增幅，约需 15 至 25 分钟。只查看，不会铸造、购买或改动装备。",
+            "entry": "WedgeUpdate",
             "group": [
                 "Daily"
+            ],
+            "option": [
+                "WedgeScope"
             ]
         },
         {
@@ -65,6 +68,26 @@
         }
     ],
     "option": {
+        "WedgeScope": {
+            "type": "select",
+            "label": "更新范围",
+            "default_case": "全部",
+            "cases": [
+                {
+                    "name": "全部",
+                    "description": "更新持有数、获取途径和金色魔之楔的增幅。"
+                },
+                {
+                    "name": "仅增幅",
+                    "description": "只更新已持有金色魔之楔的增幅，约需 5 分钟。需要先运行一次「全部」。",
+                    "pipeline_override": {
+                        "WedgeUpdateList": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
         "AdviceCopies": {
             "type": "select",
             "label": "金色魔之楔数量",

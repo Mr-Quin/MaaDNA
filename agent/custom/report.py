@@ -12,6 +12,7 @@ from custom.mission import reported
 from custom.settings import attach
 from src.inventory.advice import advice
 from src.inventory.catalog import corrected
+from src.inventory.ranks import ranked
 from src.inventory.report import page
 from src.inventory.store import Store
 from src.run.job import Failed
@@ -29,7 +30,7 @@ def picture(name):
 
 def publish(store, copies=1):
     """把清单写成网页，和清单文件放在一起。返回写进去的建议。"""
-    data = corrected(store.data)
+    data = corrected(ranked(store.data))
     parts = advice(data, copies)
     path = os.path.join(os.path.dirname(store.path), PAGE)
     with open(path + '.new', 'w', encoding='utf-8') as f:

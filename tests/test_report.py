@@ -49,7 +49,12 @@ class WedgeTest(unittest.TestCase):
         found = self.read(wedge(held=40, craft=17), wedge(held=1), wedge(held=0, craft=0), wedge(held=0, seen=False))
         self.assertEqual([s for s, _ in found], [{'owned', 'dup', 'craft'}, {'owned'}, {'lack'}, {'lack', 'unseen'}])
         self.assertEqual([c[4] for _, c in found], ['40 重复 39', '1', '0 曾收集', '0'])
-        self.assertEqual([c[5] for _, c in found], ['17', '无', '0', '无'])
+        self.assertEqual([c[6] for _, c in found], ['17', '无', '0', '无'])
+
+    def test_ranks_of_gold_ones(self):
+        found = self.read(wedge(rank=2), wedge(rank=5), wedge(rank=None), wedge(held=0), wedge(color='紫'))
+        self.assertEqual([c[5] for _, c in found], ['2 / 5', '5 / 5', f'{UNREAD} / 5', '无', '无'])
+        self.assertEqual(['growing' in s for s, _ in found], [True, False, False, False, False])
 
     def test_an_unread_count_is_neither_owned_nor_missing(self):
         ((states, cells),) = self.read(wedge(held=None, color=None, stat=None))
@@ -58,12 +63,12 @@ class WedgeTest(unittest.TestCase):
 
     def test_sources(self):
         found = self.read(wedge(craft=0, letters=2, **{'from': ['夜航手册 Lv.55']}), wedge(), wedge(**{'from': None}))
-        self.assertEqual([c[6] for _, c in found], ['铸造、夜航手册 Lv.55、委托密函（持有 2）', '无', UNREAD])
+        self.assertEqual([c[7] for _, c in found], ['铸造、夜航手册 Lv.55、委托密函（持有 2）', '无', UNREAD])
 
     def test_a_source_whose_number_was_not_read(self):
         ((states, cells),) = self.read(wedge(**{'from': ['铸造', '密函', '命运纺锤']}))
         self.assertIn('unread', states)
-        self.assertEqual(cells[5:], [UNREAD, f'铸造、命运纺锤、委托密函（持有 {UNREAD}）'])
+        self.assertEqual(cells[6:], [UNREAD, f'铸造、命运纺锤、委托密函（持有 {UNREAD}）'])
 
     def test_the_overview_and_the_filter_agree_on_what_was_never_collected(self):
         items = [wedge(held=0), wedge(held=0, seen=False), wedge()]

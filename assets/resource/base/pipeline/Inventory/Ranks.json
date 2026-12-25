@@ -1,0 +1,238 @@
+{
+    "$comment": "在「整备」的魔之楔界面读金色魔之楔的增幅。只点卡片，不点说明下面的「卸下」「快捷装配」和「增幅」。每一帧该走哪个节点由 src/inventory/ranks.py 决定。",
+    "WedgeUpdate": {
+        "desc": "更新魔之楔清单",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]WedgeUpdateList",
+            "RankMain"
+        ]
+    },
+    "WedgeUpdateList": {
+        "desc": "更新持有数和获取途径",
+        "next": [
+            "WedgeListMain"
+        ],
+        "max_hit": 1
+    },
+    "RankMain": {
+        "desc": "更新金色魔之楔的增幅",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "RankStart",
+            "[JumpBack]SceneAnyEnterLoadout"
+        ]
+    },
+    "RankStart": {
+        "desc": "已打开页面",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InLoadout"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartRanks"
+            }
+        },
+        "next": [
+            "RankLoop"
+        ]
+    },
+    "RankLoop": {
+        "desc": "查看魔之楔",
+        "timeout": 20000,
+        "rate_limit": 50,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "RankCard",
+            "RankOpen",
+            "RankTurn",
+            "RankRoll",
+            "RankBack",
+            "RankFinish",
+            "RankStop",
+            "[JumpBack]PopupLettersRefreshed"
+        ],
+        "on_error": [
+            "RankLost"
+        ]
+    },
+    "RankCard": {
+        "desc": "查看一个魔之楔",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "card"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 200,
+        "next": [
+            "RankLoop"
+        ],
+        "max_hit": 6000
+    },
+    "RankOpen": {
+        "desc": "打开角色的魔之楔界面",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "open"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 1000,
+        "next": [
+            "RankLoop"
+        ],
+        "max_hit": 40
+    },
+    "RankTurn": {
+        "desc": "换一个角色或武器",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "turn"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 800,
+        "next": [
+            "RankLoop"
+        ],
+        "max_hit": 80
+    },
+    "RankRoll": {
+        "desc": "向右翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "roll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    640,
+                    626,
+                    2,
+                    2
+                ],
+                "dy": -840
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "RankLoop"
+        ],
+        "max_hit": 150
+    },
+    "RankBack": {
+        "desc": "返回上一个界面",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "back"
+                }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 27
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 1000,
+        "next": [
+            "RankLoop"
+        ],
+        "max_hit": 60
+    },
+    "RankFinish": {
+        "desc": "增幅已读完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RanksDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "RankStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RankStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RanksDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "RankLost": {
+        "desc": "长时间没有进展，保存已经读完的部分",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RanksDone",
+                "custom_action_param": "lost"
+            }
+        }
+    }
+}

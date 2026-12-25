@@ -11,6 +11,7 @@ from src.inventory.catalog import icon
 from src.inventory.craft import lacking, unread
 from src.inventory.goals import arms_of, read_at
 from src.inventory.match import alike, exact, near, pair
+from src.inventory.ranks import TOP
 
 DAY = 24 * 3600
 MAX_LEVEL = {'角色': 6, '武器': 5}
@@ -18,6 +19,8 @@ COLORS = '金紫蓝绿白'
 TABS = {'people': '角色', 'weapons': '武器', 'wedges': '魔之楔', 'materials': '材料', 'recipes': '铸造'}
 UNREAD = '<span class="no">未读出</span>'
 NONE = '<span class="dim">无</span>'
+# 没有增幅的魔之楔，图标视图里不显示这一格
+FLAT = '<span class="dim flat">无</span>'
 
 HELD_STATES = [('owned', '已拥有'), ('lack', '未拥有')]
 # 只在有这种项目时才列出来的筛选
@@ -47,9 +50,9 @@ def page(data, now, goals=None, picture=lambda name: None):
             'wedges',
             WEDGES,
             wedges,
-            [*HELD_STATES, ('unseen', '未收集'), ('dup', '有重复'), ('craft', '可铸造')],
-            [stamp('wedges', '魔之楔')],
-            '「曾收集」表示图鉴中已收集，但背包中没有。',
+            [*HELD_STATES, ('unseen', '未收集'), ('dup', '有重复'), ('growing', '增幅未满'), ('craft', '可铸造')],
+            [stamp('wedges', '魔之楔'), stamp('wedge_ranks', '增幅')],
+            '「曾收集」表示图鉴中已收集，但背包中没有。「增幅」是金色魔之楔已点亮的菱形数，同名的有多个时，取最高的一个。',
         ),
         panel(
             'materials',
@@ -226,13 +229,14 @@ WEDGES = [
     ('类型', ''),
     ('词条', ''),
     ('持有数', 'key num tile'),
+    ('增幅', 'tell tile'),
     ('可铸造', 'tell num'),
     ('获取途径', 'tell wide'),
 ]
 
 
 def wedge_rows(data):
-    rows = []
+    rows, scanned = [], 'read_at' in section(data, 'wedge_ranks')
     for w in section(data, 'wedges').get('items') or []:
         held, craft, color = w.get('held'), w.get('craft'), w.get('color')
         states = held_states(held) + (['unseen'] if w.get('seen') is False else []) + (['craft'] if craft else [])
@@ -241,9 +245,14 @@ def wedge_rows(data):
         if held == 0 and w.get('seen'):
             count += ' <span class="more">曾收集</span>'
         swatch = f'<i class="c{COLORS.index(color)}"></i>{color}' if color and color in COLORS else text(color)
+        # 只有持有的金色魔之楔有增幅
+        ranks = color == '金' and held != 0
+        rank = w.get('rank') if ranks else None
+        states += ['growing'] if rank is not None and rank < TOP else ['unread'] if ranks and rank is None and scanned else []
+        grown = f'{text(rank)}<span class="dim"> / {TOP}</span>' if ranks else UNREAD if color is None and held != 0 else FLAT
         made = NONE if craft is None and '铸造' not in (w.get('from') or []) else text(craft)
         states += ['unread'] if made == UNREAD else []
-        cells = [text(w.get('name')), swatch, text(w.get('kind')), text(w.get('stat')), count, made, sources(w)]
+        cells = [text(w.get('name')), swatch, text(w.get('kind')), text(w.get('stat')), count, grown, made, sources(w)]
         rows.append(row(states, cells, w.get('tab'), color, 'wedges', w.get('name'), w.get('kind')))
     return rows
 
@@ -540,7 +549,7 @@ button:hover{border-color:var(--dim)}
 #detail i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid var(--dim)}
 @media (min-width:721px){
 .list th.name{width:20%}
-.list.wedges th:nth-child(2){width:72px}.list.wedges th:nth-child(5){width:120px}.list.wedges th:nth-child(6){width:76px}.list.wedges th:nth-child(3){width:64px}.list.wedges .wide{width:24%}
+.list.wedges th:nth-child(2){width:72px}.list.wedges th:nth-child(5){width:120px}.list.wedges th:nth-child(6),.list.wedges th:nth-child(7){width:76px}.list.wedges th:nth-child(3){width:64px}.list.wedges .wide{width:24%}
 }
 @media (max-width:720px){
 header,main{padding-left:14px;padding-right:14px}
@@ -571,10 +580,10 @@ header,main{padding-left:14px;padding-right:14px}
 .list .item>span:last-child{min-height:2.7em}
 .list .pic{width:72px;height:72px;font-size:26px}
 .list .tile{margin-top:auto;font-size:13px}
-.weapons tr{display:grid;grid-template-columns:auto auto;justify-content:center;align-content:space-between;gap:0 8px}
-.weapons .name,.weapons [data-s~=lack] .key{grid-column:1/-1}
-.weapons .key{order:1}.weapons .key:has(b)::before{display:inline;content:"共 "}.weapons .key,.weapons .key b{color:var(--dim);font-weight:400}
-.weapons [data-s~=lack] .tell{display:none}
+:is(.weapons,.wedges) tr{display:grid;grid-template-columns:auto auto;justify-content:center;align-content:space-between;gap:0 8px}
+:is(.weapons,.wedges) .name,.weapons [data-s~=lack] .key,.wedges tr:has(.flat) .key{grid-column:1/-1}
+:is(.weapons,.wedges) .key{order:1}:is(.weapons,.wedges) .key:has(b)::before{display:inline;content:"共 "}:is(.weapons,.wedges) .key,:is(.weapons,.wedges) .key b{color:var(--dim);font-weight:400}
+.weapons [data-s~=lack] .tell,.wedges .tile:has(.flat){display:none}
 }
 }
 @media print{.bar,.filters,.pic{display:none}.panel{display:block!important}}
