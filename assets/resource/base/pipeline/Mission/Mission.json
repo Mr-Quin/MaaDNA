@@ -1,0 +1,104 @@
+{
+    "$comment": "打关卡。设置写在 attach 里，由任务选项覆盖；导航和战斗都在 agent/custom/mission.py。",
+    "AgentSettings": {
+        "desc": "战斗的全局设置，只是个存放的地方，不会执行",
+        "enabled": false,
+        "attach": {
+            "委托手册": "不使用",
+            "委托手册指定轮次": "",
+            "密函奖励偏好": "默认选择",
+            "技能1": "保持开关类终结技开启",
+            "技能1_释放频率": 5,
+            "技能1_释放后等待": 0,
+            "技能2": "不使用",
+            "技能2_释放频率": 5,
+            "技能2_释放后等待": 0,
+            "技能3": "不使用",
+            "技能3_释放频率": 5,
+            "技能3_释放后等待": 0,
+            "技能4": "不使用",
+            "技能4_释放频率": 5,
+            "技能4_释放后等待": 0,
+            "重击长按时间": 1.5,
+            "超时时间": 120,
+            "战斗侦测": true,
+            "通知地址": ""
+        }
+    },
+    "TestNoticeMain": {
+        "desc": "发送测试通知",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TestNotice" }
+        }
+    },
+    "AgentSay": {
+        "desc": "agent 往界面日志里写一行时用",
+        "post_delay": 0
+    },
+    "NightbookMain": {
+        "desc": "夜航手册",
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "NightbookPlay"]
+    },
+    "NightbookPlay": {
+        "desc": "夜航手册结束",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "PlayMission" }
+        },
+        "attach": {
+            "来源": "夜航手册",
+            "等级": "Lv.65",
+            "第几个": 1,
+            "每局轮次": 20,
+            "刷几次": 1
+        }
+    },
+    "CommissionMain": {
+        "desc": "委托",
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "CommissionPlay"]
+    },
+    "CommissionPlay": {
+        "desc": "委托结束",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "PlayMission" }
+        },
+        "attach": {
+            "来源": "委托 扼守",
+            "等级": "Lv.70",
+            "敌人属性": "不改",
+            "每局轮次": 10,
+            "刷几次": 1
+        }
+    },
+    "LettersMain": {
+        "desc": "委托密函",
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "LettersPlay"]
+    },
+    "LettersPlay": {
+        "desc": "委托密函结束",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "PlayLetters" }
+        },
+        "attach": {
+            "来源": "委托密函",
+            "密函": "任意",
+            "密函委托": "任意",
+            "每局轮次": 10,
+            "最多局数": 5,
+            "没有委托时": "结束任务",
+            "使用密函": "游戏内顺序",
+            "名称": ""
+        }
+    },
+    "__MissionLeaveTitle": {
+        "desc": "等待进入游戏",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InBoot"] }
+        },
+        "next": ["__SceneInWorld", "[JumpBack]SceneAnyEnterWorld"]
+    }
+}

@@ -1,0 +1,91 @@
+# 用真正的 MaaFramework 跑更新铸造清单的流水线。铸造页是 test_forge.py 里那个假的，文字识别换成它给出的文字
+import json
+import os
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace as NS
+from unittest.mock import patch
+
+from maa.resource import Resource
+from maa.tasker import Tasker
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
+
+import check  # noqa: E402
+import custom  # noqa: E402
+from custom import forge as desk  # noqa: E402
+from custom import screen  # noqa: E402
+
+from src.device import anticheat  # noqa: E402
+from src.inventory import forge as F  # noqa: E402
+from tests.test_forge import Forge, forge, materials, weapons  # noqa: E402
+from tests.test_inventory_pipeline import Counter  # noqa: E402
+
+
+class Hands(Counter):
+    """把点击和滚动交给假的铸造页。"""
+
+    def screencap(self):
+        self.shown = self.shop.screen()
+        return self.shown.img
+
+    def click(self, x, y):
+        self.shop.click(x / 1280, y / 720)
+        return True
+
+    def scroll(self, dx, dy):
+        self.shop.scroll(dy < 0)
+        return True
+
+
+class ForgePipelineTest(unittest.TestCase):
+    def run_task(self, page, saved=None):
+        anticheat.tripped.clear()
+        desk.bench.__init__()
+        screen.look.key = None
+        game, said = Hands(page), []
+        override = {n: {'post_delay': 0, 'rate_limit': 0, 'timeout': 9000} for n in check.load([])[0] if n.startswith('Forge')}
+        override['InForge'] = {'recognition': {'type': 'DirectHit'}}
+        override['ForgeFinish']['next'] = []
+        resource, tasker = Resource(), Tasker()
+        resource.post_bundle(str(check.BASE)).wait()
+        with (
+            tempfile.TemporaryDirectory() as data,
+            patch.object(screen, 'Reader', lambda context: NS(read=lambda img, *_: list(game.shown.items))),
+            patch.object(desk, 'enlarged', lambda context, image, region: F.text(game.shown, region)),
+            patch.object(desk, 'say', lambda context, text: said.append(text)),
+            patch.object(screen, 'say', lambda context, text, **_: said.append(text)),
+        ):
+            custom.register(resource, data)
+            self.assertTrue(game.post_connection().wait().succeeded)
+            tasker.bind(resource, game)
+            job = tasker.post_task('ForgeListMain', override).wait()
+            path = os.path.join(data, 'inventory', 'inventory.json')
+            self.saved = {}
+            if os.path.exists(path):
+                with open(path, encoding='utf-8') as f:
+                    self.saved = json.load(f)
+        self.said = said
+        self.assertEqual((page.crafted, game.keys), (0, []))
+        return job.succeeded
+
+    def test_the_whole_list(self):
+        self.assertTrue(self.run_task(forge()), self.said)
+        self.assertEqual(len(self.saved['weapon_recipes']['items']), len(weapons()))
+        self.assertEqual(len(self.saved['material_recipes']['items']), len(materials()))
+        text = '\n'.join(self.said)
+        self.assertIn('可以铸造的未拥有武器', text)
+        self.assertIn('最多可铸造其中 1 把（高级武器部件持有 2 个，每把需要 2 个）', text)
+        self.assertIn('棘刺绝响（缺织羽的残响 50 个、绝响之证 2 个）', text)
+        self.assertIn('启迪冠冕（缺花叶金冕 3 个）', text)
+
+    def test_a_failed_scan_keeps_nothing_half_read(self):
+        self.assertFalse(self.run_task(Forge({F.WEAPONS: weapons(), F.MATERIALS: materials()}, jump=0)))
+        self.assertEqual(self.saved, {})
+        self.assertIn('未能滚动', ''.join(self.said))
+
+
+if __name__ == '__main__':
+    unittest.main()

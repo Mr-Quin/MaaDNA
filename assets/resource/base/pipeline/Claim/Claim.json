@@ -1,0 +1,100 @@
+{
+    "$comment": "日常领奖：主菜单上带红点的界面挨个进去，领完回到主菜单。各界面在 ClaimPages.json 和 ClaimEvents.json。",
+    "ClaimMain": {
+        "desc": "领取奖励",
+        "next": ["__ClaimMenu", "[JumpBack]SceneAnyEnterMainMenu"]
+    },
+    "__ClaimMenu": {
+        "desc": "检查主菜单上的红点。图标的红点比文字晚一点出来，等画面停了再看",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMainMenu"] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 200, 222, 480],
+            "timeout": 3000
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ClaimTraining",
+            "ClaimGuild",
+            "ClaimPoems",
+            "ClaimRenown",
+            "ClaimForge",
+            "ClaimAchievement",
+            "ClaimGallery",
+            "ClaimEvents",
+            "__ClaimFinish",
+            "[JumpBack]SceneAnyEnterMainMenu"
+        ]
+    },
+    "__ClaimFinish": {
+        "desc": "所有界面已检查",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMainMenu"] }
+        },
+        "focus": { "Node.Recognition.Succeeded": "已检查所选界面，可领取的奖励均已领取" },
+        "next": ["__SceneInWorld", "[JumpBack]SceneAnyEnterWorld"]
+    },
+    "ClaimSpace": {
+        "desc": "按空格键全部领取",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [1010, 675, 270, 45],
+                "expected": ["全部领取"]
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 32 }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [200, 60, 700, 560],
+            "timeout": 2500
+        },
+        "max_hit": 40
+    },
+    "ClaimBackToRoot": {
+        "desc": "返回上一层。点的是左上角的标记",
+        "action": {
+            "type": "Click",
+            "param": { "target": [16, 8, 16, 12] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [0, 0, 640, 60],
+            "timeout": 2500
+        }
+    },
+    "ClaimPageDone": { "desc": "本页没有可领取的奖励" },
+    "ClaimPageMissed": {
+        "desc": "界面未打开，返回主菜单重试",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Forget",
+                "custom_action_param": {
+                    "forget": [
+                        "ClaimTraining",
+                        "ClaimGuild",
+                        "ClaimPoems",
+                        "ClaimRenown",
+                        "ClaimForge",
+                        "ClaimAchievement",
+                        "ClaimGallery",
+                        "ClaimEvents"
+                    ]
+                }
+            }
+        },
+        "next": ["__ClaimMenu", "[JumpBack]SceneAnyEnterMainMenu"]
+    },
+    "ClaimBackToMenu": {
+        "desc": "本界面领取完毕，返回主菜单",
+        "next": ["__ClaimMenu", "[JumpBack]SceneAnyEnterMainMenu"]
+    }
+}

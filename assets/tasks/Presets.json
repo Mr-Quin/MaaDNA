@@ -1,0 +1,79 @@
+{
+    "preset": [
+        {
+            "name": "Daily",
+            "label": "日常",
+            "description": "依次运行委托密函、刷取魔之楔和领取奖励。如需挑战固定关卡，请勾选「夜航手册」。",
+            "task": [
+                {
+                    "name": "Letters",
+                    "enabled": true
+                },
+                {
+                    "name": "Farm",
+                    "enabled": true,
+                    "option": {
+                        "FarmCount": { "rounds": "20", "runs": "1" }
+                    }
+                },
+                {
+                    "name": "Nightbook",
+                    "enabled": false
+                },
+                {
+                    "name": "Claim",
+                    "enabled": true
+                }
+            ]
+        },
+        {
+            "name": "LetterFarm",
+            "label": "刷密函",
+            "description": "读取铸造清单和密函持有数，列出需要购买的密函，再挑战委托密函，优先使用未满级的角色和武器的密函。确认计划后，可将「购买方式」改为「直接购买」。",
+            "task": [
+                {
+                    "name": "ForgeList",
+                    "enabled": true
+                },
+                {
+                    "name": "LetterBuy",
+                    "enabled": true
+                },
+                {
+                    "name": "Letters",
+                    "enabled": true,
+                    "option": {
+                        "LettersUse": "未满级优先"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Lists",
+            "label": "更新全部清单",
+            "description": "依次更新角色和武器、魔之楔、铸造和密函清单，再生成获取建议。全程只查看，约需 30 分钟。",
+            "task": [
+                {
+                    "name": "Roster",
+                    "enabled": true
+                },
+                {
+                    "name": "WedgeList",
+                    "enabled": true
+                },
+                {
+                    "name": "ForgeList",
+                    "enabled": true
+                },
+                {
+                    "name": "Inventory",
+                    "enabled": true
+                },
+                {
+                    "name": "Advice",
+                    "enabled": true
+                }
+            ]
+        }
+    ]
+}

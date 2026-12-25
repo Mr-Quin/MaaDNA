@@ -1,0 +1,250 @@
+{
+    "$comment": "狩月人之阶。认界面和点按钮在这里，走位和战斗在 src/play/moon_hunter.py。",
+    "MoonHunterMain": {
+        "desc": "自动狩月人",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CheckSettings",
+                "custom_action_param": { "nodes": ["MoonHunterFinished", "AgentSettings"] }
+            }
+        },
+        "post_delay": 0,
+        "next": ["[JumpBack]PopupAntiCheat", "MoonHunterBegin"]
+    },
+    "MoonHunterBegin": {
+        "desc": "检查是否在阵容页或结算页",
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": ["[JumpBack]PopupAntiCheat", "MoonHunterLineup", "MoonHunterAgain"],
+        "on_error": ["MoonHunterWrongScreen"]
+    },
+    "MoonHunterWrongScreen": {
+        "desc": "不在阵容页或结算页",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "请先打开「狩月人之阶」的阵容页或结算页，再运行任务" }
+    },
+    "MoonHunterLineup": {
+        "desc": "在阵容页点击「开始挑战」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["syr_start_btn"] }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1000,
+        "next": ["MoonHunterEnter"],
+        "max_hit": 15
+    },
+    "MoonHunterConfirm": {
+        "desc": "确认进入",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["确定$"], "roi": [650, 395, 245, 45] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1000,
+        "next": ["MoonHunterEnter"],
+        "max_hit": 15
+    },
+    "MoonHunterAgain": {
+        "desc": "在结算页点击「重新开始」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["syr_hud_restart"] }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "next": ["MoonHunterEnter"],
+        "max_hit": 15
+    },
+    "MoonHunterEnter": {
+        "desc": "等待进入关卡",
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "MoonHunterConfirm",
+            "MoonHunterLineup",
+            "MoonHunterAgain",
+            "MoonHunterRun"
+        ],
+        "on_error": ["MoonHunterNotEntered"]
+    },
+    "MoonHunterNotEntered": {
+        "desc": "未能进入关卡",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "未能进入关卡，任务已停止。请确认门票充足、网络正常后重试" }
+    },
+    "MoonHunterRun": {
+        "desc": "挑战结束",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "PlayMoonHunter",
+                "custom_action_param": {
+                    "reset": [
+                        "MoonHunterLineup",
+                        "MoonHunterConfirm",
+                        "MoonHunterAgain",
+                        "MoonHunterOpenMenu",
+                        "MoonHunterExit",
+                        "MoonHunterExitConfirm"
+                    ]
+                }
+            }
+        },
+        "next": ["MoonHunterJudge"]
+    },
+    "MoonHunterJudge": {
+        "desc": "确认挑战结果",
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": ["[JumpBack]PopupAntiCheat", "MoonHunterFinished", "MoonHunterRestart", "MoonHunterNoFight"],
+        "on_error": ["MoonHunterUnknown"]
+    },
+    "MoonHunterUnknown": {
+        "desc": "无法识别当前界面",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "无法识别当前界面，任务已停止。请返回阵容页或结算页后重试" }
+    },
+    "MoonHunterFinished": {
+        "desc": "完成一局",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["syr_hud_restart"] }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CountRun",
+                "custom_action_param": { "name": "自动狩月人", "unit": "局", "reset": ["MoonHunterRestart"] }
+            }
+        },
+        "attach": { "局数": 1 },
+        "next": ["MoonHunterDone", "MoonHunterAgain"]
+    },
+    "MoonHunterDone": {
+        "desc": "已达到目标局数",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "Enough" }
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "MoonHunterLeave", "MoonHunterEnd"]
+    },
+    "MoonHunterLeave": {
+        "desc": "在结算页点击「退出」",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["^退出$"], "roi": [650, 612, 190, 44] }
+        },
+        "action": { "type": "Click" }
+    },
+    "MoonHunterEnd": {
+        "desc": "未找到「退出」按钮，停留在结算页"
+    },
+    "MoonHunterRestart": {
+        "desc": "未进入战斗，退出后重新挑战",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "max_hit": 3,
+        "focus": { "Node.Recognition.Succeeded": "未进入战斗，准备退出并重新挑战" },
+        "next": ["MoonHunterMenu"]
+    },
+    "MoonHunterNoFight": {
+        "desc": "多次未进入战斗",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "多次未能进入战斗，任务已停止。请确认角色能正常移动和攻击后重试" }
+    },
+    "MoonHunterMenu": {
+        "desc": "打开局内菜单并退出",
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "MoonHunterExitConfirm",
+            "MoonHunterExit",
+            "MoonHunterOpenMenu",
+            "MoonHunterAgain",
+            "MoonHunterLineup"
+        ],
+        "on_error": ["MoonHunterMenuFailed"]
+    },
+    "MoonHunterOpenMenu": {
+        "desc": "按 Esc 打开局内菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1500,
+        "next": ["MoonHunterMenu"],
+        "max_hit": 5
+    },
+    "MoonHunterExit": {
+        "desc": "点击「退出」",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["继续游戏"], "roi": [742, 660, 180, 38] }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1183, 650] }
+        },
+        "post_delay": 1000,
+        "next": ["MoonHunterMenu"],
+        "max_hit": 15
+    },
+    "MoonHunterExitConfirm": {
+        "desc": "确认退出",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["确定$"], "roi": [650, 395, 245, 45] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 3000,
+        "next": ["MoonHunterMenu"],
+        "max_hit": 15
+    },
+    "MoonHunterMenuFailed": {
+        "desc": "未能退出关卡",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "未能退出关卡，任务已停止。请检查游戏画面后重试" }
+    }
+}

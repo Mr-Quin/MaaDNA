@@ -1,0 +1,148 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 4b33d4b..fe8a5aa 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -144,6 +144,11 @@ type LoadingState = 'loading' | 'success' | 'error';
+ // 页面过渡动画时长（ms）
+ const PAGE_TRANSITION_DURATION = 120;
+ 
++const LazyInventoryPage = lazy(async () => {
++  const module = await import('@/components/InventoryPage');
++  return { default: module.InventoryPage };
++});
++
+ const LazySettingsPage = lazy(async () => {
+   const module = await import('@/components/SettingsPage');
+   return { default: module.SettingsPage };
+@@ -2044,7 +2049,7 @@ function AppContent() {
+   );
+ 
+   // 设置页面
+-  if (currentPage === 'settings') {
++  if (currentPage === 'settings' || currentPage === 'inventory') {
+     return (
+       <div
+         data-skin-slot="app"
+@@ -2062,11 +2067,15 @@ function AppContent() {
+             </Suspense>
+           )}
+           <div
+-            key="settings-page"
++            key={`${currentPage}-page`}
+             className={`flex-1 min-h-0 flex flex-col ${isSettingsExiting ? 'page-slide-right-exit' : 'page-slide-right-enter'}`}
+           >
+             <Suspense fallback={null}>
+-              <LazySettingsPage onClose={closeSettingsWithAnimation} />
++              {currentPage === 'inventory' ? (
++                <LazyInventoryPage onClose={closeSettingsWithAnimation} />
++              ) : (
++                <LazySettingsPage onClose={closeSettingsWithAnimation} />
++              )}
+             </Suspense>
+           </div>
+           {/*
+diff --git a/src/components/InventoryPage.tsx b/src/components/InventoryPage.tsx
+new file mode 100644
+index 0000000..13307d4
+--- /dev/null
++++ b/src/components/InventoryPage.tsx
+@@ -0,0 +1,59 @@
++import { useEffect, useState } from 'react';
++import { ArrowLeft } from 'lucide-react';
++import { useAppStore } from '@/stores/appStore';
++import { localFileExists, readLocalTextFile } from '@/services/contentResolver';
++import { loggers } from '@/utils/logger';
++
++const PAGE = 'inventory/inventory.html';
++
++export function InventoryPage({ onClose }: { onClose: () => void }) {
++  const theme = useAppStore((s) => s.theme);
++  const scheme = theme === 'system' ? 'light dark' : theme;
++  const running = useAppStore((s) => s.instances.some((i) => i.isRunning));
++  const [page, setPage] = useState<string>();
++  const [note, setNote] = useState('正在读取持有清单…');
++
++  // 任务结束后清单可能更新了，重新读取
++  useEffect(() => {
++    let active = true;
++    const load = async () => {
++      if (!(await localFileExists(PAGE)))
++        return setNote('还没有持有清单。请先运行「更新全部清单」预设中的任务。');
++      const html = await readLocalTextFile(PAGE);
++      if (active) setPage(html);
++    };
++    load().catch((e) => {
++      loggers.ui.error('读取持有清单失败:', e);
++      if (active) setNote('读取持有清单失败。请重新运行「生成获取建议」。');
++    });
++    return () => {
++      active = false;
++    };
++  }, [running]);
++
++  return (
++    <>
++      <div className="flex items-center gap-3 px-4 py-3 bg-bg-secondary border-b border-border">
++        <button
++          aria-label="返回工作区"
++          title="返回工作区"
++          onClick={onClose}
++          className="p-2 rounded-lg hover:bg-bg-hover transition-colors"
++        >
++          <ArrowLeft className="w-5 h-5 text-text-secondary" />
++        </button>
++        <h1 className="text-xl font-semibold tracking-tight text-text-primary">持有清单</h1>
++      </div>
++      {page ? (
++        <iframe
++          title="持有清单"
++          sandbox="allow-scripts"
++          srcDoc={page.replace('<html ', `<html data-app style="color-scheme:${scheme}" `)}
++          className="flex-1 min-h-0 w-full border-0"
++        />
++      ) : (
++        <p className="m-auto text-text-secondary">{note}</p>
++      )}
++    </>
++  );
++}
+diff --git a/src/components/TabBar.tsx b/src/components/TabBar.tsx
+index 5598abb..3434425 100644
+--- a/src/components/TabBar.tsx
++++ b/src/components/TabBar.tsx
+@@ -9,6 +9,7 @@ import {
+   Moon,
+   Check,
+   LayoutGrid,
++  Package,
+   Copy,
+   Edit3,
+   XCircle,
+@@ -652,6 +653,14 @@ export function TabBar({
+           <LayoutGrid className="w-4 h-4" />
+           {rail && <span>{t('dashboard.title')}</span>}
+         </button>
++        <button
++          onClick={() => setCurrentPage('inventory')}
++          className="p-2 rounded-md hover:bg-bg-hover transition-colors"
++          title="持有清单"
++        >
++          <Package className="w-4 h-4 text-text-secondary" />
++          {rail && <span>持有清单</span>}
++        </button>
+         <button
+           onClick={toggleTheme}
+           className="p-2 rounded-md hover:bg-bg-hover transition-colors"
+diff --git a/src/stores/types.ts b/src/stores/types.ts
+index 1276416..e2231d6 100644
+--- a/src/stores/types.ts
++++ b/src/stores/types.ts
+@@ -46,7 +46,7 @@ export interface LogEntry {
+ 
+ export type Theme = 'light' | 'dark' | 'system';
+ export type Language = 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR';
+-export type PageView = 'main' | 'settings';
++export type PageView = 'main' | 'settings' | 'inventory';
+ 
+ // 定时执行状态信息
+ export interface ScheduleExecutionInfo {

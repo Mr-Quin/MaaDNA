@@ -1,0 +1,89 @@
+"""智能体操作游戏时不能做的事。每次操作前都用刚读到的画面判断，拿不准就不让做。
+
+「前往」这类只是跳转的按钮不在里面；花钱、花游戏里的货币、丢东西和退出账号的都在。
+"""
+
+from src.device import anticheat
+
+# 这些字出现在画面上，说明再点一下可能就花出去了
+SPEND = (
+    '购买',
+    '充值',
+    '支付',
+    '付款',
+    '签约',
+    '订单',
+    '寻觅',
+    '祈愿',
+    '兑换',
+    '补充体力',
+    '星耀赠礼',
+    '提交物品',
+    '升华',
+    '加速',
+    '￥',
+    '¥',
+    '分解',
+    '出售',
+    '丢弃',
+    '删除',
+    '注销',
+    '退出登录',
+    '切换账号',
+)
+CONFIRM = ('确定', '确认', '同意', '继续', '是')
+# 不在这里的键都不给按：回车会打开聊天，Alt 和 Win 会切到别的窗口
+KEYS = frozenset('abcdefghijklmnopqrstuvwxyz0123456789') | {'esc', 'space', 'tab', 'lshift', 'f1', 'f2', 'f3', 'f4', 'f5'}
+SAFE_KEYS = {'esc'}
+STARTING = ('unknown', 'boot', 'title', 'boot_dialog')
+BY_USER = ('重新启动游戏', '重启游戏', '验证码', '邮箱', '密码', 'email')
+# 离这些字多近算点在它的按钮上，占画面宽高的比例
+NEAR_X, NEAR_Y = 0.09, 0.045
+CONFIRM_X, CONFIRM_Y = 0.12, 0.06
+
+
+class Refused(Exception):
+    """没有做，画面没有变。"""
+
+
+def spending(items):
+    return [i for i in items if any(word in i['t'] for word in SPEND)]
+
+
+def close(item, x, y, dx, dy):
+    # OCR 只给文字中心，长的文字按字数放宽
+    return abs(item['x'] - x) <= dx + len(item['t']) * 0.004 and abs(item['y'] - y) <= dy
+
+
+def check_screen(items, screen):
+    if anticheat.tripped.is_set():
+        raise Refused('检测到过游戏反作弊提示。请由用户检查游戏，不要重试。')
+    if screen in STARTING:
+        texts = [i['t'] for i in items]
+        if anticheat.found(texts):
+            anticheat.tripped.set()
+            raise anticheat.AntiCheat(texts)
+        if any(word in ' '.join(texts).lower() for word in BY_USER):
+            raise Refused('游戏需要登录或更新，请由用户操作。')
+
+
+def check_click(items, x, y, named=False):
+    """named 是按画面上的文字点的，不是只给了坐标。"""
+    if not (0 <= x <= 1 and 0 <= y <= 1):
+        raise Refused('坐标应为 0 到 1 之间的比例。')
+    found = spending(items)
+    for item in found:
+        if close(item, x, y, NEAR_X, NEAR_Y):
+            raise Refused(f'「{item["t"]}」可能会消费、消耗物品或退出账号，请由用户操作。')
+    if found and not named:
+        raise Refused(f'画面中有「{found[0]["t"]}」，请指定要点击的文字，不能只提供坐标。')
+    if found and any(i['t'] in CONFIRM and close(i, x, y, CONFIRM_X, CONFIRM_Y) for i in items):
+        raise Refused(f'画面中有「{found[0]["t"]}」，不能点击确认按钮，请由用户操作。')
+
+
+def check_key(items, name):
+    if name not in KEYS:
+        raise Refused(f'不支持按键「{name}」。')
+    found = spending(items)
+    if found and name not in SAFE_KEYS:
+        raise Refused(f'画面中有「{found[0]["t"]}」，只能按 esc。')

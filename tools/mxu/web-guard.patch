@@ -1,0 +1,162 @@
+diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
+--- a/src-tauri/src/web_server.rs
++++ b/src-tauri/src/web_server.rs
+@@ -370,7 +370,18 @@
+         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+         .allow_headers(Any);
+ 
+-    let app = app.layer(cors);
++    let app = app
++        .layer(axum::middleware::from_fn(
++            move |request: axum::extract::Request, next: axum::middleware::Next| async move {
++                if web_request_allowed(request.headers(), allow_lan_access, cfg!(debug_assertions))
++                {
++                    next.run(request).await
++                } else {
++                    (StatusCode::FORBIDDEN, WEB_GUARD).into_response()
++                }
++            },
++        ))
++        .layer(cors);
+ 
+     let bind_host = if allow_lan_access {
+         "0.0.0.0"
+@@ -762,7 +773,58 @@
+     // The debug WebUI probes a backend port on its own host if the Vite proxy is unavailable.
+     dev && source.port_u16() == Some(1420) && source.host().eq_ignore_ascii_case(target.host())
+ }
++
++/// DNA Autopilot 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
++const WEB_GUARD: &str = "mxu-web-guard: request from another site refused";
++
++/// 这些接口能运行任意程序，只接受本程序页面和非浏览器客户端的请求。
++///
++/// - Host 是域名：可能是其他网站的域名被解析到了这台电脑
++/// - Origin 与 Host 不同：其他网站发来的请求
++fn web_request_allowed(headers: &HeaderMap, lan: bool, dev: bool) -> bool {
++    use axum::http::{uri::Authority, Uri};
+ 
++    let Some(host) = headers
++        .get(header::HOST)
++        .and_then(|v| v.to_str().ok())
++        .and_then(|s| s.parse::<Authority>().ok())
++    else {
++        return false;
++    };
++    let name = host.host();
++    let local = matches!(name, "127.0.0.1" | "localhost" | "[::1]");
++    let in_lan = name.starts_with('[')
++        || name.parse::<std::net::Ipv4Addr>().is_ok()
++        || !name.contains('.')
++        || name.to_ascii_lowercase().ends_with(".local");
++    if !(local || lan && in_lan) {
++        return false;
++    }
++    let Some(origin) = headers.get(header::ORIGIN) else {
++        return true;
++    };
++    let Ok(origin) = origin.to_str() else {
++        return false;
++    };
++    if matches!(
++        origin,
++        "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost"
++    ) {
++        return true;
++    }
++    let Some(source) = origin
++        .parse::<Uri>()
++        .ok()
++        .and_then(|uri| uri.authority().cloned())
++    else {
++        return false;
++    };
++    source.as_str().eq_ignore_ascii_case(host.as_str())
++        || (dev
++            && source.port_u16() == Some(1420)
++            && source.host().eq_ignore_ascii_case(host.host()))
++}
++
+ async fn handle_get_ios_devices(
+     headers: HeaderMap,
+     axum::extract::Query(options): axum::extract::Query<crate::commands::ios::DiscoveryOptions>,
+@@ -1559,5 +1621,79 @@
+         assert!(!allowed(host, Some("null"), None, false));
+         assert!(!allowed(host, None, Some("cross-site"), false));
+         assert!(!allowed(host, None, Some("same-site"), false));
++    }
++}
++
++#[cfg(test)]
++mod web_request_tests {
++    use super::web_request_allowed;
++    use axum::http::{header, HeaderMap, HeaderValue};
++
++    fn allowed(host: &str, origin: Option<&str>, lan: bool) -> bool {
++        let mut headers = HeaderMap::new();
++        headers.insert(header::HOST, HeaderValue::from_str(host).unwrap());
++        if let Some(value) = origin {
++            headers.insert(header::ORIGIN, HeaderValue::from_str(value).unwrap());
++        }
++        web_request_allowed(&headers, lan, false)
+     }
++
++    #[test]
++    fn accepts_its_own_pages_and_native_clients() {
++        assert!(allowed("127.0.0.1:12701", None, false));
++        assert!(allowed(
++            "127.0.0.1:50000",
++            Some("http://127.0.0.1:50000"),
++            false
++        ));
++        assert!(allowed(
++            "127.0.0.1:12701",
++            Some("http://tauri.localhost"),
++            false
++        ));
++        assert!(allowed("127.0.0.1:12701", Some("tauri://localhost"), false));
++        assert!(allowed(
++            "192.0.2.1:12701",
++            Some("http://192.0.2.1:12701"),
++            true
++        ));
++    }
++
++    #[test]
++    fn accepts_names_of_this_network_in_lan_mode() {
++        assert!(allowed("my-pc:12701", Some("http://my-pc:12701"), true));
++        assert!(allowed("my-pc.local:12701", None, true));
++        assert!(!allowed(
++            "other.example:12701",
++            Some("http://other.example:12701"),
++            true
++        ));
++        assert!(!allowed("192.0.2.1:12701", None, false));
++    }
++
++    #[test]
++    fn rejects_other_sites_and_rebound_names() {
++        assert!(!allowed(
++            "127.0.0.1:12701",
++            Some("https://other.example"),
++            false
++        ));
++        assert!(!allowed(
++            "127.0.0.1:12701",
++            Some("http://127.0.0.1:9000"),
++            false
++        ));
++        assert!(!allowed("127.0.0.1:12701", Some("null"), false));
++        assert!(!allowed("other.example:12701", None, false));
++        assert!(!allowed(
++            "other.example:12701",
++            Some("http://other.example:12701"),
++            false
++        ));
++        assert!(!allowed(
++            "192.0.2.1:12701",
++            Some("https://other.example"),
++            true
++        ));
++    }
+ }

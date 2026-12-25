@@ -1,0 +1,13 @@
+{
+    "SessionMain": {
+        "desc": "智能体操作",
+        "next": ["[JumpBack]PopupAntiCheat", "SessionServe"]
+    },
+    "SessionServe": {
+        "desc": "等待并执行智能体的操作",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "ServeAgent" }
+        }
+    }
+}

@@ -1,0 +1,691 @@
+{
+    "global_option": [
+        "Skill1",
+        "Skill2",
+        "Skill3",
+        "Skill4",
+        "HeavyAttack",
+        "Manual",
+        "LetterReward",
+        "Notice"
+    ],
+    "option": {
+        "Notice": {
+            "type": "input",
+            "label": "运行结束通知",
+            "description": "任务列表运行结束时，把各任务的结果发送到此地址。留空则不发送，手动停止时也不发送。通知包含各任务的名称、起止时间、结果和最后一条日志消息，不含截图。\n\n通知地址相当于密码，程序的调试日志中会记录此地址。请勿公开「导出日志」生成的压缩包。\n\n可在「工具」中运行「发送测试通知」检查能否收到。",
+            "inputs": [
+                {
+                    "name": "address",
+                    "label": "通知地址",
+                    "description": "支持 ntfy、Bark、Server酱、Discord 等服务。使用 Discord 时，直接填写频道的 Webhook 地址。其他地址中可用 {title} 和 {message} 代表标题和内容，例如 https://api.day.app/<密钥>/{title}/{message}。地址中没有这两项时，以 POST 方式发送纯文本，适用于 ntfy。",
+                    "pipeline_type": "string",
+                    "password": true,
+                    "verify": "^(https?://\\S+)?$",
+                    "pattern_msg": "请输入以 http:// 或 https:// 开头的地址"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "通知地址": "{address}" }
+                }
+            }
+        },
+        "Skill1": {
+            "type": "select",
+            "label": "自动技能 1",
+            "description": "战斗时按 1 到 4 的顺序检查，到了间隔时间就释放。按键自动读取游戏设置。",
+            "cases": [
+                {
+                    "name": "不使用",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "不使用" }
+                        }
+                    }
+                },
+                {
+                    "name": "战技",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "战技" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "终结技",
+                    "description": "每到间隔时间按一次终结技键。开关类终结技请选择「保持终结技开启」。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "终结技" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "保持开关类终结技开启",
+                    "label": "保持终结技开启",
+                    "description": "适用于开启后持续生效的终结技。终结技关闭时自动重新开启。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "保持开关类终结技开启" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "魔灵支援",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "魔灵支援" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "普攻",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "普攻" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "重击",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "重击" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "Ctrl+战技（赛琪专属）",
+                    "label": "Ctrl + 战技（赛琪专用）",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "Ctrl+战技（赛琪专属）" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                },
+                {
+                    "name": "自动苏乙终结技",
+                    "label": "苏乙终结技（苏乙专用）",
+                    "description": "终结技未开启时开启，开启后改为普攻。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能1": "自动苏乙终结技" }
+                        }
+                    },
+                    "option": ["Skill1Every"]
+                }
+            ],
+            "default_case": "保持开关类终结技开启"
+        },
+        "Skill1Every": {
+            "type": "input",
+            "label": "释放时机",
+            "inputs": [
+                {
+                    "name": "value",
+                    "label": "释放间隔（秒）",
+                    "description": "实际间隔会有 20% 以内的随机浮动。",
+                    "default": "5",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]{0,2})$",
+                    "pattern_msg": "请输入 0 到 999 的整数"
+                },
+                {
+                    "name": "after",
+                    "label": "释放后等待（秒）",
+                    "description": "释放后等待动作结束，再释放下一个技能。",
+                    "default": "0",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]?)(\\.[0-9])?$",
+                    "pattern_msg": "请输入 0 到 99.9 的数字"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "技能1_释放频率": "{value}", "技能1_释放后等待": "{after}" }
+                }
+            }
+        },
+        "Skill2": {
+            "type": "select",
+            "label": "自动技能 2",
+            "cases": [
+                {
+                    "name": "不使用",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "不使用" }
+                        }
+                    }
+                },
+                {
+                    "name": "战技",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "战技" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "终结技",
+                    "description": "每到间隔时间按一次终结技键。开关类终结技请选择「保持终结技开启」。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "终结技" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "保持开关类终结技开启",
+                    "label": "保持终结技开启",
+                    "description": "适用于开启后持续生效的终结技。终结技关闭时自动重新开启。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "保持开关类终结技开启" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "魔灵支援",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "魔灵支援" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "普攻",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "普攻" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "重击",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "重击" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "Ctrl+战技（赛琪专属）",
+                    "label": "Ctrl + 战技（赛琪专用）",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "Ctrl+战技（赛琪专属）" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                },
+                {
+                    "name": "自动苏乙终结技",
+                    "label": "苏乙终结技（苏乙专用）",
+                    "description": "终结技未开启时开启，开启后改为普攻。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能2": "自动苏乙终结技" }
+                        }
+                    },
+                    "option": ["Skill2Every"]
+                }
+            ],
+            "default_case": "不使用"
+        },
+        "Skill2Every": {
+            "type": "input",
+            "label": "释放时机",
+            "inputs": [
+                {
+                    "name": "value",
+                    "label": "释放间隔（秒）",
+                    "description": "实际间隔会有 20% 以内的随机浮动。",
+                    "default": "5",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]{0,2})$",
+                    "pattern_msg": "请输入 0 到 999 的整数"
+                },
+                {
+                    "name": "after",
+                    "label": "释放后等待（秒）",
+                    "description": "释放后等待动作结束，再释放下一个技能。",
+                    "default": "0",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]?)(\\.[0-9])?$",
+                    "pattern_msg": "请输入 0 到 99.9 的数字"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "技能2_释放频率": "{value}", "技能2_释放后等待": "{after}" }
+                }
+            }
+        },
+        "Skill3": {
+            "type": "select",
+            "label": "自动技能 3",
+            "cases": [
+                {
+                    "name": "不使用",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "不使用" }
+                        }
+                    }
+                },
+                {
+                    "name": "战技",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "战技" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "终结技",
+                    "description": "每到间隔时间按一次终结技键。开关类终结技请选择「保持终结技开启」。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "终结技" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "保持开关类终结技开启",
+                    "label": "保持终结技开启",
+                    "description": "适用于开启后持续生效的终结技。终结技关闭时自动重新开启。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "保持开关类终结技开启" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "魔灵支援",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "魔灵支援" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "普攻",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "普攻" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "重击",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "重击" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "Ctrl+战技（赛琪专属）",
+                    "label": "Ctrl + 战技（赛琪专用）",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "Ctrl+战技（赛琪专属）" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                },
+                {
+                    "name": "自动苏乙终结技",
+                    "label": "苏乙终结技（苏乙专用）",
+                    "description": "终结技未开启时开启，开启后改为普攻。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能3": "自动苏乙终结技" }
+                        }
+                    },
+                    "option": ["Skill3Every"]
+                }
+            ],
+            "default_case": "不使用"
+        },
+        "Skill3Every": {
+            "type": "input",
+            "label": "释放时机",
+            "inputs": [
+                {
+                    "name": "value",
+                    "label": "释放间隔（秒）",
+                    "description": "实际间隔会有 20% 以内的随机浮动。",
+                    "default": "5",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]{0,2})$",
+                    "pattern_msg": "请输入 0 到 999 的整数"
+                },
+                {
+                    "name": "after",
+                    "label": "释放后等待（秒）",
+                    "description": "释放后等待动作结束，再释放下一个技能。",
+                    "default": "0",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]?)(\\.[0-9])?$",
+                    "pattern_msg": "请输入 0 到 99.9 的数字"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "技能3_释放频率": "{value}", "技能3_释放后等待": "{after}" }
+                }
+            }
+        },
+        "Skill4": {
+            "type": "select",
+            "label": "自动技能 4",
+            "cases": [
+                {
+                    "name": "不使用",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "不使用" }
+                        }
+                    }
+                },
+                {
+                    "name": "战技",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "战技" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "终结技",
+                    "description": "每到间隔时间按一次终结技键。开关类终结技请选择「保持终结技开启」。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "终结技" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "保持开关类终结技开启",
+                    "label": "保持终结技开启",
+                    "description": "适用于开启后持续生效的终结技。终结技关闭时自动重新开启。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "保持开关类终结技开启" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "魔灵支援",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "魔灵支援" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "普攻",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "普攻" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "重击",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "重击" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "Ctrl+战技（赛琪专属）",
+                    "label": "Ctrl + 战技（赛琪专用）",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "Ctrl+战技（赛琪专属）" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                },
+                {
+                    "name": "自动苏乙终结技",
+                    "label": "苏乙终结技（苏乙专用）",
+                    "description": "终结技未开启时开启，开启后改为普攻。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "技能4": "自动苏乙终结技" }
+                        }
+                    },
+                    "option": ["Skill4Every"]
+                }
+            ],
+            "default_case": "不使用"
+        },
+        "Skill4Every": {
+            "type": "input",
+            "label": "释放时机",
+            "inputs": [
+                {
+                    "name": "value",
+                    "label": "释放间隔（秒）",
+                    "description": "实际间隔会有 20% 以内的随机浮动。",
+                    "default": "5",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]{0,2})$",
+                    "pattern_msg": "请输入 0 到 999 的整数"
+                },
+                {
+                    "name": "after",
+                    "label": "释放后等待（秒）",
+                    "description": "释放后等待动作结束，再释放下一个技能。",
+                    "default": "0",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]?)(\\.[0-9])?$",
+                    "pattern_msg": "请输入 0 到 99.9 的数字"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "技能4_释放频率": "{value}", "技能4_释放后等待": "{after}" }
+                }
+            }
+        },
+        "Manual": {
+            "type": "select",
+            "label": "委托手册",
+            "description": "挑战时使用委托手册提高掉落，会消耗对应的手册。",
+            "cases": [
+                {
+                    "name": "不使用",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "委托手册": "不使用" }
+                        }
+                    }
+                },
+                {
+                    "name": "100%",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "委托手册": "100%" }
+                        }
+                    },
+                    "option": ["ManualRounds"]
+                },
+                {
+                    "name": "200%",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "委托手册": "200%" }
+                        }
+                    },
+                    "option": ["ManualRounds"]
+                },
+                {
+                    "name": "800%",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "委托手册": "800%" }
+                        }
+                    },
+                    "option": ["ManualRounds"]
+                },
+                {
+                    "name": "2000%",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "委托手册": "2000%" }
+                        }
+                    },
+                    "option": ["ManualRounds"]
+                }
+            ],
+            "default_case": "不使用"
+        },
+        "ManualRounds": {
+            "type": "input",
+            "label": "使用时机",
+            "description": "留空则每轮使用；也可以只填几轮，例如 3、5、8。",
+            "inputs": [
+                {
+                    "name": "rounds",
+                    "label": "轮次",
+                    "default": "",
+                    "pipeline_type": "string",
+                    "verify": "^([0-9]+([、,， ]+[0-9]+)*)?$",
+                    "pattern_msg": "请输入轮次数字，用顿号隔开，例如 3、5、8"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "委托手册指定轮次": "{rounds}" }
+                }
+            }
+        },
+        "HeavyAttack": {
+            "type": "input",
+            "label": "重击设置",
+            "inputs": [
+                {
+                    "name": "seconds",
+                    "label": "按住时间（秒）",
+                    "description": "技能选择「重击」时按住普攻键的时间。",
+                    "default": "1.5",
+                    "pipeline_type": "string",
+                    "verify": "^[0-9](\\.[0-9])?$",
+                    "pattern_msg": "请输入 0 到 9.9 的数字"
+                }
+            ],
+            "pipeline_override": {
+                "AgentSettings": {
+                    "attach": { "重击长按时间": "{seconds}" }
+                }
+            }
+        },
+        "LetterReward": {
+            "type": "select",
+            "label": "密函奖励",
+            "description": "每轮结束后选择哪一项奖励。",
+            "cases": [
+                {
+                    "name": "默认选择",
+                    "label": "不更改",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "密函奖励偏好": "默认选择" }
+                        }
+                    }
+                },
+                {
+                    "name": "持有数为0",
+                    "label": "优先选择未持有的",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "密函奖励偏好": "持有数为0" }
+                        }
+                    }
+                },
+                {
+                    "name": "持有数最少",
+                    "label": "优先选择持有数最少的",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "密函奖励偏好": "持有数最少" }
+                        }
+                    }
+                },
+                {
+                    "name": "持有数最多",
+                    "label": "优先选择持有数最多的",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "密函奖励偏好": "持有数最多" }
+                        }
+                    }
+                },
+                {
+                    "name": "等待用户选择",
+                    "label": "手动选择",
+                    "description": "每次出现奖励时，等待你在游戏中选择，最多等待 5 分钟。不适合无人值守。",
+                    "pipeline_override": {
+                        "AgentSettings": {
+                            "attach": { "密函奖励偏好": "等待用户选择" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "默认选择"
+        }
+    },
+    "setting": [
+        {
+            "name": "Combat",
+            "label": "战斗",
+            "description": "所有挑战关卡的任务共用这些设置。",
+            "option": [
+                "Skill1",
+                "Skill2",
+                "Skill3",
+                "Skill4",
+                "HeavyAttack",
+                "Manual",
+                "LetterReward"
+            ]
+        },
+        {
+            "name": "Notice",
+            "label": "通知",
+            "option": ["Notice"]
+        }
+    ]
+}

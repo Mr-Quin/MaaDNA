@@ -1,0 +1,88 @@
+diff --git a/src-tauri/src/commands/system.rs b/src-tauri/src/commands/system.rs
+--- a/src-tauri/src/commands/system.rs
++++ b/src-tauri/src/commands/system.rs
+@@ -48,6 +48,8 @@ pub struct Cli {
+     pub instance: Option<String>,
+     #[arg(short = 'q', long = "quit-after-run")]
+     pub quit_after_run: bool,
++    #[arg(long)]
++    pub tray: bool,
+     #[arg(long, hide = true)]
+     skip_startup_tasks: bool,
+ }
+@@ -108,6 +110,9 @@ MXU 命令行参数
+   -q, --quit-after-run
+       当本次启动实际触发自动执行后，在任务完成时自动退出
+ 
++  --tray
++      启动后只显示托盘图标，关闭窗口时也回到托盘，不会触发自动执行
++
+ 示例:
+   {exe_name} --autostart --instance \"日常任务\"
+   {exe_name} --autostart -i \"日常任务\" --quit-after-run
+@@ -837,6 +842,12 @@ pub fn is_autostart() -> bool {
+     cli.autostart && !cli.skip_startup_tasks
+ }
+ 
++/// 检查本次启动是否只显示托盘图标（通过 --tray 参数判断）
++#[tauri::command]
++pub fn starts_in_tray() -> bool {
++    init_cli().tray
++}
++
+ #[tauri::command]
+ pub fn should_skip_startup_tasks() -> bool {
+     init_cli().skip_startup_tasks
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -369,6 +369,7 @@ pub fn run() {
+             commands::system::is_elevated,
+             commands::system::is_workstation_locked,
+             commands::system::is_autostart,
++            commands::system::starts_in_tray,
+             commands::system::get_start_instance,
+             commands::system::has_quit_after_run_flag,
+             commands::system::should_skip_startup_tasks,
+diff --git a/src-tauri/src/tray.rs b/src-tauri/src/tray.rs
+--- a/src-tauri/src/tray.rs
++++ b/src-tauri/src/tray.rs
+@@ -116,7 +116,7 @@ pub(crate) fn show_main_window(app: &AppHandle) {
+ 
+ /// 处理窗口关闭请求，返回 true 表示应该阻止关闭（最小化到托盘）
+ pub fn handle_close_requested(app: &AppHandle) -> bool {
+-    if get_minimize_to_tray() {
++    if get_minimize_to_tray() || crate::commands::system::starts_in_tray() {
+         // 最小化到托盘而不是关闭
+         if let Some(window) = app.get_webview_window("main") {
+             let _ = window.hide();
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -878,8 +878,10 @@ function AppContent() {
+ 
+       // 主题已应用、窗口已定位，检查是否为自启动；自启动时默认保持隐藏
+       let isAutoStart = false;
++      let startsInTray = false;
+       if (isTauri()) {
+         try {
++          startsInTray = await invoke<boolean>('starts_in_tray');
+           isAutoStart = await invoke<boolean>('is_autostart');
+           if (isAutoStart) {
+             useAppStore.getState().setIsAutoStartMode(true);
+@@ -889,13 +891,13 @@ function AppContent() {
+         }
+       }
+ 
+-      if (!isAutoStart) {
++      if (!isAutoStart && !startsInTray) {
+         showWindow();
+       } else if (isTauri()) {
+         try {
+           const { getCurrentWindow } = await import('@tauri-apps/api/window');
+           await getCurrentWindow().hide();
+-          log.info('自启动模式：启动时保持主窗口隐藏');
++          log.info('启动时保持主窗口隐藏');
+         } catch (err) {
+           log.warn('自启动时隐藏主窗口失败:', err);
+         }

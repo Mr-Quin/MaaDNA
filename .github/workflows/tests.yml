@@ -1,0 +1,71 @@
+name: Tests
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint, resources and private data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python .github/check_repo.py
+      - uses: actions/checkout@v6
+        with:
+          repository: MaaXYZ/MaaFramework
+          ref: v6.0.0
+          path: maafw
+          sparse-checkout: tools
+      - run: pip install jsonschema==4.25.1 referencing==0.37.0
+      - run: python tools/check.py maafw/tools && rm -rf maafw
+      - run: pip install ruff==0.17.8
+      - run: ruff check .
+      - run: ruff format --check .
+
+  tests:
+    name: Tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install uv
+      - uses: actions/checkout@v6
+        with:
+          repository: MaaXYZ/MaaCommonAssets
+          ref: dabcd4681ac990dc4361de26416d986abd80e4aa
+          path: common
+          sparse-checkout: OCR/ppocr_v5/zh_cn
+      - run: mkdir -p assets/resource/base/model && mv common/OCR/ppocr_v5/zh_cn assets/resource/base/model/ocr && rm -rf common
+      - run: uv sync --locked
+      - name: Run tests
+        run: |
+          failed=()
+          for file in tests/test_*.py harness/test_world.py; do
+            name="${file%.py}"
+            uv run --no-sync python -m unittest "${name//\//.}" || failed+=("$file")
+          done
+          if (( ${#failed[@]} )); then echo "failed: ${failed[*]}"; exit 1; fi

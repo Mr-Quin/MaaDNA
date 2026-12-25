@@ -1,0 +1,105 @@
+{
+    "$comment": "盖在别的界面上的弹窗，用 [JumpBack] 引用。",
+    "PopupAntiCheat": {
+        "desc": "检测到反作弊提示，停止并锁定所有任务",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["anticheat"] }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "StopEverything" }
+        }
+    },
+    "PopupBlankClose": {
+        "desc": "关闭获得物品的弹窗。Esc 关不掉，要点空白处",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["blank_close"] }
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [640, 641] }
+        },
+        "post_delay": 600,
+        "max_hit": 80
+    },
+    "PopupGotItems": {
+        "desc": "确认获得的物品。提交惠赠后的弹窗只有「确认」和「使用消耗品」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": ["获得物品"],
+                        "roi": [320, 60, 640, 300]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": ["^确认$"],
+                        "roi": [384, 540, 320, 94]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 600,
+        "max_hit": 40
+    },
+    "PopupSplash": {
+        "desc": "关闭活动公告",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["splash", "notice"] }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1000,
+        "max_hit": 20
+    },
+    "PopupLettersRefreshed": {
+        "desc": "确认委托密函已刷新",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": ["letters_refreshed"],
+                    "button": true
+                }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 800,
+        "max_hit": 20
+    },
+    "LiftStopMain": {
+        "desc": "解除反作弊锁定",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "LiftStop" }
+        },
+        "focus": { "Node.Action.Succeeded": "已解除锁定，可以重新运行任务" },
+        "next": ["__LiftStopEnd"]
+    },
+    "__LiftStopEnd": {
+        "desc": "取消后面的任务，由用户重新开始",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "StopQueue" }
+        }
+    }
+}

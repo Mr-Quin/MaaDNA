@@ -1,0 +1,235 @@
+{
+    "$comment": "在「魔之楔图鉴」里逐个查看。获取途径不能点，有的会直接打开购买窗口。每一帧该走哪个节点由 src/inventory/collection.py 决定。",
+    "WedgeListMain": {
+        "desc": "更新魔之楔清单",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "WedgeStart",
+            "[JumpBack]SceneAnyEnterWedgeBook"
+        ]
+    },
+    "WedgeStart": {
+        "desc": "已打开页面",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InWedgeBook"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartWedges"
+            }
+        },
+        "next": [
+            "WedgeLoop"
+        ]
+    },
+    "WedgeLoop": {
+        "desc": "查看列表",
+        "timeout": 20000,
+        "rate_limit": 50,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "WedgeCell",
+            "WedgeTab",
+            "WedgeTop",
+            "WedgeScroll",
+            "WedgeNext",
+            "WedgeFinish",
+            "WedgeStop",
+            "[JumpBack]PopupLettersRefreshed"
+        ],
+        "on_error": [
+            "WedgeLost"
+        ]
+    },
+    "WedgeCell": {
+        "desc": "查看魔之楔",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "cell"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 200,
+        "next": [
+            "WedgeLoop"
+        ],
+        "max_hit": 1500
+    },
+    "WedgeTab": {
+        "desc": "切换分类",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "tab"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "WedgeLoop"
+        ],
+        "max_hit": 20
+    },
+    "WedgeTop": {
+        "desc": "回到列表顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "top"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    206,
+                    420,
+                    2,
+                    2
+                ],
+                "dy": 1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "WedgeLoop"
+        ],
+        "max_hit": 20,
+        "repeat": 12,
+        "repeat_delay": 60
+    },
+    "WedgeScroll": {
+        "desc": "向下翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "scroll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    206,
+                    420,
+                    2,
+                    2
+                ],
+                "dy": -840
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 200,
+        "next": [
+            "WedgeLoop"
+        ],
+        "max_hit": 250
+    },
+    "WedgeNext": {
+        "desc": "分类已看完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "next"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "WedgesRead"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "WedgeLoop"
+        ]
+    },
+    "WedgeFinish": {
+        "desc": "魔之楔清单已读完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "WedgesDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "WedgeStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "WedgeStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "WedgesDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "WedgeLost": {
+        "desc": "长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在魔之匣长时间没有进展，任务已停止。请返回大世界后重试"
+        }
+    }
+}

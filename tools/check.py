@@ -1,0 +1,187 @@
+"""检查资源：JSON 是否符合 MaaFramework 的 schema，引用的节点、图片、自定义动作和识别是否存在。
+
+用法：uv run --with jsonschema --with referencing python tools/check.py <MaaFramework/tools 的路径>
+不给路径时只检查引用。
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ASSETS = Path(__file__).resolve().parent.parent / 'assets'
+BASE = ASSETS / 'resource' / 'base'
+REGISTER = ASSETS.parent / 'agent' / 'custom' / '__init__.py'
+LINKS = ('next', 'on_error')
+GUARD = '[JumpBack]PopupAntiCheat'
+SPENDING = re.compile('购买|兑换|充值|签约|开始铸造|加速')
+INPUTS = ('Click', 'LongPress', 'Swipe', 'MultiSwipe', 'ClickKey', 'LongPressKey', 'InputText', 'Scroll', 'KeyDown', 'KeyUp', 'TouchDown')
+
+
+def names(value):
+    for item in [value] if isinstance(value, str) else value:
+        yield re.sub(r'^(\[[^\]]+\])+', '', item) if isinstance(item, str) else item['name']
+
+
+def walk(value, key):
+    """value 里所有名叫 key 的字段的值。"""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k == key:
+                yield v
+            yield from walk(v, key)
+    elif isinstance(value, list):
+        for v in value:
+            yield from walk(v, key)
+
+
+def load(problems):
+    nodes, where = {}, {}
+    for file in sorted((BASE / 'pipeline').rglob('*.json')):
+        for name, node in json.loads(file.read_text('utf-8')).items():
+            if name.startswith('$'):
+                continue
+            if name in nodes:
+                problems.append(f'{file.name}: 节点 {name} 和 {where[name]} 里的重名')
+            nodes[name], where[name] = node, file.name
+    return nodes, where
+
+
+def type_of(node, part):
+    value = node.get(part, '')
+    return value if isinstance(value, str) else value.get('type', '')
+
+
+def check_guard(nodes, where, problems):
+    """框架自带的输入动作不看反作弊的停用标记，走到它之前要先看有没有反作弊提示。"""
+    for name, node in nodes.items():
+        for link in LINKS:
+            listed = node.get(link, [])
+            listed = [listed] if isinstance(listed, str) else listed
+            if not listed or listed[0] == GUARD:
+                continue
+            bare = [
+                n
+                for n in names(listed)
+                if n in nodes and type_of(nodes[n], 'action') in INPUTS and type_of(nodes[n], 'recognition') != 'Custom'
+            ]
+            if bare:
+                problems.append(f'{where[name]}: {name} 的 {link} 会执行 {"、".join(bare)}，开头要加 {GUARD}')
+
+
+def check_nodes(nodes, where, problems):
+    code = REGISTER.read_text('utf-8')
+    known = {kind: set(re.findall(rf"register_custom_{kind}\('(\w+)'", code)) for kind in ('action', 'recognition')}
+    for name, node in nodes.items():
+        used = [n for link in LINKS for n in names(node.get(link, []))]
+        used += [n for group in walk(node, 'all_of') for n in group if isinstance(n, str)]
+        used += [n for group in walk(node, 'any_of') for n in group if isinstance(n, str)]
+        used += [n for key in ('forget', 'reset') for group in walk(node, key) for n in group]
+        problems += [f'{where[name]}: {name} 引用了不存在的节点 {n}' for n in used if n not in nodes]
+        for kind, names_known in known.items():
+            for custom in walk(node, f'custom_{kind}'):
+                if custom not in names_known:
+                    problems.append(f'{where[name]}: {name} 用了没有注册的 {custom}')
+        for template in walk(node, 'template'):
+            for image in [template] if isinstance(template, str) else template:
+                if not (BASE / 'image' / image).exists():
+                    problems.append(f'{where[name]}: {name} 缺图片 {image}')
+
+
+def check_spending(nodes, where, problems):
+    """只有 LetterPay 能点「购买」，用户没有选直接购买时它是关着的。商店里按空格等于点「购买」，所以不能按键。"""
+    pay = nodes['LetterPay']
+    if pay.get('enabled') is not False:
+        problems.append('LetterPay 要默认关闭')
+    steps = ('__LetterPayButton', '__LetterPayTitle', '__LetterPayStep')
+    if tuple(next(walk(pay, 'all_of'), ())) != steps:
+        problems.append(f'LetterPay 要依次核对 {"、".join(steps)}')
+    for name, node in nodes.items():
+        spends = any(p.search(word) for texts in walk(node, 'expected') for word in texts for p in [SPENDING])
+        asks = 'pay' in walk(node, 'is')
+        if (spends or asks) and name not in steps:
+            problems.append(f'{where[name]}: {name} 识别的是花费货币的按钮')
+        for link in LINKS:
+            if name != 'LettersLoop' and 'LetterPay' in names(node.get(link, [])):
+                problems.append(f'{where[name]}: {name} 不能直接走到 LetterPay')
+        if where[name] in ('Letters.json', 'Shop.json') and name.startswith(('Letter', 'Inventory', '__Shop')):
+            if type_of(node, 'action') in ('ClickKey', 'LongPressKey', 'KeyDown', 'InputText'):
+                problems.append(f'{where[name]}: {name} 在商店里按键')
+
+
+def check_inputs(options, nodes, problems):
+    """界面不拦截填错的内容。int 会原样拼进 JSON，05 让整组选项失效，清空变成 0，所以只留给框架自己读的 max_hit。
+
+    其他数字用 string 传给 agent 检查，清空时 agent 用节点里的默认值，要和界面上显示的一样。
+    """
+    for name, option in options.items():
+        for field in option.get('inputs', []):
+            where, default, whole = f'选项 {name} 的 {field["name"]}', field.get('default', ''), field['pipeline_type'] == 'int'
+            accepted = [text for text in (default, '05', '') if re.search(field['verify'], text)]
+            # 默认是空的，表示必须由用户填写
+            if default and default not in accepted:
+                problems.append(f'{where} 的默认值不符合 verify')
+            if whole and accepted != [default]:
+                problems.append(f'{where} 是 int，verify 不能接受 05 和空的内容')
+            for node, changes in option['pipeline_override'].items():
+                kept = nodes.get(node, {}).get('attach', {})
+                for key, value in changes.get('attach', {}).items():
+                    if value == f'{{{field["name"]}}}' and (whole or str(kept.get(key)) != default):
+                        problems.append(f'{where} 由 agent 读取，要用 string，默认值要和 {node} 的「{key}」一样')
+
+
+def check_interface(nodes, problems):
+    whole = json.loads((ASSETS / 'interface.json').read_text('utf-8'))
+    files = [whole] + [json.loads((ASSETS / f).read_text('utf-8')) for f in whole['import']]
+    options = {k: v for f in files for k, v in f.get('option', {}).items()}
+    tasks = {t['name'] for f in files for t in f.get('task', [])}
+    for f in files:
+        for task in f.get('task', []):
+            if task['entry'] not in nodes:
+                problems.append(f'任务 {task["name"]} 的入口 {task["entry"]} 不存在')
+            elif nodes[task['entry']]['desc'] != task['label']:
+                problems.append(f'入口 {task["entry"]} 的 desc 要和任务名「{task["label"]}」一样，运行记录用它命名')
+        for preset in f.get('preset', []):
+            problems += [f'预设 {preset["name"]} 引用了不存在的任务 {t["name"]}' for t in preset['task'] if t['name'] not in tasks]
+        # setting 分区和任务一样用 option 列出名字，option 本身的定义是字典
+        for used in [*walk(f, 'option'), *walk(f, 'global_option')]:
+            if isinstance(used, list):
+                problems += [f'引用了不存在的选项 {o}' for o in used if o not in options]
+        for override in walk(f, 'pipeline_override'):
+            problems += [f'选项覆盖了不存在的节点 {n}' for n in override if n not in nodes]
+    check_inputs(options, nodes, problems)
+    for name, option in options.items():
+        cases = [c['name'] for c in option.get('cases', [])]
+        default = option.get('default_case', [])
+        problems += [f'选项 {name} 的默认值 {d} 不存在' for d in ([default] if isinstance(default, str) else default) if d not in cases]
+
+
+def check_schema(tools, problems):
+    from jsonschema import Draft7Validator
+    from referencing import Registry, Resource
+
+    schemas = {p.name: json.loads(p.read_text('utf-8')) for p in tools.glob('*.schema.json')}
+    registry = Registry().with_resources([(ref, Resource.from_contents(s)) for name, s in schemas.items() for ref in (name, f'./{name}')])
+    wanted = [(f, 'pipeline.schema.json') for f in (BASE / 'pipeline').rglob('*.json')]
+    wanted += [(ASSETS / 'interface.json', 'interface.schema.json')]
+    wanted += [(f, 'interface_import.schema.json') for f in (ASSETS / 'tasks').glob('*.json')]
+    for file, schema in wanted:
+        for error in Draft7Validator(schemas[schema], registry=registry).iter_errors(json.loads(file.read_text('utf-8'))):
+            problems.append(f'{file.name}: {"/".join(map(str, error.path))}: {error.message[:200]}')
+
+
+def main():
+    problems = []
+    nodes, where = load(problems)
+    check_nodes(nodes, where, problems)
+    check_guard(nodes, where, problems)
+    check_spending(nodes, where, problems)
+    check_interface(nodes, problems)
+    if len(sys.argv) > 1:
+        check_schema(Path(sys.argv[1]), problems)
+    print('\n'.join(problems) or f'{len(nodes)} 个节点，没有问题')
+    return bool(problems)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

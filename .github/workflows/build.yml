@@ -1,0 +1,131 @@
+name: Build
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mxu:
+    name: MXU
+    strategy:
+      matrix:
+        os: [ windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v6
+        id: built
+        with:
+          path: mxu.zip
+          key: mxu-v2.13.1-${{ runner.os }}-${{ hashFiles('tools/mxu/*.patch', 'icons/*', '.github/workflows/build.yml') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: MaaXYZ/MXU
+          ref: v2.13.1
+          path: mxu
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          git -C mxu apply "$PWD"/tools/mxu/*.patch
+          cp icons/icon.png icons/icon.ico mxu/src-tauri/icons/
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mxu/package.json
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: steps.built.outputs.cache-hit != 'true'
+        working-directory: mxu
+        env:
+          # 刚装好的 Windows 上没有 C++ 运行库
+          RUSTFLAGS: -C target-feature=+crt-static
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
+        run: |
+          sed -i.bak 's/"version": "[^"]*"/"version": "2.13.1"/' package.json src-tauri/tauri.conf.json
+          sed -i.bak 's/^version = "[^"]*"/version = "2.13.1"/' src-tauri/Cargo.toml
+          pnpm install --frozen-lockfile
+          if [ "$RUNNER_OS" = macOS ]; then
+            RUSTFLAGS='' pnpm tauri build --bundles app
+            cd src-tauri/target/release/bundle/macos
+            ditto -c -k --keepParent mxu.app "$GITHUB_WORKSPACE/mxu.zip"
+            exit
+          fi
+          pnpm tauri build --no-bundle
+          cd src-tauri/target/release
+          grep -q mxu-web-guard mxu.exe
+          if grep -qi 'vcruntime140' mxu.exe; then echo 'mxu.exe needs the C++ runtime'; exit 1; fi
+          7z a "$GITHUB_WORKSPACE/mxu.zip" mxu.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mxu-${{ runner.os }}
+          path: mxu.zip
+          retention-days: 7
+
+  package:
+    name: MaaDNA
+    needs: mxu
+    strategy:
+      matrix:
+        os: [ windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: MaaXYZ/MaaCommonAssets
+          ref: dabcd4681ac990dc4361de26416d986abd80e4aa
+          path: common
+          sparse-checkout: OCR/ppocr_v5/zh_cn
+      - uses: actions/download-artifact@v8
+        with:
+          name: mxu-${{ runner.os }}
+      - name: Check the tag against the version
+        if: github.ref_type == 'tag'
+        run: |
+          grep -qF "\"version\": \"$GITHUB_REF_NAME\"" assets/interface.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install uv
+      - if: runner.os == 'Windows'
+        run: uv run --managed-python --no-project --python 3.12 python tools/install.py --mxu mxu.zip --ocr common/OCR/ppocr_v5/zh_cn --package dist
+      - if: runner.os == 'macOS'
+        run: |
+          ditto -x -k mxu.zip .
+          uv run --managed-python --no-project --python 3.12 python tools/install.py --mxu mxu.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maadna-${{ runner.os }}
+          path: dist
+          retention-days: 7
+
+  release:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: maadna-*
+          path: files
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" files/MaaDNA-*
+        env:
+          GH_TOKEN: ${{ github.token }}

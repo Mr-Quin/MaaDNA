@@ -1,0 +1,1878 @@
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -98,6 +98,7 @@ windows = { version = "0.61.3", features = [
+     "Win32_Media_Audio",
+     "Win32_Media_Audio_Endpoints",
+     "Win32_System_Com",
++    "Win32_System_DataExchange",
+     "Win32_System_Com_StructuredStorage",
+     "Win32_System_Variant",
+     "Win32_System_Threading",
+diff --git a/src-tauri/src/commands/state.rs b/src-tauri/src/commands/state.rs
+--- a/src-tauri/src/commands/state.rs
++++ b/src-tauri/src/commands/state.rs
+@@ -9,6 +9,8 @@ use std::sync::Arc;
+ use maa_framework::{controller::Controller, resource::Resource, tasker::Tasker};
+ use tauri::State;
+ 
++use crate::ws_broadcast::{WsBroadcast, WsEvent};
++
+ use super::types::{
+     AdbDevice, AllInstanceStates, GamescopeInstance, InstanceRuntime, InstanceState, MaaState,
+     TaskRunState, Win32Window,
+@@ -121,6 +123,7 @@ fn collect_all_states(
+         .collect();
+     Ok(AllInstanceStates {
+         instances,
++        starting: state.starting.lock().map_err(|e| e.to_string())?.clone(),
+         cached_adb_devices,
+         cached_win32_windows,
+         cached_wlroots_sockets,
+@@ -134,6 +137,18 @@ pub(crate) async fn get_all_states(state: Arc<MaaState>) -> Result<AllInstanceSt
+         .map_err(|e| e.to_string())?
+ }
+ 
++/// 主窗口报告正在准备启动哪些实例，网页和更新程序的人要知道
++#[tauri::command]
++pub fn set_starting(
++    app: tauri::AppHandle,
++    state: State<'_, Arc<MaaState>>,
++    ids: Vec<String>,
++) -> Result<(), String> {
++    *state.starting.lock().map_err(|e| e.to_string())? = ids;
++    super::utils::emit_state_changed(&app, "", "starting");
++    Ok(())
++}
++
+ /// 获取所有实例的状态快照（用于前端启动时恢复状态）
+ #[tauri::command]
+ pub async fn maa_get_all_states(
+@@ -263,9 +278,14 @@ pub fn log_to_stdout(message: String) {
+ #[tauri::command]
+ pub fn push_log(
+     state: State<Arc<MaaState>>,
++    ws: State<Arc<WsBroadcast>>,
+     instance_id: String,
+     entry: super::types::LogEntryDto,
+ ) -> Result<(), String> {
++    ws.send(WsEvent::Log {
++        instance_id: instance_id.clone(),
++        entry: entry.clone(),
++    });
+     let mut buffer = state.log_buffer.lock().map_err(|e| e.to_string())?;
+     buffer.push(&instance_id, entry);
+     Ok(())
+diff --git a/src-tauri/src/commands/system.rs b/src-tauri/src/commands/system.rs
+--- a/src-tauri/src/commands/system.rs
++++ b/src-tauri/src/commands/system.rs
+@@ -850,7 +850,8 @@ pub fn starts_in_tray() -> bool {
+ 
+ #[tauri::command]
+ pub fn should_skip_startup_tasks() -> bool {
+-    init_cli().skip_startup_tasks
++    let cli = init_cli();
++    cli.skip_startup_tasks || cli.tray
+ }
+ 
+ /// 获取命令行 -i/--instance 参数指定的启动实例名称
+@@ -1264,12 +1265,10 @@ pub fn get_webview2_dir() -> WebView2DirInfo {
+ 
+ // 隐藏窗口时 WebKit 可能暂停 JS 计时器。只在 Rust 等到下一个分钟边界，
+ // 匹配、去重及任务启动仍复用前端同一条路径，不重放已经过去的分钟。
+-#[cfg(any(target_os = "macos", test))]
+ fn until_next_minute(unix_ms: i64) -> std::time::Duration {
+     std::time::Duration::from_millis(60_000 - unix_ms.rem_euclid(60_000) as u64)
+ }
+ 
+-#[cfg(target_os = "macos")]
+ #[tauri::command]
+ pub async fn wait_for_schedule_minute() {
+     // 系统时间可能被手动调整。短间隔核对墙上时间，跨分钟只通知一次。
+diff --git a/src-tauri/src/commands/types.rs b/src-tauri/src/commands/types.rs
+--- a/src-tauri/src/commands/types.rs
++++ b/src-tauri/src/commands/types.rs
+@@ -633,6 +633,8 @@ pub struct InstanceState {
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ pub struct AllInstanceStates {
+     pub instances: HashMap<String, InstanceState>,
++    /// 主窗口正在准备启动的实例，此时还没有任务，is_running 为 false
++    pub starting: Vec<String>,
+     pub cached_adb_devices: Vec<AdbDevice>,
+     pub cached_win32_windows: Vec<Win32Window>,
+     pub cached_wlroots_sockets: Vec<String>,
+@@ -916,6 +918,7 @@ pub struct MaaState {
+     pub lib_dir: Mutex<Option<PathBuf>>,
+     pub resource_dir: Mutex<Option<PathBuf>>,
+     pub instances: Mutex<HashMap<String, InstanceRuntime>>,
++    pub starting: Mutex<Vec<String>>,
+     pub startup_tasks: tokio::sync::Mutex<StartupTasks>,
+     /// 前置程序停止请求（用于中断等待退出）
+     pub pre_action_stop_requests: super::pre_action_stops::PreActionStops,
+diff --git a/src-tauri/src/commands/utils.rs b/src-tauri/src/commands/utils.rs
+--- a/src-tauri/src/commands/utils.rs
++++ b/src-tauri/src/commands/utils.rs
+@@ -500,6 +500,14 @@ pub fn get_exe_directory() -> Result<PathBuf, String> {
+ fn project_dir_for_executable(exe_path: &std::path::Path) -> Option<PathBuf> {
+     let exe_dir = exe_path.parent()?;
+ 
++    // Contents/MacOS 里只能放程序，放了别的文件就不能签名
++    #[cfg(target_os = "macos")]
++    if let Some(resources) = macos_app_bundle(exe_path).map(|app| app.join("Contents/Resources")) {
++        if resources.join("interface.json").exists() {
++            return Some(resources);
++        }
++    }
++
+     #[cfg(target_os = "macos")]
+     if !exe_dir.join("interface.json").exists() {
+         if let Some(project_dir) = macos_app_bundle(exe_path)
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -3,6 +3,8 @@ pub mod early_log;
+ #[cfg(windows)]
+ pub mod elevation;
+ mod mxu_actions;
++mod remote;
++mod run_requests;
+ pub mod screenshot_service;
+ #[cfg(windows)]
+ pub mod single_instance;
+@@ -20,6 +22,23 @@ use ws_broadcast::WsBroadcast;
+ /// Tauri 应用构建完成的时刻，用于统计主 WebView 创建耗时
+ static BUILD_DONE_AT: OnceLock<Instant> = OnceLock::new();
+ 
++/// WebView2 会把 Tauri 的接口也放进 iframe。远程控制时显示的是别的电脑的网页，不能让它调用本机的命令
++fn own_page_only(
++    handler: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
++) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
++    move |invoke| {
++        let origin = invoke.message.headers().get("origin");
++        if cfg!(windows)
++            && !tauri::is_dev()
++            && origin.is_some_and(|o| o != "http://tauri.localhost")
++        {
++            invoke.resolver.reject("not allowed from this page");
++            return true;
++        }
++        handler(invoke)
++    }
++}
++
+ #[cfg_attr(mobile, tauri::mobile_entry_point)]
+ pub fn run() {
+     // 日志目录：exe 目录/debug/logs（与前端日志同目录）
+@@ -287,9 +306,8 @@ pub fn run() {
+ 
+             Ok(())
+         })
+-        .invoke_handler(tauri::generate_handler![
++        .invoke_handler(own_page_only(tauri::generate_handler![
+             commands::log_secrets::register_log_secrets,
+-            #[cfg(target_os = "macos")]
+             commands::system::wait_for_schedule_minute,
+             commands::focus::pending_focus,
+             commands::focus::acknowledge_focus,
+@@ -338,6 +356,7 @@ pub fn run() {
+             // 状态查询命令
+             commands::state::maa_get_instance_state,
+             commands::state::maa_get_all_states,
++            commands::state::set_starting,
+             commands::state::maa_get_cached_adb_devices,
+             commands::state::maa_get_cached_win32_windows,
+             commands::state::maa_get_cached_wlroots_sockets,
+@@ -370,6 +389,10 @@ pub fn run() {
+             commands::system::is_workstation_locked,
+             commands::system::is_autostart,
+             commands::system::starts_in_tray,
++            remote::remote_call,
++            remote::remote_close,
++            run_requests::take_run_requests,
++            run_requests::answer_run_request,
+             commands::system::get_start_instance,
+             commands::system::has_quit_after_run_flag,
+             commands::system::should_skip_startup_tasks,
+@@ -407,7 +430,7 @@ pub fn run() {
+             // 匿名遥测命令
+             commands::telemetry::telemetry_init,
+             commands::telemetry::telemetry_set_enabled,
+-        ])
++        ]))
+         .on_window_event(|window, event| {
+             match event {
+                 #[cfg(target_os = "macos")]
+@@ -480,6 +503,10 @@ pub fn run() {
+         if matches!(event, tauri::RunEvent::Exit) {
+             log::info!("[exit] Event loop exiting, running final cleanup");
+             commands::focus::cancel_all();
++            // 从托盘退出时窗口不会收到 Destroyed
++            if let Some(state) = _app_handle.try_state::<Arc<MaaState>>() {
++                state.cleanup_all_agent_children();
++            }
+             #[cfg(target_os = "macos")]
+             commands::notification::shutdown_macos_notifications();
+             commands::telemetry::on_app_exit();
+diff --git a/src-tauri/src/remote.rs b/src-tauri/src/remote.rs
+new file mode 100644
+--- /dev/null
++++ b/src-tauri/src/remote.rs
+@@ -0,0 +1,102 @@
++//! 连到别的电脑的事都由 src/remote/client.py 做，这里只负责运行它、转达请求。
++//! 它的输入管道关闭后，它会断开连接并退出。MXU 退出时管道也会关闭。
++
++use std::io::{BufRead, BufReader, Write};
++use std::path::Path;
++use std::process::{Child, ChildStdout, Command, Stdio};
++use std::sync::Mutex;
++
++use serde_json::{json, Value};
++
++struct Client {
++    child: Child,
++    output: BufReader<ChildStdout>,
++}
++
++impl Client {
++    fn start() -> Result<Self, String> {
++        let folder = crate::commands::utils::get_exe_directory()?;
++        let python = if cfg!(windows) {
++            "python/python.exe"
++        } else {
++            "python/bin/python3"
++        };
++        let mut command = Command::new(folder.join(python));
++        command
++            .args(["-B", "-m", "src.remote.client"])
++            .current_dir(&folder)
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::null());
++        #[cfg(windows)]
++        {
++            use std::os::windows::process::CommandExt;
++            const CREATE_NO_WINDOW: u32 = 0x08000000;
++            command.creation_flags(CREATE_NO_WINDOW);
++        }
++        let mut child = command.spawn().map_err(|e| e.to_string())?;
++        let output = child.stdout.take().ok_or("no stdout")?;
++        Ok(Self {
++            child,
++            output: BufReader::new(output),
++        })
++    }
++
++    fn ask(&mut self, line: &str) -> Result<Value, String> {
++        let input = self.child.stdin.as_mut().ok_or("no stdin")?;
++        writeln!(input, "{line}").map_err(|e| e.to_string())?;
++        let mut said = String::new();
++        self.output
++            .read_line(&mut said)
++            .map_err(|e| e.to_string())?;
++        serde_json::from_str(&said).map_err(|e| e.to_string())
++    }
++}
++
++static CLIENT: Mutex<Option<Client>> = Mutex::new(None);
++
++/// 有没有添加过远程电脑。没有时不用启动客户端
++fn any_saved() -> bool {
++    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
++    std::env::var_os(home).is_none_or(|home| {
++        Path::new(&home)
++            .join(".config/dna-autopilot/machines.json")
++            .exists()
++    })
++}
++
++#[tauri::command(async)]
++pub fn remote_call(call: String, asked: Value) -> Result<Value, String> {
++    let mut client = CLIENT.lock().map_err(|e| e.to_string())?;
++    if client.is_none() {
++        if call == "state" && !any_saved() {
++            return Ok(json!({ "machines": [], "link": { "state": "idle", "name": "" } }));
++        }
++        *client = Some(Client::start()?);
++    }
++    let line = json!({ "call": call, "asked": asked }).to_string();
++    let said = client.as_mut().ok_or("not started")?.ask(&line);
++    if said.is_err() {
++        // 下次请求时重新启动
++        if let Some(mut broken) = client.take() {
++            let _ = broken.child.kill();
++            let _ = broken.child.wait();
++        }
++    }
++    let mut said = said?;
++    match said["error"].as_str() {
++        Some(error) => Err(error.to_string()),
++        None => Ok(said["ok"].take()),
++    }
++}
++
++/// 断开连接。改为控制本机后不留着客户端：它运行时，本机的 MaaDNA 不能更新
++#[tauri::command(async)]
++pub fn remote_close() -> Result<(), String> {
++    let closing = CLIENT.lock().map_err(|e| e.to_string())?.take();
++    if let Some(mut client) = closing {
++        drop(client.child.stdin.take());
++        std::thread::spawn(move || client.child.wait());
++    }
++    Ok(())
++}
+diff --git a/src-tauri/src/run_requests.rs b/src-tauri/src/run_requests.rs
+new file mode 100644
+--- /dev/null
++++ b/src-tauri/src/run_requests.rs
+@@ -0,0 +1,51 @@
++//! 只有主窗口会启动任务：前置程序、锁屏检查和连接都在它里面进行，网页随时可能断开。
++//! 网页和重复启动的程序把请求放在这里，由主窗口取走，做完后回答。
++
++use std::collections::HashMap;
++use std::sync::{
++    atomic::{AtomicU64, Ordering},
++    LazyLock, Mutex,
++};
++use tauri::{AppHandle, Emitter};
++use tokio::sync::oneshot;
++
++#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
++#[serde(default, rename_all = "camelCase")]
++pub struct RunRequest {
++    pub id: u64,
++    pub instance_id: String,
++    /// 重复启动的程序只知道实例名，留空表示设置里选的自动执行实例
++    pub instance_name: String,
++    pub stop: bool,
++    pub start_from_task_id: Option<String>,
++    pub single_task_id: Option<String>,
++}
++
++static NEXT_ID: AtomicU64 = AtomicU64::new(1);
++/// 主窗口可能还在加载，所以请求留在这里等它来取，事件只用来提醒
++static PENDING: Mutex<Vec<RunRequest>> = Mutex::new(Vec::new());
++static ANSWERS: LazyLock<Mutex<HashMap<u64, oneshot::Sender<bool>>>> =
++    LazyLock::new(Default::default);
++
++pub fn send(app: &AppHandle, mut request: RunRequest) -> oneshot::Receiver<bool> {
++    let (answer, answered) = oneshot::channel();
++    request.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
++    ANSWERS.lock().unwrap().insert(request.id, answer);
++    PENDING.lock().unwrap().push(request);
++    if let Err(e) = app.emit("run-request", ()) {
++        log::error!("Failed to emit run-request: {}", e);
++    }
++    answered
++}
++
++#[tauri::command]
++pub fn take_run_requests() -> Vec<RunRequest> {
++    std::mem::take(&mut *PENDING.lock().unwrap())
++}
++
++#[tauri::command]
++pub fn answer_run_request(id: u64, done: bool) {
++    if let Some(answer) = ANSWERS.lock().unwrap().remove(&id) {
++        let _ = answer.send(done);
++    }
++}
+diff --git a/src-tauri/src/single_instance.rs b/src-tauri/src/single_instance.rs
+--- a/src-tauri/src/single_instance.rs
++++ b/src-tauri/src/single_instance.rs
+@@ -21,6 +21,7 @@ use windows::Win32::Foundation::{
+     CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM,
+     LRESULT, WPARAM,
+ };
++use windows::Win32::System::DataExchange::{GlobalAddAtomW, GlobalDeleteAtom, GlobalGetAtomNameW};
+ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+ use windows::Win32::System::Threading::CreateMutexW;
+ use windows::Win32::UI::WindowsAndMessaging::{
+@@ -37,6 +38,8 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
+ const SEND_TIMEOUT_MS: u32 = 3000;
+ /// 唤起消息的处理结果：已收到
+ const ACTIVATE_ACK: usize = 1;
++/// 带 --autostart 重复启动时，唤起消息附带以此开头的原子，后面是实例名
++const START_PREFIX: &str = "MXU-Start:";
+ 
+ /// 当前进程持有的互斥量句柄
+ static MUTEX_HANDLE: Mutex<Option<isize>> = Mutex::new(None);
+@@ -217,9 +220,23 @@ unsafe extern "system" fn window_proc(
+     lparam: LPARAM,
+ ) -> LRESULT {
+     if msg == activate_message() {
+-        log::info!("single_instance: 收到重复启动的唤起消息，显示主窗口");
+         if let Some(app) = APP_HANDLE.get() {
+-            crate::tray::show_main_window(app);
++            let mut name = [0u16; 256];
++            let length = GlobalGetAtomNameW(wparam.0 as u16, &mut name) as usize;
++            let name = String::from_utf16_lossy(&name[..length]);
++            if let Some(instance) = name.strip_prefix(START_PREFIX) {
++                log::info!("single_instance: 收到带 --autostart 的重复启动，请主窗口启动任务");
++                crate::run_requests::send(
++                    app,
++                    crate::run_requests::RunRequest {
++                        instance_name: instance.to_string(),
++                        ..Default::default()
++                    },
++                );
++            } else {
++                log::info!("single_instance: 收到重复启动的唤起消息，显示主窗口");
++                crate::tray::show_main_window(app);
++            }
+         }
+         return LRESULT(ACTIVATE_ACK as isize);
+     }
+@@ -270,16 +287,27 @@ fn notify(hwnd: HWND) -> Notify {
+             let _ = AllowSetForegroundWindow(pid);
+         }
+ 
++        let cli = crate::commands::system::init_cli();
++        let start = if cli.autostart {
++            let name = format!("{START_PREFIX}{}", cli.instance.as_deref().unwrap_or(""));
++            GlobalAddAtomW(&HSTRING::from(name))
++        } else {
++            0
++        };
++
+         let mut result = 0usize;
+         let sent = SendMessageTimeoutW(
+             hwnd,
+             activate_message(),
+-            WPARAM(0),
++            WPARAM(start as usize),
+             LPARAM(0),
+             SMTO_ABORTIFHUNG | SMTO_BLOCK,
+             SEND_TIMEOUT_MS,
+             Some(&mut result),
+         );
++        if start != 0 {
++            GlobalDeleteAtom(start);
++        }
+         if sent.0 != 0 && result == ACTIVATE_ACK {
+             Notify::Activated
+         } else {
+diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
+--- a/src-tauri/src/web_server.rs
++++ b/src-tauri/src/web_server.rs
+@@ -33,7 +33,9 @@ use crate::commands::{
+     types::{AgentConfig, ControllerConfig, ControllerInfo, MaaState, TaskConfig},
+     utils::{emit_callback_event, emit_config_changed, emit_state_changed},
+ };
++use crate::run_requests::{self, RunRequest};
+ use crate::ws_broadcast::WsBroadcast;
++use tauri::Manager;
+ 
+ /// Web 服务器默认监听端口
+ pub const DEFAULT_PORT: u16 = 12701;
+@@ -260,6 +262,10 @@ pub async fn start_web_server(
+             "/maa/instances/:id/resource/load",
+             axum::routing::post(handle_load_resource),
+         )
++        .route(
++            "/maa/instances/:id/request",
++            axum::routing::post(handle_run_request),
++        )
+         .route(
+             "/maa/instances/:id/tasks/run",
+             axum::routing::post(handle_run_task),
+@@ -600,6 +606,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
+             "webServerPort": get_actual_port(),
+             "backendOS": std::env::consts::OS,
+             "backendArch": std::env::consts::ARCH,
++            "backendUtcOffset": chrono::Local::now().offset().local_minus_utc() / 60,
+         }))
+         .into_response(),
+         None => (
+@@ -665,7 +672,15 @@ async fn handle_put_config(
+ /// 返回所有 Maa 实例状态快照（与 maa_get_all_states invoke 命令返回格式相同）
+ async fn handle_get_maa_state(State(state): State<WebState>) -> impl IntoResponse {
+     match crate::commands::state::get_all_states(state.maa_state).await {
+-        Ok(snapshot) => Json(snapshot).into_response(),
++        Ok(snapshot) => {
++            let mut answer = serde_json::json!(snapshot);
++            answer["window_visible"] = state
++                .app_handle
++                .get_webview_window("main")
++                .is_some_and(|window| window.is_visible().unwrap_or(true))
++                .into();
++            Json(answer).into_response()
++        }
+         Err(err) => {
+             log::warn!("Failed to get Maa state snapshot: {err}");
+             (
+@@ -1014,6 +1029,23 @@ async fn handle_load_resource(
+     }
+ }
+ 
++/// POST /api/maa/instances/:id/request
++/// 请主窗口启动或停止任务，等它做完再回答。网页中途断开时主窗口会继续
++async fn handle_run_request(
++    State(state): State<WebState>,
++    axum::extract::Path(instance_id): axum::extract::Path<String>,
++    Json(request): Json<RunRequest>,
++) -> impl IntoResponse {
++    let request = RunRequest {
++        instance_id,
++        ..request
++    };
++    match run_requests::send(&state.app_handle, request).await {
++        Ok(done) => Json(serde_json::json!({ "done": done })).into_response(),
++        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
++    }
++}
++
+ /// POST /api/maa/instances/:id/tasks/run
+ /// 运行一批任务（不启动 agent，适用于已连接的实例）
+ /// Body: `[{"entry": "TaskName", "pipelineOverride": "{}", "selected_task_id": "..." }]`
+diff --git a/src-tauri/src/ws_broadcast.rs b/src-tauri/src/ws_broadcast.rs
+--- a/src-tauri/src/ws_broadcast.rs
++++ b/src-tauri/src/ws_broadcast.rs
+@@ -35,6 +35,13 @@ pub enum WsEvent {
+     /// Maa 实例状态变更（连接状态、任务状态等）
+     #[serde(rename = "state-changed")]
+     StateChanged { instance_id: String, kind: String },
++
++    /// 主窗口写下的一条运行日志
++    #[serde(rename = "log")]
++    Log {
++        instance_id: String,
++        entry: crate::commands::types::LogEntryDto,
++    },
+ }
+ 
+ /// 全局广播器，包装 `broadcast::Sender<WsEvent>`
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -17,6 +17,8 @@ import {
+   LogsPanel,
+   ConnectionPanel,
+ } from '@/components';
++import { TargetBar } from '@/components/RemoteTarget';
++import { homePage } from '@/stores/remoteStore';
+ import { BackgroundOverlay } from '@/components/BackgroundOverlay';
+ import { BuiltinSkinShell } from '@/components/skins/BuiltinSkinShell';
+ import { isAllowedSettingsHotkey } from '@/components/FormControls';
+@@ -77,6 +79,7 @@ async function getGlobalShortcut() {
+ import { loggers } from '@/utils/logger';
+ import { getApiBase } from '@/utils/backendApi';
+ import { getAllLogsFromBackend } from '@/utils/logStdout';
++import type { LogEntry } from '@/stores/types';
+ import { useMaaCallbackLogger, useMaaAgentLogger } from '@/utils/useMaaCallbackLogger';
+ import i18n, { getInterfaceLangKey } from '@/i18n';
+ import { applyTheme, resolveThemeMode, registerCustomAccent, clearCustomAccents } from '@/themes';
+@@ -128,6 +131,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
+   );
+ }
+ 
++async function restoreLogs() {
++  const backendLogs = await getAllLogsFromBackend();
++  const restored = Object.fromEntries(
++    Object.entries(backendLogs || {}).map(([instanceId, entries]) => [
++      instanceId,
++      entries.map((e) => ({ ...e, timestamp: new Date(e.timestamp) }) as LogEntry),
++    ]),
++  );
++  const store = useAppStore.getState();
++  useAppStore.setState({
++    instanceLogs: mergeRuntimeLogs(store.maxLogsPerInstance, store.instanceLogs, restored),
++  });
++}
++
+ /**
+  * 是否有实例正在运行或处于启动流程中（pretask、连接、加载资源期间 isRunning 尚未置位）。
+  * 自动安装更新会替换程序文件，两种状态下都不能进行。
+@@ -143,7 +160,6 @@ type LoadingState = 'loading' | 'success' | 'error';
+ 
+ // 页面过渡动画时长（ms）
+ const PAGE_TRANSITION_DURATION = 120;
+-
+ const LazyInventoryPage = lazy(async () => {
+   const module = await import('@/components/InventoryPage');
+   return { default: module.InventoryPage };
+@@ -312,18 +328,25 @@ function AppContent() {
+   );
+ 
+   // 与窗口可见性及页面无关。没有启用的计划时无需唤醒 WebView。
+-  const macScheduleEnabled = useAppStore(
+-    (state) =>
+-      state.backendOS === 'macos' &&
+-      state.instances.some((instance) =>
+-        instance.schedulePolicies?.some((p) => p?.enabled && p.weekdays?.length && p.times?.length),
+-      ),
++  const scheduleEnabled = useAppStore((state) =>
++    state.instances.some((instance) =>
++      instance.schedulePolicies?.some((p) => p?.enabled && p.weekdays?.length && p.times?.length),
++    ),
+   );
+   useEffect(() => {
+-    if (!isTauri() || loadingState !== 'success' || !macScheduleEnabled) return;
++    if (!isTauri() || loadingState !== 'success' || !scheduleEnabled) return;
+     scheduleService.start(() => invoke<void>('wait_for_schedule_minute'));
+     return () => scheduleService.stop();
+-  }, [loadingState, macScheduleEnabled]);
++  }, [loadingState, scheduleEnabled]);
++
++  // 准备启动的过程只有主窗口知道，要告诉网页和检查能否更新的人
++  const startingIds = useAppStore((state) => Object.keys(state.instanceStarting).sort().join('\n'));
++  useEffect(() => {
++    if (!isTauri()) return;
++    invoke('set_starting', { ids: startingIds ? startingIds.split('\n') : [] }).catch((err) =>
++      log.warn('报告启动状态失败:', err),
++    );
++  }, [startingIds]);
+ 
+   // 转换背景图片为 Blob URL
+   useEffect(() => {
+@@ -404,7 +427,7 @@ function AppContent() {
+   const closeSettingsWithAnimation = useCallback(() => {
+     setIsSettingsExiting(true);
+     setTimeout(() => {
+-      setCurrentPage('main');
++      setCurrentPage(homePage());
+       setIsSettingsExiting(false);
+     }, PAGE_TRANSITION_DURATION);
+   }, [setCurrentPage]);
+@@ -760,7 +783,10 @@ function AppContent() {
+       setBasePath(result.basePath);
+       setDataPath(result.dataPath);
+       // 缓存后端真实 OS/架构，供控制器过滤、更新资产匹配、useCmd 开关等消费
+-      if (result.backendOS) setBackendOS(result.backendOS, result.backendArch ?? '');
++      if (result.backendOS) {
++        setBackendOS(result.backendOS, result.backendArch ?? '', result.backendUtcOffset);
++      }
++      setCurrentPage(homePage());
+ 
+       // 设置翻译
+       for (const [lang, trans] of Object.entries(result.translations)) {
+@@ -916,20 +942,7 @@ function AppContent() {
+ 
+       // 从后端恢复运行日志（跨页面刷新持久化）
+       try {
+-        const backendLogs = await getAllLogsFromBackend();
+-        const store = useAppStore.getState();
+-        const restoredBackendLogs: Record<string, import('@/stores/types').LogEntry[]> = {};
+-        for (const [instanceId, entries] of Object.entries(backendLogs || {})) {
+-          restoredBackendLogs[instanceId] = entries.map((e) => ({
+-            id: e.id,
+-            timestamp: new Date(e.timestamp),
+-            type: e.type as import('@/stores/types').LogType,
+-            message: e.message,
+-            html: e.html,
+-          }));
+-        }
+-
+-        if (store.autoClearLogsOnLaunch) {
++        if (useAppStore.getState().autoClearLogsOnLaunch) {
+           if (isTauri()) {
+             try {
+               const deleted = await invoke<number>('clear_log_files', {
+@@ -942,17 +955,7 @@ function AppContent() {
+           }
+           log.info('Restored runtime logs: skipped (auto-clear on launch enabled)');
+         } else {
+-          const mergedLogs = mergeRuntimeLogs(
+-            store.maxLogsPerInstance,
+-            store.instanceLogs,
+-            restoredBackendLogs,
+-          );
+-          if (Object.keys(mergedLogs).length > 0) {
+-            useAppStore.setState({
+-              instanceLogs: mergedLogs,
+-            });
+-            log.info('Restored runtime logs', Object.keys(mergedLogs).length, 'instances');
+-          }
++          await restoreLogs();
+         }
+       } catch (err) {
+         log.warn('恢复运行日志失败:', err);
+@@ -1480,7 +1483,11 @@ function AppContent() {
+     } else {
+       const unlisten = wsService.onConfigChanged(handleConfigChanged);
+       const unlistenConnection = wsService.onConnectionStatus((connected) => {
+-        if (connected) void handleConfigChanged();
++        if (!connected) return;
++        void handleConfigChanged();
++        // 读入日志之后、连上之前写下的日志不会再推送过来
++        if (!useAppStore.getState().autoClearLogsOnLaunch)
++          restoreLogs().catch((err) => log.warn('恢复运行日志失败:', err));
+       });
+       cleanup = () => {
+         unlisten();
+@@ -2063,7 +2070,7 @@ function AppContent() {
+   );
+ 
+   // 设置页面
+-  if (currentPage === 'settings' || currentPage === 'inventory') {
++  if (currentPage !== 'main') {
+     return (
+       <div
+         data-skin-slot="app"
+@@ -2073,6 +2080,7 @@ function AppContent() {
+         <div className="relative z-10 h-full flex flex-col">
+           <ConnectionLostOverlay />
+           <TitleBar />
++          {currentPage === 'remote' && <TargetBar />}
+           <WebUIBetaBanner />
+           {/* 安装确认模态框 - 在设置页面也需要能弹出 */}
+           {showInstallConfirmModal && (
+@@ -2085,7 +2093,7 @@ function AppContent() {
+             className={`flex-1 min-h-0 flex flex-col ${isSettingsExiting ? 'page-slide-right-exit' : 'page-slide-right-enter'}`}
+           >
+             <Suspense fallback={null}>
+-              {currentPage === 'inventory' ? (
++              {currentPage === 'remote' ? null : currentPage === 'inventory' ? (
+                 <LazyInventoryPage onClose={closeSettingsWithAnimation} />
+               ) : (
+                 <LazySettingsPage onClose={closeSettingsWithAnimation} />
+@@ -2164,6 +2172,7 @@ function AppContent() {
+ 
+         {/* 自定义标题栏 */}
+         <TitleBar />
++        <TargetBar />
+ 
+         {/* WebUI 测试版提示横幅 */}
+         <WebUIBetaBanner />
+@@ -2229,7 +2238,7 @@ function AppContent() {
+               className={`flex-1 min-w-0 min-h-0 ${isDashboardExiting ? 'page-slide-top-exit' : 'page-slide-top-enter'}`}
+             >
+               {/* 与设置页一样，保留任务启动回调，不显示工具栏。 */}
+-              {macScheduleEnabled && isTauri() && (
++              {isTauri() && (
+                 <div hidden>
+                   <Toolbar
+                     showAddPanel={showAddTaskPanel}
+diff --git a/src/components/DashboardView.tsx b/src/components/DashboardView.tsx
+--- a/src/components/DashboardView.tsx
++++ b/src/components/DashboardView.tsx
+@@ -48,6 +48,8 @@ import {
+   isQueueTaskCompatible,
+ } from '@/types/pretasks';
+ import { startGlobalCallbackListener } from '@/components/connection/callbackCache';
++import { isTauri } from '@/utils/paths';
++import { requestRun } from '@/services/runRequestService';
+ import { stopInstanceTasks } from '@/services/taskStopService';
+ import { buildPiEnvVars } from '@/utils/piEnv';
+ import {
+@@ -116,7 +118,8 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
+ 
+   // 获取当前实例
+   const instance = instances.find((i) => i.id === instanceId);
+-  const isRunning = instance?.isRunning || false;
++  const isStartingElsewhere = useAppStore((s) => s.startingElsewhere.includes(instanceId));
++  const isRunning = instance?.isRunning || isStartingElsewhere;
+   const tasks = instance?.selectedTasks || [];
+   const currentControllerName =
+     selectedController[instanceId] ||
+@@ -226,6 +229,19 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
+ 
+       if (!instance || (!canRun && !isRunning)) return;
+ 
++      if (!isTauri()) {
++        const setBusy = isRunning ? setIsStopping : setIsStarting;
++        setBusy(true);
++        try {
++          await requestRun(instanceId, { stop: isRunning });
++        } catch (err) {
++          log.error(`[${instanceName}] 启动或停止请求失败:`, err);
++        } finally {
++          setBusy(false);
++        }
++        return;
++      }
++
+       if (isRunning) {
+         // 停止任务
+         try {
+diff --git a/src/components/FormControls.tsx b/src/components/FormControls.tsx
+--- a/src/components/FormControls.tsx
++++ b/src/components/FormControls.tsx
+@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
+ import { FolderOpen } from 'lucide-react';
+ import clsx from 'clsx';
+ import { open } from '@tauri-apps/plugin-dialog';
+-import { isTauri } from '@tauri-apps/api/core';
++import { isTauri } from '@/utils/paths';
+ 
+ interface BaseFieldProps {
+   label: string;
+diff --git a/src/components/RemoteTarget.tsx b/src/components/RemoteTarget.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/RemoteTarget.tsx
+@@ -0,0 +1,167 @@
++import { useEffect, type ReactNode } from 'react';
++import { Check, ChevronDown, Loader2, Monitor, MonitorUp } from 'lucide-react';
++import clsx from 'clsx';
++import { useAppStore } from '@/stores/appStore';
++import { cannotRunHere, refreshRemote, selectTarget, useRemoteStore } from '@/stores/remoteStore';
++import { isTauri } from '@/utils/paths';
++
++const ACTION = 'px-4 py-2 text-sm rounded-lg transition-colors';
++// 选项的值是它加上电脑名称，本机没有名称。这样不会和 manage 重复
++const NAMED = 'computer:';
++
++function openRemoteSettings() {
++  const { setCurrentPage, setSettingsTargetSection } = useAppStore.getState();
++  setSettingsTargetSection('remote');
++  setCurrentPage('settings');
++}
++
++/** 选择要控制的电脑。没有添加过远程电脑时不显示 */
++export function TargetBar() {
++  const { target, machines, link } = useRemoteStore();
++  const remoteOnly = cannotRunHere(useAppStore((s) => s.backendOS));
++
++  if (!isTauri() || !(target || machines.length || remoteOnly)) return null;
++
++  const Icon = target ? MonitorUp : Monitor;
++  const choose = (value: string) => {
++    if (value === 'manage') openRemoteSettings();
++    else selectTarget(value.slice(NAMED.length));
++  };
++
++  return (
++    <div className="flex items-center gap-3 px-2 py-1 bg-bg-secondary border-b border-border text-sm select-none shrink-0">
++      <div className="relative flex items-center rounded-md hover:bg-bg-hover transition-colors">
++        <Icon className="absolute left-2 w-4 h-4 text-accent pointer-events-none" />
++        <select
++          aria-label="控制的电脑"
++          value={target || !remoteOnly ? NAMED + target : ''}
++          onChange={(e) => choose(e.target.value)}
++          className="appearance-none field-sizing-content max-w-60 truncate bg-transparent py-1 pl-8 pr-7 font-medium text-text-primary"
++        >
++          {remoteOnly && !target && (
++            <option value="" disabled hidden>
++              选择电脑
++            </option>
++          )}
++          <option value={NAMED} disabled={remoteOnly}>
++            {remoteOnly ? '本机（仅支持 Windows）' : '本机'}
++          </option>
++          {/* 启动时先知道所选的，后读到已添加的 */}
++          {(machines.length || !target ? machines.map((m) => m.name) : [target]).map((name) => (
++            <option key={name} value={NAMED + name}>
++              {name}
++            </option>
++          ))}
++          <hr />
++          <option value="manage">管理远程电脑</option>
++        </select>
++        <ChevronDown className="absolute right-2 w-3.5 h-3.5 text-text-secondary pointer-events-none" />
++      </div>
++      <span role="status" className="flex-1 min-w-0 flex items-center gap-1.5 text-text-secondary">
++        {target && link.state === 'connected' && !link.note && (
++          <>
++            <Check className="w-3.5 h-3.5 text-success" />
++            已连接
++          </>
++        )}
++        {target && (link.times > 0 || link.note) && (link.text || link.note)}
++      </span>
++    </div>
++  );
++}
++
++function RemoteView() {
++  const { target, machines, link } = useRemoteStore();
++  const showing = link.url && (link.state === 'connected' || link.state === 'working');
++
++  if (showing) {
++    return (
++      <iframe
++        // 重新连接后要重新加载
++        key={link.times}
++        title={target}
++        src={link.url}
++        inert={link.state !== 'connected'}
++        className={clsx(
++          'flex-1 min-h-0 w-full border-0',
++          link.state !== 'connected' && 'opacity-45',
++        )}
++      />
++    );
++  }
++
++  let text = link.text;
++  let actions: ReactNode;
++  if (!target) {
++    text = machines.length
++      ? '请在左上角选择要控制的电脑。'
++      : '添加运行游戏的电脑后，即可在这里控制它。';
++    actions = !machines.length && (
++      <button onClick={openRemoteSettings} className={clsx(ACTION, 'accent-action')}>
++        添加远程电脑
++      </button>
++    );
++  } else if (link.state === 'failed') {
++    actions = (
++      <>
++        <button onClick={() => selectTarget(target)} className={clsx(ACTION, 'accent-action')}>
++          重新连接
++        </button>
++        <button
++          onClick={openRemoteSettings}
++          className={clsx(ACTION, 'bg-bg-tertiary hover:bg-bg-hover')}
++        >
++          管理远程电脑
++        </button>
++      </>
++    );
++  } else {
++    actions = (
++      <button
++        onClick={() => selectTarget('')}
++        className={clsx(ACTION, 'bg-bg-tertiary hover:bg-bg-hover')}
++      >
++        取消
++      </button>
++    );
++  }
++
++  return (
++    <div className="m-auto max-w-lg p-6 flex flex-col items-center gap-4 text-center text-text-primary">
++      {target && link.state !== 'failed' && (
++        <Loader2 className="w-6 h-6 animate-spin text-accent" aria-hidden />
++      )}
++      <p role="status" className="text-sm leading-relaxed">
++        {text}
++      </p>
++      <div className="flex gap-2">{actions}</div>
++    </div>
++  );
++}
++
++function Desktop({ children }: { children: ReactNode }) {
++  const target = useRemoteStore((s) => s.target);
++  const remote = useAppStore((s) => s.currentPage === 'remote');
++
++  useEffect(() => {
++    void refreshRemote();
++    if (!target) return;
++    const timer = setInterval(() => void refreshRemote(), 1000);
++    return () => clearInterval(timer);
++  }, [target]);
++
++  return (
++    <div className="h-full flex flex-col">
++      <div className={remote ? 'shrink-0' : 'flex-1 min-h-0 overflow-hidden'}>{children}</div>
++      {/* 打开本机的设置时只是藏起来，回来后不用重新加载 */}
++      <div className={remote ? 'flex-1 min-h-0 flex flex-col bg-bg-primary' : 'hidden'}>
++        <RemoteView />
++      </div>
++    </div>
++  );
++}
++
++/** 控制远程电脑时，在标题栏和 TargetBar 下面显示那台电脑的网页界面 */
++export function RemoteShell({ children }: { children: ReactNode }) {
++  return isTauri() ? <Desktop>{children}</Desktop> : children;
++}
+diff --git a/src/components/SchedulePanel.tsx b/src/components/SchedulePanel.tsx
+--- a/src/components/SchedulePanel.tsx
++++ b/src/components/SchedulePanel.tsx
+@@ -41,7 +41,7 @@ function PolicyCard({
+   onToggleExpand: () => void;
+ }) {
+   const { t } = useTranslation();
+-  const { confirmBeforeDelete } = useAppStore();
++  const { confirmBeforeDelete, backendUtcOffset } = useAppStore();
+   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+   const [timeDraft, setTimeDraft] = useState('08:00');
+   const timeToAdd = MINUTE_TIME_PATTERN.exec(timeDraft)?.[1];
+@@ -276,7 +276,7 @@ function PolicyCard({
+             <p className="text-xs text-text-muted">
+               {t('schedule.timeZoneHint')} (
+               {(() => {
+-                const off = -new Date().getTimezoneOffset() / 60;
++                const off = (backendUtcOffset ?? -new Date().getTimezoneOffset()) / 60;
+                 return `UTC${off >= 0 ? '+' : ''}${off}`;
+               })()}
+               )
+diff --git a/src/components/SettingsPage.tsx b/src/components/SettingsPage.tsx
+--- a/src/components/SettingsPage.tsx
++++ b/src/components/SettingsPage.tsx
+@@ -15,9 +15,11 @@ import {
+   LayoutGrid,
+   ChevronRight,
+   Globe,
++  MonitorUp,
+ } from 'lucide-react';
+ import clsx from 'clsx';
+ import { useIsMobile } from '@/hooks/useIsMobile';
++import { isTauri } from '@/utils/paths';
+ 
+ import { useAppStore } from '@/stores/appStore';
+ import { getInterfaceLangKey } from '@/i18n';
+@@ -35,6 +37,7 @@ import {
+   AboutSection,
+   CustomAccentModal,
+   WebServerSection,
++  RemoteSection,
+ } from './settings';
+ 
+ interface SettingsPageProps {
+@@ -273,6 +276,7 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
+     }
+     items.push({ id: 'general', icon: Settings2, labelKey: 'settings.general' });
+     items.push({ id: 'hotkeys', icon: Keyboard, labelKey: 'settings.hotkeys' });
++    if (isTauri()) items.push({ id: 'remote', icon: MonitorUp, labelKey: '远程电脑' });
+     items.push({ id: 'webserver', icon: Globe, labelKey: 'webserver.title' });
+     if (projectInterface?.mirrorchyan_rid) {
+       items.push({ id: 'update', icon: Download, labelKey: 'mirrorChyan.title' });
+@@ -521,6 +525,8 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
+             {/* 快捷键设置 */}
+             <HotkeySection />
+ 
++            <RemoteSection />
++
+             {/* Web 服务设置 */}
+             <WebServerSection />
+ 
+diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
+--- a/src/components/Toolbar.tsx
++++ b/src/components/Toolbar.tsx
+@@ -12,6 +12,8 @@ import {
+   Loader2,
+ } from 'lucide-react';
+ import { useAppStore } from '@/stores/appStore';
++import { useRemoteStore } from '@/stores/remoteStore';
++import { toast } from 'sonner';
+ import { maaService, controllerErrorMessage } from '@/services/maaService';
+ import { preservesTaskRun } from '@/utils/taskErrors';
+ import { ControllerConnectionSupersededError } from '@/utils/controllerErrors';
+@@ -70,9 +72,12 @@ import {
+ } from '@/components/connection/callbackCache';
+ import { scheduleService } from '@/services/scheduleService';
+ import { stopInstanceTasks } from '@/services/taskStopService';
++import { requestRun, waitForSavedConfig, type RunRequest } from '@/services/runRequestService';
+ import { SHOW_RUN_LOGS_EVENT } from '@/services/runHistoryService';
+ import { taskStartService, type TaskStartOptions } from '@/services/taskStartService';
+ import { isTaskSelectedForRun, filterTasksForRun } from '@/utils/taskRunFilter';
++import { invoke } from '@tauri-apps/api/core';
++import { listen } from '@tauri-apps/api/event';
+ import { isTauri } from '@/utils/paths';
+ import { buildPiEnvVars } from '@/utils/piEnv';
+ import {
+@@ -82,6 +87,9 @@ import {
+ 
+ const log = loggers.task;
+ const PRE_ACTION_CANCELLED_ERROR = 'MXU_PRE_ACTION_CANCELLED';
++// 切换页面会换一个 Toolbar，而启动流程还在原来的那个里进行，所以放在组件外
++const preActionControlledInstanceIdRef: { current: string | null } = { current: null };
++const preActionStopRequestedRef = { current: false };
+ 
+ /**
+  * 发现 Linux 控制器所需的全部设备并构建运行时配置。
+@@ -214,8 +222,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   const [preActionControlledInstanceId, setPreActionControlledInstanceId] = useState<string | null>(
+     null,
+   );
+-  const preActionControlledInstanceIdRef = useRef<string | null>(null);
+-  const preActionStopRequestedRef = useRef(false);
+   const lastStartCancelledRef = useRef(false);
+   const startingRef = useRef(false);
+ 
+@@ -229,7 +235,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   const instanceId = instance?.id || '';
+   const isPreActionControlledInstance =
+     Boolean(instanceId) && preActionControlledInstanceId === instanceId;
+-  const isStartStopRunning = Boolean(instance?.isRunning) || isPreActionControlledInstance;
++  const isStartingElsewhere = useAppStore((s) => s.startingElsewhere.includes(instanceId));
++  const isStartStopRunning =
++    Boolean(instance?.isRunning) || isPreActionControlledInstance || isStartingElsewhere;
+ 
+   // 检查是否有保存的设备和资源配置（用于权限检查等）
+   const currentControllerName =
+@@ -340,11 +348,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+       const targetId = targetInstance.id;
+       const targetTasks = targetInstance.selectedTasks || [];
+       lastStartCancelledRef.current = false;
+-      // 启动过程（连接、失败原因等）都输出在运行日志里，先切回运行日志
+-      window.dispatchEvent(
+-        new CustomEvent(SHOW_RUN_LOGS_EVENT, { detail: { instanceId: targetId } }),
+-      );
+-
+       const failStart = (reason: string): false => {
+         const message = `${t('taskList.autoConnect.startFailed')}: ${reason}`;
+         log.warn(`实例 ${targetInstance.name}: ${message}`);
+@@ -1251,9 +1254,19 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+     async (targetInstance: Instance, options?: TaskStartOptions): Promise<boolean> => {
+       const { beginInstanceStarting, endInstanceStarting } = useAppStore.getState();
+       beginInstanceStarting(targetInstance.id);
++      // 启动过程（连接、失败原因等）都输出在运行日志里，先切回运行日志
++      window.dispatchEvent(
++        new CustomEvent(SHOW_RUN_LOGS_EVENT, { detail: { instanceId: targetInstance.id } }),
++      );
+       try {
++        if (!isTauri()) {
++          lastStartCancelledRef.current = false;
++          setPreActionControlledInstanceId(targetInstance.id);
++          return await requestRun(targetInstance.id, options);
++        }
+         return await runStartTasksForInstance(targetInstance, options);
+       } finally {
++        if (!isTauri()) setPreActionControlledInstanceId(null);
+         endInstanceStarting(targetInstance.id);
+       }
+     },
+@@ -1303,14 +1316,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+       return started;
+     });
+ 
+-    // macOS 的时钟由 App 持有，页面切换只替换任务启动回调。
+-    const ownsClock = useAppStore.getState().backendOS !== 'macos';
+-    if (ownsClock) scheduleService.start();
+-
+-    return () => {
+-      if (ownsClock) scheduleService.stop();
+-      scheduleService.setTriggerCallback(null);
+-    };
++    // 时钟由 App 持有，页面切换只替换任务启动回调。
++    return () => scheduleService.setTriggerCallback(null);
+   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+ 
+   /**
+@@ -1357,6 +1364,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+     setIsStopping(true);
+     let keepStoppingForPreAction = false;
+     try {
++      if (!isTauri()) {
++        lastStartCancelledRef.current = true;
++        return await requestRun(targetInstanceId, { stop: true });
++      }
+       if (preActionControlledInstanceIdRef.current === targetInstanceId) {
+         preActionStopRequestedRef.current = true;
+         try {
+@@ -1441,6 +1452,70 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+     }
+   };
+ 
++  /** 网页端和重复启动的程序发来的请求 */
++  const runRequested = async (request: RunRequest) => {
++    let done = false;
++    try {
++      if (!request.stop) await waitForSavedConfig();
++      const { instances, autoStartInstanceId } = useAppStore.getState();
++      const named = instances.find((i) =>
++        request.instanceId ? i.id === request.instanceId : i.name === request.instanceName,
++      );
++      if (!named && (request.instanceId || request.instanceName))
++        log.warn('请求的实例不存在:', request.instanceName || request.instanceId);
++      const target =
++        named ?? (request.instanceId ? null : instances.find((i) => i.id === autoStartInstanceId));
++      const isTargetStarting = () =>
++        Boolean(target && useAppStore.getState().instanceStarting[target.id]);
++      if (!target) {
++        log.warn('没有可以启动的实例');
++      } else if (request.stop) {
++        // 正在连接或加载资源时还没有可以停止的任务，等启动结束再停
++        while (isTargetStarting()) {
++          if (
++            preActionControlledInstanceIdRef.current === target.id &&
++            !preActionStopRequestedRef.current
++          ) {
++            preActionStopRequestedRef.current = true;
++            await maaService.setPreActionStop(target.id, true);
++          }
++          await new Promise((resolve) => setTimeout(resolve, 200));
++        }
++        const now = useAppStore.getState().instances.find((i) => i.id === target.id);
++        done = !now?.isRunning || (await performStop(target.id));
++      } else if (target.isRunning || isTargetStarting()) {
++        addLog(target.id, { type: 'warning', message: '任务已在运行，未再次启动。' });
++      } else {
++        done = await startTasksForInstance(target, {
++          startFromTaskId: request.startFromTaskId ?? undefined,
++          singleTaskId: request.singleTaskId ?? undefined,
++        });
++      }
++    } catch (err) {
++      log.error('处理启动或停止请求失败:', err);
++      if (request.instanceId)
++        addLog(request.instanceId, {
++          type: 'error',
++          message: `无法${request.stop ? '停止' : '启动'}任务：${err instanceof Error ? err.message : err}`,
++        });
++    } finally {
++      await invoke('answer_run_request', { id: request.id, done });
++    }
++  };
++  const runRequestedRef = useRef(runRequested);
++  runRequestedRef.current = runRequested;
++
++  useEffect(() => {
++    if (!isTauri()) return;
++    const take = async () => {
++      for (const request of await invoke<RunRequest[]>('take_run_requests'))
++        void runRequestedRef.current(request);
++    };
++    const listening = listen('run-request', () => void take());
++    void listening.then(take);
++    return () => void listening.then((stop) => stop());
++  }, []);
++
+   const hotkeyStartingRef = useRef(false);
+ 
+   // 监听来自 App 的全局快捷键事件：F10 开始任务，F11 结束任务
+@@ -1457,6 +1532,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+         detail?.onSettled?.(started);
+       };
+ 
++      if (isHotkey && useRemoteStore.getState().target) {
++        notifySettled(false);
++        toast.info('正在控制远程电脑，快捷键不会启动本机的任务。');
++        return;
++      }
++
+       if (hotkeyStartingRef.current) {
+         notifySettled(false);
+         return;
+diff --git a/src/components/app/WebUIBetaBanner.tsx b/src/components/app/WebUIBetaBanner.tsx
+--- a/src/components/app/WebUIBetaBanner.tsx
++++ b/src/components/app/WebUIBetaBanner.tsx
+@@ -8,7 +8,8 @@ export function WebUIBetaBanner() {
+   const { t } = useTranslation();
+   const [dismissed, setDismissed] = useState(false);
+ 
+-  if (isTauri() || dismissed) return null;
++  // 远程控制时显示的网页已经在桌面端里
++  if (isTauri() || dismissed || window.self !== window.top) return null;
+ 
+   return (
+     <div className="flex items-center gap-2 px-3 py-1.5 text-xs bg-amber-500/15 text-amber-700 dark:text-amber-300 border-b border-amber-500/20 select-none shrink-0">
+diff --git a/src/components/settings/RemoteSection.tsx b/src/components/settings/RemoteSection.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/settings/RemoteSection.tsx
+@@ -0,0 +1,153 @@
++import { useState, type FormEvent } from 'react';
++import { MonitorUp } from 'lucide-react';
++import clsx from 'clsx';
++import { TextInput } from '@/components/FormControls';
++import { useAppStore } from '@/stores/appStore';
++import {
++  removeMachine,
++  saveMachine,
++  selectTarget,
++  useRemoteStore,
++  type Machine,
++} from '@/stores/remoteStore';
++import { isTauri } from '@/utils/paths';
++
++const BUTTON = 'px-3 py-1.5 text-sm rounded-lg transition-colors shrink-0';
++const PLAIN = clsx(BUTTON, 'bg-bg-tertiary hover:bg-bg-hover text-text-primary');
++const MAIN = clsx(BUTTON, 'accent-action');
++
++const FIELDS = [
++  {
++    key: 'host',
++    label: 'SSH 地址',
++    hint: '主机名、IP 地址或「用户名@地址」。请先配置 SSH 密钥，并在终端中成功连接一次。',
++    placeholder: 'me@my-pc',
++  },
++  { key: 'name', label: '名称', hint: '', placeholder: '留空则使用 SSH 地址' },
++  {
++    key: 'folder',
++    label: '程序目录',
++    hint: '一般无需填写。首次连接时会自动安装 MaaDNA，并创建一个用于启动它的计划任务。如需使用另行安装的 MaaDNA，请填写 MaaDNA.exe 所在文件夹的完整路径。',
++    placeholder: '自动安装',
++  },
++] as const;
++
++function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => void }) {
++  const [draft, setDraft] = useState<Machine>(machine ?? { name: '', host: '', folder: '' });
++  const [problem, setProblem] = useState('');
++
++  const finish = async (work: Promise<string | void>) => {
++    try {
++      const said = await work;
++      if (said) setProblem(said);
++      else onClose();
++    } catch (e) {
++      setProblem(`操作失败：${e}`);
++    }
++  };
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    void finish(saveMachine(draft, machine?.name ?? ''));
++  };
++
++  return (
++    <form
++      onSubmit={submit}
++      // macOS 会自动改大小写和拼写，SSH 地址和路径不能改
++      autoCapitalize="none"
++      autoCorrect="off"
++      autoComplete="off"
++      spellCheck={false}
++      className="space-y-3"
++    >
++      {FIELDS.map(({ key, label, hint, placeholder }) => (
++        <label key={key} className="block space-y-1">
++          <span className="text-sm text-text-primary">{label}</span>
++          <TextInput
++            value={draft[key]}
++            onChange={(value) => setDraft({ ...draft, [key]: value })}
++            placeholder={placeholder}
++            className="w-full"
++          />
++          {hint && <span className="block text-xs text-text-muted">{hint}</span>}
++        </label>
++      ))}
++      {problem && (
++        <p role="alert" className="text-sm text-error">
++          {problem}
++        </p>
++      )}
++      <div className="flex gap-2">
++        <button type="submit" className={MAIN}>
++          保存
++        </button>
++        <button type="button" onClick={onClose} className={PLAIN}>
++          取消
++        </button>
++        {machine && (
++          <button
++            type="button"
++            onClick={() => void finish(removeMachine(machine.name))}
++            className={clsx(BUTTON, 'ml-auto text-error hover:bg-error/10')}
++          >
++            删除
++          </button>
++        )}
++      </div>
++    </form>
++  );
++}
++
++export function RemoteSection() {
++  const machines = useRemoteStore((s) => s.machines);
++  // 空的是正在添加。从主界面过来添加第一台时，直接显示表单
++  const [editing, setEditing] = useState<string | undefined>(() =>
++    !machines.length && useAppStore.getState().settingsTargetSection === 'remote' ? '' : undefined,
++  );
++
++  if (!isTauri()) return null;
++
++  const close = () => setEditing(undefined);
++  return (
++    <section id="section-remote" className="space-y-4 scroll-mt-4">
++      <h2 className="text-sm font-semibold text-text-primary uppercase tracking-wider flex items-center gap-2">
++        <MonitorUp className="w-4 h-4" />
++        远程电脑
++      </h2>
++      <div className="bg-bg-secondary rounded-xl p-4 border border-border space-y-4">
++        <p className="text-sm text-text-secondary">
++          在本机查看和控制另一台电脑上的 MaaDNA。添加后，可在主界面左上角切换要控制的电脑。
++        </p>
++        {machines.map((machine) => (
++          <div key={machine.name} className="pt-4 border-t border-border">
++            {editing === machine.name ? (
++              <MachineForm machine={machine} onClose={close} />
++            ) : (
++              <div className="flex items-center gap-2">
++                <div className="flex-1 min-w-0">
++                  <div className="font-medium text-text-primary truncate">{machine.name}</div>
++                  <div className="text-xs text-text-muted truncate">{machine.host}</div>
++                </div>
++                <button onClick={() => setEditing(machine.name)} className={PLAIN}>
++                  编辑
++                </button>
++                <button onClick={() => selectTarget(machine.name)} className={MAIN}>
++                  控制
++                </button>
++              </div>
++            )}
++          </div>
++        ))}
++        <div className="pt-4 border-t border-border">
++          {editing === '' ? (
++            <MachineForm onClose={close} />
++          ) : (
++            <button onClick={() => setEditing('')} className={PLAIN}>
++              添加远程电脑
++            </button>
++          )}
++        </div>
++      </div>
++    </section>
++  );
++}
+diff --git a/src/components/settings/index.ts b/src/components/settings/index.ts
+--- a/src/components/settings/index.ts
++++ b/src/components/settings/index.ts
+@@ -7,3 +7,4 @@ export { DebugSection } from './DebugSection';
+ export { AboutSection } from './AboutSection';
+ export { CustomAccentModal } from './CustomAccentModal';
+ export { WebServerSection } from './WebServerSection';
++export { RemoteSection } from './RemoteSection';
+diff --git a/src/main.tsx b/src/main.tsx
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -2,13 +2,16 @@ import React from 'react';
+ import ReactDOM from 'react-dom/client';
+ import { Provider as TooltipProvider } from '@radix-ui/react-tooltip';
+ import App from './App';
++import { RemoteShell } from './components/RemoteTarget';
+ import './i18n';
+ import './index.css';
+ 
+ ReactDOM.createRoot(document.getElementById('root')!).render(
+   <React.StrictMode>
+     <TooltipProvider delayDuration={300}>
+-      <App />
++      <RemoteShell>
++        <App />
++      </RemoteShell>
+     </TooltipProvider>
+   </React.StrictMode>,
+ );
+diff --git a/src/services/interfaceLoader.ts b/src/services/interfaceLoader.ts
+--- a/src/services/interfaceLoader.ts
++++ b/src/services/interfaceLoader.ts
+@@ -44,6 +44,7 @@ export interface LoadResult {
+   webServerPort?: number; // 后端 Web 服务器实际监听端口（浏览器模式下用于 WS 直连）
+   backendOS?: string; // 后端真实 OS（用于控制器过滤、更新匹配等；Tauri/HTTP 路径填充，dev 预览为空）
+   backendArch?: string; // 后端真实架构
++  backendUtcOffset?: number; // 后端比 UTC 快多少分钟（仅浏览器环境）
+ }
+ 
+ /**
+@@ -497,6 +498,7 @@ export async function autoLoadInterface(): Promise<LoadResult> {
+       webServerPort?: number;
+       backendOS?: string;
+       backendArch?: string;
++      backendUtcOffset?: number;
+     };
+ 
+     const tryFetchInterface = async (
+@@ -558,6 +560,7 @@ export async function autoLoadInterface(): Promise<LoadResult> {
+         webServerPort: apiResult.webServerPort,
+         backendOS: apiResult.backendOS,
+         backendArch: apiResult.backendArch,
++        backendUtcOffset: apiResult.backendUtcOffset,
+       };
+     }
+     log.info('后端 HTTP API 不可用，回退到静态文件加载');
+diff --git a/src/services/maaService.ts b/src/services/maaService.ts
+--- a/src/services/maaService.ts
++++ b/src/services/maaService.ts
+@@ -961,6 +961,7 @@ export const maaService = {
+         };
+       }
+     >;
++    starting: string[];
+     cachedAdbDevices: AdbDevice[];
+     cachedWin32Windows: Win32Window[];
+     cachedWlrootsSockets: string[];
+@@ -983,6 +984,7 @@ export const maaService = {
+       };
+       type RawAllStates = {
+         instances: Record<string, RawInstanceState>;
++        starting: string[];
+         cached_adb_devices: AdbDevice[];
+         cached_win32_windows: Win32Window[];
+         cached_wlroots_sockets: string[];
+@@ -1031,6 +1033,7 @@ export const maaService = {
+ 
+       return {
+         instances,
++        starting: states.starting,
+         cachedAdbDevices: states.cached_adb_devices,
+         cachedWin32Windows: states.cached_win32_windows,
+         cachedWlrootsSockets: states.cached_wlroots_sockets,
+diff --git a/src/services/runRequestService.ts b/src/services/runRequestService.ts
+new file mode 100644
+--- /dev/null
++++ b/src/services/runRequestService.ts
+@@ -0,0 +1,55 @@
++import { toast } from 'sonner';
++import { flushSaveConfig, useAppStore } from '@/stores/appStore';
++import { apiPost } from '@/utils/backendApi';
++import { maaService } from './maaService';
++import { configSnapshotChanged, readConfigSnapshot } from './configService';
++
++/** 与 run_requests.rs 中的 RunRequest 对应 */
++export interface RunRequest {
++  id: number;
++  instanceId: string;
++  instanceName: string;
++  stop: boolean;
++  startFromTaskId: string | null;
++  singleTaskId: string | null;
++}
++
++const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
++
++/** 网页端：先保存配置，再请运行 MXU 的电脑启动或停止任务。之后断开也不影响启动。 */
++export async function requestRun(
++  instanceId: string,
++  what: Partial<Pick<RunRequest, 'stop' | 'startFromTaskId' | 'singleTaskId'>> = {},
++): Promise<boolean> {
++  if (!what.stop) {
++    // 配置刚在别处改过时要先重新读入，读入前不能保存
++    for (const end = Date.now() + 5_000; Date.now() < end; await sleep(100))
++      if (useAppStore.getState().configPersistenceReady) break;
++    if (!(await flushSaveConfig())) {
++      toast.error('无法保存设置，任务未启动。请重试。');
++      return false;
++    }
++  }
++  const { stop, startFromTaskId, singleTaskId } = what;
++  const answer = await apiPost<{ done: boolean }>(`/maa/instances/${instanceId}/request`, {
++    stop,
++    startFromTaskId,
++    singleTaskId,
++  });
++  const states = await maaService.getAllStates();
++  if (states) useAppStore.getState().restoreBackendStates(states);
++  return answer.done;
++}
++
++/** 主窗口：等到读入了网页端刚保存的配置。 */
++export async function waitForSavedConfig(): Promise<void> {
++  for (const end = Date.now() + 15_000; Date.now() < end; ) {
++    if (
++      useAppStore.getState().configPersistenceReady &&
++      !configSnapshotChanged(await readConfigSnapshot())
++    )
++      return;
++    await sleep(200);
++  }
++  throw new Error('未能及时读入刚保存的设置，请重试');
++}
+diff --git a/src/services/wsService.ts b/src/services/wsService.ts
+--- a/src/services/wsService.ts
++++ b/src/services/wsService.ts
+@@ -10,6 +10,8 @@ import { createLogger } from '@/utils/logger';
+ import { suspendConfigSync } from '@/services/configService';
+ import type { ConfigChangedEvent } from '@/utils/configSync';
+ import { getWebSocketUrl } from '@/utils/backendApi';
++import { useAppStore } from '@/stores/appStore';
++import type { LogEntryDto } from '@/utils/logStdout';
+ 
+ const log = createLogger('wsService');
+ 
+@@ -33,7 +35,8 @@ export type WsMessage =
+   | { type: 'maa-callback'; payload: WsMaaCallbackPayload }
+   | { type: 'maa-agent-output'; payload: WsAgentOutputPayload }
+   | { type: 'config-changed'; payload: ConfigChangedEvent }
+-  | { type: 'state-changed'; payload: { instance_id: string; kind: string } };
++  | { type: 'state-changed'; payload: { instance_id: string; kind: string } }
++  | { type: 'log'; payload: { instance_id: string; entry: LogEntryDto } };
+ 
+ // ============================================================================
+ // 订阅者类型
+@@ -156,6 +159,9 @@ function onMessage(event: MessageEvent) {
+     case 'state-changed':
+       stateChangedHandlers.forEach((h) => h(msg.payload.instance_id, msg.payload.kind));
+       break;
++    case 'log':
++      useAppStore.getState().receiveLog(msg.payload.instance_id, msg.payload.entry);
++      break;
+     default:
+       log.debug('收到未知 WS 消息类型:', (msg as { type: string }).type);
+   }
+diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
+--- a/src/stores/appStore.ts
++++ b/src/stores/appStore.ts
+@@ -1781,6 +1781,7 @@ export const useAppStore = create<AppState>()(
+     instanceCurrentTaskId: {},
+     instanceTaskStatus: {},
+     instanceStarting: {},
++    startingElsewhere: [],
+ 
+     setInstanceConnectionStatus: (instanceId, status) => {
+       const previousStatus = get().instanceConnectionStatus[instanceId];
+@@ -2111,6 +2112,7 @@ export const useAppStore = create<AppState>()(
+ 
+         return {
+           instances: updatedInstances,
++          startingElsewhere: isTauri() ? [] : states.starting,
+           instanceConnectionStatus: connectionStatus,
+           instanceResourceLoaded: resourceLoaded,
+           instanceTaskStatus: taskStatus,
+@@ -2260,7 +2262,8 @@ export const useAppStore = create<AppState>()(
+     // 后端真实 OS/架构（运行时从后端获取，不持久化；用于控制器平台过滤、更新资产匹配等）
+     backendOS: '',
+     backendArch: '',
+-    setBackendOS: (os, arch) => set({ backendOS: os, backendArch: arch }),
++    setBackendOS: (os, arch, utcOffset) =>
++      set({ backendOS: os, backendArch: arch, backendUtcOffset: utcOffset }),
+ 
+     // 是否为开机自启动模式
+     isAutoStartMode: false,
+@@ -2533,6 +2536,19 @@ export const useAppStore = create<AppState>()(
+     // 日志管理
+     instanceLogs: {},
+ 
++    receiveLog: (instanceId, entry) =>
++      set((state) => {
++        const logs = state.instanceLogs[instanceId] || [];
++        if (logs.some((log) => log.id === entry.id)) return state;
++        const received = { ...entry, timestamp: new Date(entry.timestamp) } as LogEntry;
++        return {
++          instanceLogs: {
++            ...state.instanceLogs,
++            [instanceId]: [...logs, received].slice(-state.maxLogsPerInstance),
++          },
++        };
++      }),
++
+     addLog: (instanceId, log) =>
+       set((state) => {
+         log = {
+@@ -2860,15 +2876,16 @@ export function captureConfigForDraft(): MxuConfig | null {
+  * 取消待执行的防抖保存并立即执行一次保存。
+  * 供 beforeunload 等需要确保最新状态落盘的场景使用。
+  */
+-export function flushSaveConfig(): void {
++export function flushSaveConfig(): Promise<boolean> {
+   if (saveTimeout) {
+     clearTimeout(saveTimeout);
+     saveTimeout = null;
+   }
+   const state = useAppStore.getState();
+-  if (!state.configPersistenceReady) return;
+-  if (!state.projectInterface?.name || !state.dataPath || state.dataPath === '.') return;
++  if (!state.configPersistenceReady) return Promise.resolve(false);
++  if (!state.projectInterface?.name || !state.dataPath || state.dataPath === '.')
++    return Promise.resolve(false);
+   const config = generateConfig();
+   const projectName = state.projectInterface.name;
+-  saveConfig(state.dataPath, config, projectName);
++  return saveConfig(state.dataPath, config, projectName);
+ }
+diff --git a/src/stores/remoteStore.ts b/src/stores/remoteStore.ts
+new file mode 100644
+--- /dev/null
++++ b/src/stores/remoteStore.ts
+@@ -0,0 +1,131 @@
++import { invoke } from '@tauri-apps/api/core';
++import { create } from 'zustand';
++import { persist } from 'zustand/middleware';
++import { isTauri } from '@/utils/paths';
++import { loggers } from '@/utils/logger';
++import { useAppStore } from './appStore';
++
++export interface Machine {
++  name: string;
++  host: string;
++  folder: string;
++}
++
++/** 含义见 src/remote/link.py 的 Link.fresh */
++interface Link {
++  state: 'idle' | 'working' | 'connected' | 'failed';
++  name: string;
++  text: string;
++  url: string;
++  times: number;
++  note: string;
++}
++
++const IDLE: Link = { state: 'idle', name: '', text: '', url: '', times: 0, note: '' };
++
++interface RemoteState {
++  /** 要控制的电脑的名称，空的是本机 */
++  target: string;
++  machines: Machine[];
++  link: Link;
++}
++
++export const useRemoteStore = create<RemoteState>()(
++  persist((): RemoteState => ({ target: '', machines: [], link: IDLE }), {
++    name: 'maadna-remote',
++    partialize: ({ target }) => ({ target }),
++  }),
++);
++
++const { getState: get, setState: set } = useRemoteStore;
++
++const call = <T>(name: string, asked: object = {}) =>
++  invoke<T>('remote_call', { call: name, asked });
++
++/** 游戏只能在 Windows 上运行，在别的系统上只能控制别的电脑 */
++export const cannotRunHere = (os: string) => os !== '' && os !== 'windows';
++
++/** 没有打开设置等页面时显示的页面 */
++export const homePage = () =>
++  isTauri() && (get().target || cannotRunHere(useAppStore.getState().backendOS))
++    ? 'remote'
++    : 'main';
++
++// 连着的就是所选的电脑，也要重新连接
++let again = false;
++
++async function follow() {
++  try {
++    let got: Pick<RemoteState, 'machines' | 'link'>;
++    for (;;) {
++      got = await call('state');
++      const { target } = get();
++      if (!target) {
++        got.link = IDLE;
++        await invoke('remote_close');
++        break;
++      }
++      if (!got.machines.some((m) => m.name === target)) {
++        set({ target: '' });
++        const { currentPage, setCurrentPage } = useAppStore.getState();
++        if (currentPage === 'remote') setCurrentPage(homePage());
++      } else if (got.link.name === target && !again) {
++        break;
++      } else {
++        again = false;
++        await call('connect', { name: target });
++      }
++    }
++    const { machines, link } = get();
++    if (JSON.stringify({ machines, link }) !== JSON.stringify(got)) set(got);
++  } catch (e) {
++    if (get().link.state === 'failed') return;
++    loggers.ui.error('远程控制出错:', e);
++    set({
++      link: { ...IDLE, state: 'failed', text: '无法启动远程控制。请重新安装 MaaDNA。' },
++    });
++  }
++}
++
++let following: Promise<void> | undefined;
++
++/** 读取连接状态。连着的不是所选的电脑时，改连所选的。同时只进行一次，否则会重复连接 */
++export function refreshRemote() {
++  following ??= follow().finally(() => {
++    following = undefined;
++  });
++  return following;
++}
++
++function connect(target: string) {
++  again = true;
++  set({ target, link: { ...IDLE, state: 'working', text: '正在连接' } });
++  void refreshRemote();
++}
++
++/** 选择要控制的电脑。已经连着时只回到它的界面，连接失败时重新连接 */
++export function selectTarget(target: string) {
++  if (!target) {
++    set({ target, link: IDLE });
++    void refreshRemote();
++  } else if (target !== get().target || get().link.state === 'failed') {
++    connect(target);
++  }
++  useAppStore.getState().setCurrentPage(homePage());
++}
++
++/** 返回要告诉用户的问题，没有问题时是空的 */
++export async function saveMachine(machine: Machine, old: string) {
++  const selected = old !== '' && old === get().target;
++  const { problem, name } = await call<{ problem: string; name: string }>('save', { machine, old });
++  if (problem) return problem;
++  // 地址可能也改了，要用新的重新连接
++  if (selected) connect(name);
++  await refreshRemote();
++  return '';
++}
++
++export async function removeMachine(name: string) {
++  await call('remove', { name });
++  await refreshRemote();
++}
+diff --git a/src/stores/types.ts b/src/stores/types.ts
+--- a/src/stores/types.ts
++++ b/src/stores/types.ts
+@@ -6,6 +6,7 @@ import type {
+   SavedDeviceInfo,
+   ActionConfig,
+ } from '@/types/interface';
++import type { LogEntryDto } from '@/utils/logStdout';
+ import type {
+   MxuConfig,
+   WindowSize,
+@@ -46,7 +47,7 @@ export interface LogEntry {
+ 
+ export type Theme = 'light' | 'dark' | 'system';
+ export type Language = 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR';
+-export type PageView = 'main' | 'settings' | 'inventory';
++export type PageView = 'main' | 'settings' | 'inventory' | 'remote';
+ 
+ // 定时执行状态信息
+ export interface ScheduleExecutionInfo {
+@@ -284,6 +285,8 @@ export interface AppState {
+   // 进行中的任务启动流程数（pretask、连接、加载资源等），此时 isRunning 尚未置位；
+   // 用计数而非布尔，避免同一实例的并发启动互相清除
+   instanceStarting: Record<string, number>;
++  /** 网页端：主窗口正在准备启动的实例。主窗口自己用 instanceStarting */
++  startingElsewhere: string[];
+ 
+   setInstanceConnectionStatus: (instanceId: string, status: ConnectionStatus) => void;
+   setInstanceResourceLoaded: (instanceId: string, loaded: boolean) => void;
+@@ -341,6 +344,7 @@ export interface AppState {
+           };
+         }
+       >;
++      starting: string[];
+       cachedAdbDevices: AdbDevice[];
+       cachedWin32Windows: Win32Window[];
+       cachedWlrootsSockets: string[];
+@@ -445,7 +449,9 @@ export interface AppState {
+   /** 后端真实 OS（运行时从后端获取，'' = 未知；用于控制器平台过滤、更新资产匹配等，不持久化） */
+   backendOS: string;
+   backendArch: string;
+-  setBackendOS: (os: string, arch: string) => void;
++  /** 运行 MXU 的电脑比 UTC 快多少分钟，定时执行按它的时间 */
++  backendUtcOffset?: number;
++  setBackendOS: (os: string, arch: string, utcOffset?: number) => void;
+ 
+   // 托盘设置
+   minimizeToTray: boolean;
+@@ -542,6 +548,8 @@ export interface AppState {
+   // 日志管理
+   instanceLogs: Record<string, LogEntry[]>;
+   addLog: (instanceId: string, log: Omit<LogEntry, 'id' | 'timestamp'>) => void;
++  /** 网页端收到主窗口写下的日志 */
++  receiveLog: (instanceId: string, entry: LogEntryDto) => void;
+   clearLogs: (instanceId: string) => void;
+   clearControllerRuntimeState: (instanceId: string) => void;
+ 
+diff --git a/src/utils/paths.ts b/src/utils/paths.ts
+--- a/src/utils/paths.ts
++++ b/src/utils/paths.ts
+@@ -10,7 +10,8 @@ const DIR_CACHE = 'cache';
+ 
+ // 检测是否在 Tauri 环境中
+ export const isTauri = () => {
+-  return typeof window !== 'undefined' && '__TAURI__' in window;
++  // WebView2 会把 Tauri 的接口也放进 iframe，远程控制时显示的网页不能当成桌面端
++  return typeof window !== 'undefined' && window.self === window.top && '__TAURI__' in window;
+ };
+ 
+ // 缓存数据目录路径
+diff --git a/src/utils/useMaaCallbackLogger.ts b/src/utils/useMaaCallbackLogger.ts
+--- a/src/utils/useMaaCallbackLogger.ts
++++ b/src/utils/useMaaCallbackLogger.ts
+@@ -204,9 +204,12 @@ function inferResInfoFromInstance(instanceId: string): string | undefined {
+   return resolveI18nText(resource.label, translations) || resource.name;
+ }
+ 
++/** 日志由主窗口写，再通过 WebSocket 发给网页端。网页端自己也写的话，同一条会出现两次 */
++const ignoreLog = () => {};
++
+ export function useMaaCallbackLogger() {
+   const { t } = useTranslation();
+-  const { addLog } = useAppStore();
++  const addLog = useAppStore((s) => (isTauri() ? s.addLog : ignoreLog));
+   const unlistenRef = useRef<(() => void) | null>(null);
+ 
+   useEffect(() => {
+@@ -590,7 +593,7 @@ function handleCallback(
+  */
+ export function useMaaAgentLogger() {
+   const { t } = useTranslation();
+-  const { addLog } = useAppStore();
++  const addLog = useAppStore((s) => (isTauri() ? s.addLog : ignoreLog));
+   const unlistenRef = useRef<(() => void) | null>(null);
+   const agentFloodStateRef = useRef<
+     Map<

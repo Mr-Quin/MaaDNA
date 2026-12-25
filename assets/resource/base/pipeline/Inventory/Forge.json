@@ -1,0 +1,279 @@
+{
+    "$comment": "在「铸造」页读配方和材料。每一帧该走哪个节点由 src/inventory/survey.py 决定。「开始铸造」要花材料和铜币，这里不点。",
+    "ForgeListMain": {
+        "desc": "更新铸造清单",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ForgeStart",
+            "[JumpBack]SceneAnyEnterForge"
+        ]
+    },
+    "ForgeStart": {
+        "desc": "已打开铸造列表",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InForge"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartForge"
+            }
+        },
+        "next": [
+            "ForgeLoop"
+        ]
+    },
+    "ForgeLoop": {
+        "desc": "查看铸造列表",
+        "timeout": 20000,
+        "rate_limit": 100,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ForgeTab",
+            "ForgeTop",
+            "ForgeIcon",
+            "ForgeTip",
+            "ForgeClose",
+            "ForgeScroll",
+            "ForgeNext",
+            "ForgeFinish",
+            "ForgeStop",
+            "[JumpBack]PopupLettersRefreshed"
+        ],
+        "on_error": [
+            "ForgeLost"
+        ]
+    },
+    "ForgeTab": {
+        "desc": "切换分类",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "tab"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 600,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ],
+        "max_hit": 20
+    },
+    "ForgeTop": {
+        "desc": "回到列表顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "top"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    345,
+                    360,
+                    2,
+                    2
+                ],
+                "dy": 1200
+            }
+        },
+        "post_delay": 500,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ],
+        "repeat": 12,
+        "repeat_delay": 60,
+        "max_hit": 20
+    },
+    "ForgeIcon": {
+        "desc": "查看材料说明",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "icon"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 300,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ],
+        "max_hit": 400
+    },
+    "ForgeTip": {
+        "desc": "读取材料名称和获取途径",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "tip"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 300,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ],
+        "max_hit": 400
+    },
+    "ForgeClose": {
+        "desc": "关闭材料说明",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "close"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 300,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ],
+        "max_hit": 400
+    },
+    "ForgeScroll": {
+        "desc": "向下翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "scroll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    345,
+                    360,
+                    2,
+                    2
+                ],
+                "dy": -1200
+            }
+        },
+        "post_delay": 450,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ],
+        "max_hit": 150
+    },
+    "ForgeNext": {
+        "desc": "列表已看完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "next"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ForgeRead"
+            }
+        },
+        "post_delay": 0,
+        "pre_delay": 0,
+        "next": [
+            "ForgeLoop"
+        ]
+    },
+    "ForgeFinish": {
+        "desc": "铸造清单已读完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ForgeDone"
+            }
+        },
+        "post_delay": 0,
+        "pre_delay": 0,
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "ForgeStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ForgeDone"
+            }
+        },
+        "post_delay": 0,
+        "pre_delay": 0
+    },
+    "ForgeLost": {
+        "desc": "铸造页长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在铸造页长时间没有进展，任务已停止。请返回大世界后重试"
+        }
+    }
+}

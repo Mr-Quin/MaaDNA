@@ -1,0 +1,68 @@
+{
+    "task": [
+        {
+            "name": "Assist",
+            "label": "实时辅助",
+            "description": "在你操作游戏时自动执行所选操作，直到你停止任务。\n\n仅在游戏窗口处于前台时生效，按住鼠标按键时暂停。解锁迷宫机关或点击对话选项时，程序会短暂接管鼠标指针。",
+            "entry": "AssistMain",
+            "group": ["Tools"],
+            "option": ["AssistHelpers"]
+        }
+    ],
+    "option": {
+        "AssistHelpers": {
+            "type": "checkbox",
+            "label": "辅助功能",
+            "description": "「自动释放技能」使用「设置 → 任务设置 → 战斗」中的技能，仅在关卡中检测到战斗时释放，不会移动角色或转动视角。解锁机关时，优先使用「快速破解」。",
+            "cases": [
+                {
+                    "name": "PickUp",
+                    "label": "自动拾取",
+                    "pipeline_override": {
+                        "AssistRun": {
+                            "attach": { "自动拾取": true }
+                        }
+                    }
+                },
+                {
+                    "name": "Dialog",
+                    "label": "自动跳过肉鸽对话",
+                    "pipeline_override": {
+                        "AssistRun": {
+                            "attach": { "自动跳过肉鸽对话": true }
+                        }
+                    }
+                },
+                {
+                    "name": "Maze",
+                    "label": "自动解锁迷宫机关",
+                    "pipeline_override": {
+                        "AssistRun": {
+                            "attach": { "自动解锁迷宫机关": true }
+                        }
+                    }
+                },
+                {
+                    "name": "Roulette",
+                    "label": "自动解锁轮盘机关",
+                    "pipeline_override": {
+                        "AssistRun": {
+                            "attach": { "自动解锁轮盘机关": true }
+                        }
+                    }
+                },
+                {
+                    "name": "Cast",
+                    "label": "自动释放技能",
+                    "pipeline_override": {
+                        "AssistRun": {
+                            "attach": { "自动释放技能": true }
+                        }
+                    }
+                }
+            ],
+            "min_count": 1,
+            "default_case": ["PickUp", "Dialog", "Maze", "Roulette"]
+        }
+    }
+}

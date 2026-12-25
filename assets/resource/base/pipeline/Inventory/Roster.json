@@ -1,0 +1,238 @@
+{
+    "$comment": "在「陈列室」里读角色和武器的名称、是否拥有和等级。每一帧该走哪个节点由 src/inventory/gallery.py 决定。",
+    "RosterMain": {
+        "desc": "更新角色和武器清单",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "RosterStart",
+            "[JumpBack]SceneAnyEnterGallery"
+        ]
+    },
+    "RosterStart": {
+        "desc": "已打开页面",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InGallery"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartRoster"
+            }
+        },
+        "next": [
+            "RosterLoop"
+        ]
+    },
+    "RosterLoop": {
+        "desc": "查看列表",
+        "timeout": 20000,
+        "rate_limit": 50,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "RosterEnter",
+            "RosterBack",
+            "RosterTop",
+            "RosterScroll",
+            "RosterNext",
+            "RosterFinish",
+            "RosterStop",
+            "[JumpBack]PopupLettersRefreshed"
+        ],
+        "on_error": [
+            "RosterLost"
+        ]
+    },
+    "RosterEnter": {
+        "desc": "打开分类",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "enter"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 800,
+        "next": [
+            "RosterLoop"
+        ],
+        "max_hit": 20
+    },
+    "RosterBack": {
+        "desc": "返回陈列室首页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "back"
+                }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 27
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 800,
+        "next": [
+            "RosterLoop"
+        ],
+        "max_hit": 20
+    },
+    "RosterTop": {
+        "desc": "回到列表顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "top"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    443,
+                    382,
+                    2,
+                    2
+                ],
+                "dy": 1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "RosterLoop"
+        ],
+        "max_hit": 20,
+        "repeat": 6,
+        "repeat_delay": 60
+    },
+    "RosterScroll": {
+        "desc": "向下翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "scroll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    443,
+                    382,
+                    2,
+                    2
+                ],
+                "dy": -1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 300,
+        "next": [
+            "RosterLoop"
+        ],
+        "max_hit": 60
+    },
+    "RosterNext": {
+        "desc": "分类已看完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "next"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RosterRead"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "RosterLoop"
+        ]
+    },
+    "RosterFinish": {
+        "desc": "角色和武器清单已读完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RosterDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "RosterStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RosterStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RosterDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "RosterLost": {
+        "desc": "长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在陈列室长时间没有进展，任务已停止。请返回大世界后重试"
+        }
+    }
+}

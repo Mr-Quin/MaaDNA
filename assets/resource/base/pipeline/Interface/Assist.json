@@ -1,0 +1,13 @@
+{
+    "AssistMain": {
+        "desc": "实时辅助",
+        "next": ["[JumpBack]PopupAntiCheat", "AssistRun"]
+    },
+    "AssistRun": {
+        "desc": "执行选中的辅助功能，直到用户停止任务",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Assist" }
+        }
+    }
+}

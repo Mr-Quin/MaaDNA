@@ -1,0 +1,800 @@
+{
+    "$comment": "每个界面：先关弹窗，再按「全部领取」，再点一个红点，都没有了就算领完。红点只在列出的范围里找，购买、解锁这类按钮都不在里面。",
+    "ClaimTraining": {
+        "desc": "打开「历练」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["历练"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimTrainingPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取历练奖励" }
+    },
+    "ClaimTrainingPage": {
+        "desc": "已进入「历练」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["历练"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimSpace",
+            "[JumpBack]ClaimTrainingTab",
+            "[JumpBack]ClaimTrainingProgress",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimTrainingTab": {
+        "desc": "切换到「入门指南」或「备忘手记」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [128, 86, 333, 58]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimTrainingProgress": {
+        "desc": "领取完成度奖励。点一个就领完已达成的",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [179, 158, 128, 317]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimGuild": {
+        "desc": "打开「协会」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["协会"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimGuildPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取协会奖励" }
+    },
+    "ClaimGuildPage": {
+        "desc": "已进入「协会」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["协会"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimSpace",
+            "[JumpBack]ClaimGuildWeekly",
+            "[JumpBack]ClaimGuildTab",
+            "[JumpBack]ClaimGuildChest",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimGuildWeekly": {
+        "desc": "打开「本周个人活跃」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [0, 468, 256, 108]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimGuildTab": {
+        "desc": "切换到「每日考察」或「每周考察」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [26, 90, 380, 140]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimGuildChest": {
+        "desc": "领取活跃宝箱",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [384, 590, 832, 58]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimPoems": {
+        "desc": "打开「吟游诗集」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["吟游诗集"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimPoemsPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取吟游诗集奖励" }
+    },
+    "ClaimPoemsPage": {
+        "desc": "已进入「吟游诗集」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["吟游诗集"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimSpace",
+            "[JumpBack]ClaimPoemsTab",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimPoemsTab": {
+        "desc": "切换吟游诗集页签。转述见闻领每日见闻点数，攒够了见闻报酬才有东西领",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [192, 0, 474, 50]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimForge": {
+        "desc": "打开「铸造」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["铸造"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimForgePage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取铸造奖励" }
+    },
+    "ClaimForgePage": {
+        "desc": "已进入「铸造」。铸造完成的靠空格领取，加速、取消、开始铸造都要花东西，不点",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["铸造"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimSpace",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimAchievement": {
+        "desc": "打开「成就」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["成就"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimAchievementPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取成就奖励" }
+    },
+    "ClaimAchievementPage": {
+        "desc": "已进入「成就」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["成就"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimSpace",
+            "[JumpBack]ClaimAchievementTab",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimAchievementTab": {
+        "desc": "切换成就分类",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [30, 100, 330, 550],
+                "custom_recognition_param": { "offset": [-60, 12] }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimGallery": {
+        "desc": "打开「陈列室」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["陈列室"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimGalleryPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取陈列室奖励" }
+    },
+    "ClaimGalleryPage": {
+        "desc": "已进入「陈列室」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["陈列室"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimGalleryProgress",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimGalleryProgress": {
+        "desc": "打开收集进度",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 595, 90, 60]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": ["ClaimGalleryPanel"],
+        "post_delay": 500,
+        "timeout": 5000,
+        "on_error": ["ClaimPageDone"],
+        "max_hit": 2
+    },
+    "ClaimRenown": {
+        "desc": "打开「声名」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["声名"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimRenownPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取声名奖励" }
+    },
+    "ClaimRenownSubPage": {
+        "desc": "返回「声名」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": ["other_menu", "menu", "page"],
+                    "untitled": "声名"
+                }
+            }
+        },
+        "max_hit": 8,
+        "next": ["[JumpBack]PopupAntiCheat", "ClaimBackToRoot"]
+    },
+    "ClaimRenownPage": {
+        "desc": "已进入「声名」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["声名"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimRenownSubPage",
+            "[JumpBack]ClaimSpace",
+            "[JumpBack]ClaimRenownAll",
+            "[JumpBack]ClaimRenownGift",
+            "[JumpBack]ClaimRenownLevel",
+            "[JumpBack]ClaimRenownRegion",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimRenownGift": {
+        "desc": "打开「惠赠」。红点有时在图标上，有时在文字右边",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [794, 288, 435, 144]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500,
+        "next": ["ClaimRenownGiftPage"],
+        "timeout": 6000,
+        "on_error": ["ClaimPageDone"]
+    },
+    "ClaimRenownGiftPage": {
+        "desc": "已进入「惠赠」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [1000, 565, 220, 50],
+                "expected": ["刷新"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 1160, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimRenownSubmit",
+            "[JumpBack]ClaimRenownScroll",
+            "ClaimBackToRoot"
+        ]
+    },
+    "ClaimRenownLevel": {
+        "desc": "打开声名等级奖励",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [358, 547, 103, 72]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500,
+        "next": ["[JumpBack]PopupAntiCheat", "ClaimRenownAll", "ClaimBackToRoot"],
+        "timeout": 5000,
+        "max_hit": 4
+    },
+    "ClaimRenownSubmit": {
+        "desc": "提交惠赠所需的物品。交掉一张后面的会补上来，所以同一个位置要点很多次",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [102, 475, 1076, 65],
+                "custom_recognition_param": {
+                    "offset": [-77, 18],
+                    "need": ["提交"],
+                    "times": 8
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimRenownAll": {
+        "desc": "点击「全部领取」。这里没有空格提示",
+        "max_hit": 4,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [896, 562, 320, 72],
+                "expected": ["^全部领取$"]
+            }
+        },
+        "action": { "type": "Click" },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimRenownRegion": {
+        "desc": "切换地区",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [115, 0, 280, 40]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": {
+                    "forget": ["ClaimRenownGift", "ClaimRenownLevel", "ClaimRenownSubmit"],
+                    "reset": [
+                        "ClaimRenownAll",
+                        "ClaimRenownSubPage",
+                        "ClaimRenownScroll",
+                        "PopupBlankClose",
+                        "PopupGotItems"
+                    ]
+                }
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500
+    },
+    "ClaimRenownScroll": {
+        "desc": "向右滚动惠赠列表。只露出三张半卡",
+        "max_hit": 6,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 450, 1160, 110],
+                "expected": ["提交物品"]
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [640, 324],
+                "dy": -600
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": ["ClaimRenownForget"]
+    },
+    "ClaimRenownForget": {
+        "desc": "列表已滚动，重新检查",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Forget",
+                "custom_action_param": { "forget": ["ClaimRenownSubmit"] }
+            }
+        }
+    },
+    "ClaimGalleryPanel": {
+        "desc": "已打开收集进度。盖在陈列室上面，要点右上角的叉才关得掉",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [150, 130, 220, 45],
+                "expected": ["收集进度"]
+            }
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimGalleryTab",
+            "ClaimGalleryClose"
+        ]
+    },
+    "ClaimGalleryTab": {
+        "desc": "切换收集分类",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [180, 180, 230, 410],
+                "custom_recognition_param": {
+                    "offset": [-60, 10],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "ClaimGalleryAll"],
+        "post_delay": 500,
+        "timeout": 4000,
+        "on_error": ["ClaimPageDone"]
+    },
+    "ClaimGalleryAll": {
+        "desc": "点击「全部领取」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [850, 525, 270, 60],
+                "expected": ["全部领取"]
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1200
+    },
+    "ClaimGalleryClose": {
+        "desc": "关闭收集进度",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [150, 130, 220, 45],
+                "expected": ["收集进度"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1072, 144, 14, 14] }
+        },
+        "post_delay": 800
+    }
+}

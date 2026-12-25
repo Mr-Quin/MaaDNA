@@ -1,0 +1,139 @@
+{
+    "$comment": "「魔之匣」的「魔之楔图鉴」。右边的获取途径有的会直接打开购买窗口，不要点。",
+    "SceneAnyEnterWedgeBook": {
+        "desc": "打开「魔之匣」。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "__WedgeBookOpened",
+            "[JumpBack]__WedgeBookTab",
+            "[JumpBack]__WedgeBookOpen",
+            "[JumpBack]__WedgeBookMenu"
+        ],
+        "on_error": [
+            "__SceneLost"
+        ]
+    },
+    "__WedgeBookMenu": {
+        "desc": "打开主菜单。次数有上限，菜单里找不到入口时才会超时",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "SceneAnyEnterMainMenu"
+        ],
+        "max_hit": 5
+    },
+    "InWedgeBook": {
+        "desc": "「魔之匣」的「魔之楔图鉴」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "魔之楔图鉴"
+                        ],
+                        "roi": [
+                            500,
+                            78,
+                            150,
+                            36
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "同律"
+                        ],
+                        "roi": [
+                            750,
+                            132,
+                            380,
+                            32
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "__WedgeBookOpened": {
+        "desc": "已打开「魔之匣」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InWedgeBook"
+                ]
+            }
+        }
+    },
+    "__WedgeBookOpen": {
+        "desc": "打开「魔之匣」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMainMenu",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^魔之匣$"
+                        ],
+                        "roi": [
+                            75,
+                            568,
+                            90,
+                            34
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "max_hit": 10
+    },
+    "__WedgeBookTab": {
+        "desc": "切换到「魔之楔图鉴」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "魔之楔任务"
+                        ],
+                        "roi": [
+                            640,
+                            78,
+                            170,
+                            36
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "魔之楔图鉴"
+                        ],
+                        "roi": [
+                            500,
+                            78,
+                            150,
+                            36
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 600,
+        "max_hit": 10
+    }
+}

@@ -1,0 +1,261 @@
+{
+    "$comment": "自动钓鱼。提示图标在右下角，空格抛竿和收竿，溜鱼在 src/play/fishing.py。",
+    "FishingMain": {
+        "desc": "自动钓鱼",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CheckSettings",
+                "custom_action_param": { "nodes": ["FishingCaught"] }
+            }
+        },
+        "post_delay": 0,
+        "next": ["[JumpBack]PopupAntiCheat", "FishingBegin"]
+    },
+    "FishingBegin": {
+        "desc": "检查是否在钓鱼界面",
+        "post_delay": 0,
+        "timeout": 8000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "FishingChance",
+            "FishingWait",
+            "FishingCast",
+            "[JumpBack]FishingStart",
+            "[JumpBack]FishingSpot"
+        ],
+        "on_error": ["FishingCannotStart", "FishingWrongScreen"]
+    },
+    "FishingSpot": {
+        "desc": "站在钓鱼点旁，按 F 打开钓鱼点页面",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["^钓鱼$"], "roi": [820, 318, 190, 42] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 70 }
+        },
+        "post_delay": 1000,
+        "max_hit": 3
+    },
+    "FishingStart": {
+        "desc": "在钓鱼点页面点击「开始钓鱼」",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["开始钓鱼"], "roi": [1008, 612, 240, 42] }
+        },
+        "action": "Click",
+        "post_delay": 1000,
+        "max_hit": 3
+    },
+    "FishingCannotStart": {
+        "desc": "点了「开始钓鱼」没有反应",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["FishingStart"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "点击「开始钓鱼」后没有进入钓鱼界面。请检查是否已选择鱼竿和鱼饵" }
+    },
+    "FishingWrongScreen": {
+        "desc": "不在钓鱼界面",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "未找到钓鱼界面。请先走到钓鱼点旁，再运行任务" }
+    },
+    "FishingChance": {
+        "desc": "使用「授渔以鱼」，上次钓到的鱼作为鱼饵，不计入次数",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["fish_chance"] },
+                "roi": [1090, 557, 78, 79]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CountRun",
+                "custom_action_param": { "back": true }
+            }
+        },
+        "post_delay": 0,
+        "next": ["[JumpBack]PopupAntiCheat", "FishingChanceCast"]
+    },
+    "FishingChanceCast": {
+        "desc": "按 E 抛竿",
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 69 }
+        },
+        "timeout": 20000,
+        "next": ["FishingWait"],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingCast": {
+        "desc": "按空格抛竿",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["抛竿"], "roi": [1100, 682, 170, 36] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 32 }
+        },
+        "timeout": 20000,
+        "next": ["FishingWait"],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingWait": {
+        "desc": "等待鱼咬钩",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": { "template": ["Fishing/Fish.png"], "roi": [1083, 550, 92, 92], "threshold": 0.7 }
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 20000,
+        "next": ["[JumpBack]PopupAntiCheat", "FishingMissed", "FishingStrike"],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingMissed": {
+        "desc": "没赶上收竿，已回到抛竿界面。图标和咬钩时一样，下面的提示不一样",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "TemplateMatch",
+                        "template": ["Fishing/Hook.png"],
+                        "roi": [1083, 550, 92, 92],
+                        "threshold": 0.7
+                    },
+                    { "recognition": "OCR", "expected": ["抛竿"], "roi": [1100, 682, 170, 36] }
+                ]
+            }
+        },
+        "next": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingStrike": {
+        "desc": "按空格收竿",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": { "template": ["Fishing/Hook.png"], "roi": [1083, 550, 92, 92], "threshold": 0.7 }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 32 }
+        },
+        "post_delay": 0,
+        "next": ["FishingReelIn"]
+    },
+    "FishingReelIn": {
+        "desc": "溜鱼结束",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "ReelIn" }
+        },
+        "post_delay": 0,
+        "next": ["FishingTooLong", "FishingBack"]
+    },
+    "FishingEscaped": {
+        "desc": "鱼溜走了，不计入次数",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["鱼溜了", "钓鱼失败"], "roi": [480, 150, 320, 42] }
+        },
+        "next": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingTooLong": {
+        "desc": "溜鱼超时",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "FishBar" }
+        },
+        "next": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingBack": {
+        "desc": "等待返回抛竿界面",
+        "post_delay": 0,
+        "next": ["[JumpBack]PopupAntiCheat", "FishingReturned", "[JumpBack]FishingCloseWindow"],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingReady": {
+        "desc": "抛竿界面",
+        "recognition": {
+            "type": "Or",
+            "param": { "any_of": ["FishingChance", "FishingCast"] }
+        }
+    },
+    "FishingReturned": {
+        "desc": "已返回抛竿界面。没钓上来的红色提示晚半秒出现，等一秒再看",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["FishingReady"] }
+        },
+        "post_delay": 1000,
+        "next": ["[JumpBack]PopupAntiCheat", "FishingEscaped", "FishingCaught", "[JumpBack]FishingCloseWindow"],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingCaught": {
+        "desc": "完成一次钓鱼",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["FishingReady"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CountRun",
+                "custom_action_param": { "name": "自动钓鱼", "unit": "次", "reset": ["FishingFailed", "FishingCloseWindow"] }
+            }
+        },
+        "attach": { "次数": 100 },
+        "next": ["[JumpBack]PopupAntiCheat", "FishingChance", "FishingDone", "FishingWait", "FishingCast"],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingDone": {
+        "desc": "已达到目标次数",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "Enough" }
+        }
+    },
+    "FishingCloseWindow": {
+        "desc": "点击画面左侧，关闭弹出的窗口",
+        "action": {
+            "type": "Click",
+            "param": { "target": [64, 288, 320, 216] }
+        },
+        "post_delay": 500,
+        "max_hit": 100
+    },
+    "FishingFailed": {
+        "desc": "本次钓鱼失败，重新抛竿",
+        "max_hit": 4,
+        "focus": { "Node.Action.Succeeded": "本次钓鱼失败，准备重新抛竿" },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "FishingChance",
+            "FishingWait",
+            "FishingCast",
+            "[JumpBack]FishingCloseWindow"
+        ],
+        "on_error": ["FishingFailed", "FishingGiveUp"]
+    },
+    "FishingGiveUp": {
+        "desc": "连续多次钓鱼失败",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "连续多次钓鱼失败，任务已停止。请检查鱼饵是否充足，返回钓鱼界面后重试" }
+    }
+}

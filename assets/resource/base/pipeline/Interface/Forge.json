@@ -1,0 +1,107 @@
+{
+    "$comment": "「铸造」页。加速、取消和开始铸造都要花东西，这里只负责打开。",
+    "SceneAnyEnterForge": {
+        "desc": "打开「铸造」。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "__ForgeOpened",
+            "[JumpBack]__ForgeOpen",
+            "[JumpBack]__ForgeMenu"
+        ],
+        "on_error": [
+            "__SceneLost"
+        ]
+    },
+    "__ForgeMenu": {
+        "desc": "打开主菜单。次数有上限，菜单里找不到入口时才会超时",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "SceneAnyEnterMainMenu"
+        ],
+        "max_hit": 5
+    },
+    "InForge": {
+        "desc": "「铸造」页",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "铸造"
+                        ],
+                        "roi": [
+                            60,
+                            2,
+                            130,
+                            36
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "全部|武器|魔之楔|材料|装饰|铸造"
+                        ],
+                        "roi": [
+                            128,
+                            40,
+                            420,
+                            28
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "__ForgeOpened": {
+        "desc": "已打开「铸造」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InForge"
+                ]
+            }
+        }
+    },
+    "__ForgeOpen": {
+        "desc": "打开「铸造」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMainMenu",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^铸造$"
+                        ],
+                        "roi": [
+                            165,
+                            404,
+                            75,
+                            34
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                60,
+                60,
+                740,
+                500
+            ],
+            "timeout": 3000
+        },
+        "max_hit": 10
+    }
+}

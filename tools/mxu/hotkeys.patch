@@ -1,0 +1,175 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index fe8a5aa..4e56716 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1898,57 +1898,69 @@ function AppContent() {
+ 
+     const GLOBAL_HOTKEY_THROTTLE_MS = 1000;
+     let lastStartTime = 0;
+-    const registerKeys = async () => {
+-      // 记录正在注册的按键，失败时用于告知用户具体是哪个组合键
+-      let registeringKey = startAllowed ? startKey : stopKey;
++    let cancelled = false;
++    const registerKey = async (combo: string, handler: () => void) => {
+       try {
+         const { register } = await getGlobalShortcut();
+-        if (startAllowed) {
+-          registeringKey = startKey;
+-          await register(toTauriKey(startKey), () => {
+-            const now = Date.now();
+-            if (now - lastStartTime < GLOBAL_HOTKEY_THROTTLE_MS) return;
+-            lastStartTime = now;
+-            document.dispatchEvent(
+-              new CustomEvent('mxu-start-tasks', {
+-                detail: { source: 'global-hotkey', combo: startKey },
+-              }),
+-            );
+-          });
+-        }
+-        if (stopAllowed) {
+-          registeringKey = stopKey;
+-          await register(toTauriKey(stopKey), () => {
+-            document.dispatchEvent(
+-              new CustomEvent('mxu-stop-tasks', {
+-                detail: { source: 'global-hotkey', combo: stopKey },
+-              }),
+-            );
+-          });
+-        }
+-        log.info(
+-          '全局快捷键已注册:',
+-          startAllowed ? startKey : '(skipped)',
+-          stopAllowed ? stopKey : '(skipped)',
+-        );
+-        setGlobalHotkeyError(null);
++        // 设置已改变，cleanup 不会再注销此后注册的按键
++        if (cancelled) return null;
++        await register(toTauriKey(combo), handler);
++        log.info('全局快捷键已注册:', combo);
++        return null;
+       } catch (err) {
+-        log.error('注册全局快捷键失败:', err);
++        log.error('注册全局快捷键失败:', combo, err);
+ 
+         const message = err instanceof Error ? err.message : String(err);
+         let conflict = /already registered/i.test(message);
+         if (!conflict) {
+           conflict = await getGlobalShortcut()
+-            .then(({ isRegistered }) => isRegistered(toTauriKey(registeringKey)))
++            .then(({ isRegistered }) => isRegistered(toTauriKey(combo)))
+             .catch(() => false);
+         }
+-
+-        setGlobalHotkeyError({ combo: registeringKey, conflict, message });
++        return { combo, conflict, message };
+       }
+     };
+ 
++    const registerKeys = async () => {
++      // 两个按键分别注册，开始键被占用时停止键仍须可用
++      const stopError = stopAllowed
++        ? await registerKey(stopKey, () => {
++            document.dispatchEvent(
++              new CustomEvent('mxu-stop-tasks', {
++                detail: { source: 'global-hotkey', combo: stopKey },
++              }),
++            );
++          })
++        : null;
++      const startError = startAllowed
++        ? await registerKey(startKey, () => {
++            const now = Date.now();
++            if (now - lastStartTime < GLOBAL_HOTKEY_THROTTLE_MS) return;
++            lastStartTime = now;
++            document.dispatchEvent(
++              new CustomEvent('mxu-start-tasks', {
++                detail: { source: 'global-hotkey', combo: startKey },
++              }),
++            );
++          })
++        : null;
++
++      if (cancelled) return;
++      const failed = [startError, stopError].filter((e) => e !== null);
++      setGlobalHotkeyError(
++        failed.length
++          ? {
++              combo: failed.map((e) => e.combo).join(' / '),
++              conflict: failed.every((e) => e.conflict),
++              message: failed.map((e) => e.message).join('; '),
++            }
++          : null,
++      );
++    };
++
+     registerKeys();
+     return () => {
++      cancelled = true;
+       getGlobalShortcut()
+         .then(({ unregisterAll }) => unregisterAll())
+         .catch(() => {});
+diff --git a/src/i18n/locales/en-US.ts b/src/i18n/locales/en-US.ts
+index 275597c..4402465 100644
+--- a/src/i18n/locales/en-US.ts
++++ b/src/i18n/locales/en-US.ts
+@@ -149,7 +149,7 @@ export default {
+     hotkeysGlobalHint: 'Enable hotkeys when window is not focused',
+     hotkeysGlobalOnlyStart: 'only start works in global mode',
+     hotkeysGlobalConflict:
+-      'Hotkey {{combo}} is already taken, so global hotkeys are currently inactive. Please pick another key, or check whether another program or a duplicate instance is holding this combination.',
++      'Hotkey {{combo}} is already taken and cannot be used as a global hotkey. Please pick another key, or check whether another program or a duplicate instance is holding this combination.',
+     hotkeysGlobalRegisterFailed: 'Failed to register global hotkey {{combo}}: {{error}}',
+     minimizeToTray: 'Minimize to tray on close',
+     minimizeToTrayHint: 'Hide to system tray instead of exiting when clicking close button',
+diff --git a/src/i18n/locales/ja-JP.ts b/src/i18n/locales/ja-JP.ts
+index de4f7ee..9b705ee 100644
+--- a/src/i18n/locales/ja-JP.ts
++++ b/src/i18n/locales/ja-JP.ts
+@@ -145,7 +145,7 @@ export default {
+     hotkeysGlobalHint: 'ウィンドウ非アクティブ時もショートカットを有効にする',
+     hotkeysGlobalOnlyStart: 'グローバルモードでは開始のみ有効',
+     hotkeysGlobalConflict:
+-      'ショートカット {{combo}} は既に使用されているため、グローバルショートカットは現在無効です。別のキーに変更するか、他のプログラムや重複起動したインスタンスが占有していないか確認してください。',
++      'ショートカット {{combo}} は既に使用されているため、グローバルショートカットとして使用できません。別のキーに変更するか、他のプログラムや重複起動したインスタンスが占有していないか確認してください。',
+     hotkeysGlobalRegisterFailed:
+       'グローバルショートカット {{combo}} の登録に失敗しました：{{error}}',
+     minimizeToTray: '閉じる時にトレイに最小化',
+diff --git a/src/i18n/locales/ko-KR.ts b/src/i18n/locales/ko-KR.ts
+index b1c85a2..b5d466f 100644
+--- a/src/i18n/locales/ko-KR.ts
++++ b/src/i18n/locales/ko-KR.ts
+@@ -143,7 +143,7 @@ export default {
+     hotkeysGlobalHint: '창이 비활성화되어도 단축키 사용',
+     hotkeysGlobalOnlyStart: '전역 모드에서는 시작만 작동',
+     hotkeysGlobalConflict:
+-      '단축키 {{combo}}이(가) 이미 사용 중이어서 전역 단축키가 현재 작동하지 않습니다. 다른 키로 변경하거나, 다른 프로그램 또는 중복 실행된 인스턴스가 해당 조합을 사용하고 있는지 확인해 주세요.',
++      '단축키 {{combo}}이(가) 이미 사용 중이어서 전역 단축키로 사용할 수 없습니다. 다른 키로 변경하거나, 다른 프로그램 또는 중복 실행된 인스턴스가 해당 조합을 사용하고 있는지 확인해 주세요.',
+     hotkeysGlobalRegisterFailed: '전역 단축키 {{combo}} 등록 실패: {{error}}',
+     minimizeToTray: '닫을 때 트레이로 최소화',
+     minimizeToTrayHint: '닫기 버튼을 클릭하면 종료하지 않고 시스템 트레이에 숨깁니다',
+diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
+index 23d2273..93a0ba1 100644
+--- a/src/i18n/locales/zh-CN.ts
++++ b/src/i18n/locales/zh-CN.ts
+@@ -141,7 +141,7 @@ export default {
+     hotkeysGlobalHint: '开启后窗口失焦时也能使用快捷键',
+     hotkeysGlobalOnlyStart: '全局模式下仅开始生效',
+     hotkeysGlobalConflict:
+-      '快捷键 {{combo}} 已被占用，全局快捷键当前未生效。请更换按键，或检查是否有其他程序 / 重复运行的实例占用该组合键。',
++      '快捷键 {{combo}} 已被占用，无法用作全局快捷键。请更换按键，或检查是否有其他程序 / 重复运行的实例占用该组合键。',
+     hotkeysGlobalRegisterFailed: '全局快捷键 {{combo}} 注册失败：{{error}}',
+     minimizeToTray: '关闭时最小化到托盘',
+     minimizeToTrayHint: '点击关闭按钮时隐藏到系统托盘而非退出程序',
+diff --git a/src/i18n/locales/zh-TW.ts b/src/i18n/locales/zh-TW.ts
+index d685197..f2fda8e 100644
+--- a/src/i18n/locales/zh-TW.ts
++++ b/src/i18n/locales/zh-TW.ts
+@@ -140,7 +140,7 @@ export default {
+     hotkeysGlobalHint: '開啟後視窗失焦時也能使用快捷鍵',
+     hotkeysGlobalOnlyStart: '全域模式下僅開始生效',
+     hotkeysGlobalConflict:
+-      '快捷鍵 {{combo}} 已被佔用，全域快捷鍵目前未生效。請更換按鍵，或檢查是否有其他程式 / 重複執行的實例佔用該組合鍵。',
++      '快捷鍵 {{combo}} 已被佔用，無法用作全域快捷鍵。請更換按鍵，或檢查是否有其他程式 / 重複執行的實例佔用該組合鍵。',
+     hotkeysGlobalRegisterFailed: '全域快捷鍵 {{combo}} 註冊失敗：{{error}}',
+     minimizeToTray: '關閉時最小化到托盤',
+     minimizeToTrayHint: '點選關閉按鈕時隱藏到系統托盤而非退出程式',

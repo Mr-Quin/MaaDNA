@@ -1,0 +1,600 @@
+{
+    "$comment": "在商店的「委托密函」页读清单、买密函。每一帧该走哪个节点由 src/inventory/errand.py 决定。",
+    "InventoryMain": {
+        "desc": "更新持有清单",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "InventoryStart",
+            "[JumpBack]SceneAnyEnterLetterShop"
+        ]
+    },
+    "LetterBuyMain": {
+        "desc": "购买密函",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "LetterBuyStart",
+            "[JumpBack]SceneAnyEnterLetterShop"
+        ]
+    },
+    "InventoryStart": {
+        "desc": "已打开密函列表",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InLetterShop"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartLetters"
+            }
+        },
+        "next": [
+            "LettersLoop"
+        ],
+        "attach": {
+            "种类": [
+                "角色",
+                "武器"
+            ]
+        }
+    },
+    "LetterBuyStart": {
+        "desc": "已打开密函列表",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InLetterShop"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartLetters"
+            }
+        },
+        "attach": {
+            "种类": [
+                "角色",
+                "武器"
+            ],
+            "仅未拥有的武器": true,
+            "购买": false,
+            "指定": false,
+            "名称": "",
+            "每种补到": "20",
+            "最多使用线索": "200",
+            "保留线索": "0"
+        },
+        "next": [
+            "LettersLoop"
+        ]
+    },
+    "LettersLoop": {
+        "desc": "查看密函",
+        "timeout": 20000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "LetterTab",
+            "LetterFilter",
+            "LetterTop",
+            "LetterCard",
+            "LetterRead",
+            "LetterCount",
+            "LetterRehearse",
+            "LetterPay",
+            "LetterChecked",
+            "LetterClose",
+            "LetterScroll",
+            "LetterNext",
+            "LettersFinish",
+            "LettersStop",
+            "[JumpBack]PopupLettersRefreshed",
+            "[JumpBack]PopupBlankClose"
+        ],
+        "on_error": [
+            "LettersLost"
+        ],
+        "rate_limit": 100,
+        "post_delay": 0,
+        "pre_delay": 0
+    },
+    "LetterTab": {
+        "desc": "切换密函种类",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "tab"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 600,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterFilter": {
+        "desc": "切换「只显示未达到…」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "filter"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 600,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterTop": {
+        "desc": "回到列表顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "top"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    640,
+                    396,
+                    2,
+                    2
+                ],
+                "dy": 1200
+            }
+        },
+        "repeat": 6,
+        "repeat_delay": 100,
+        "post_delay": 500,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterCard": {
+        "desc": "打开一张密函",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "card"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 250,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterRead": {
+        "desc": "读取持有数和等级",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "read"
+                }
+            }
+        },
+        "next": [
+            "LettersLoop"
+        ],
+        "post_delay": 0,
+        "pre_delay": 0
+    },
+    "LetterCount": {
+        "desc": "调整兑换数量",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "count"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 200,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterRehearse": {
+        "desc": "数量已核对，取消购买",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "rehearse"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 250,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "__LetterPayButton": {
+        "desc": "购买窗口的「购买」按钮",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    384,
+                    497,
+                    512,
+                    50
+                ],
+                "expected": [
+                    "^购买$"
+                ]
+            }
+        }
+    },
+    "__LetterPayTitle": {
+        "desc": "购买窗口的标题是密函",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    384,
+                    209,
+                    576,
+                    32
+                ],
+                "expected": [
+                    "密函"
+                ]
+            }
+        }
+    },
+    "__LetterPayStep": {
+        "desc": "名称、数量和总价都已核对",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "pay"
+                }
+            }
+        }
+    },
+    "LetterPay": {
+        "desc": "点击「购买」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__LetterPayButton",
+                    "__LetterPayTitle",
+                    "__LetterPayStep"
+                ],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "timeout": 10000,
+        "on_error": [
+            "LettersUnsure"
+        ],
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "LetterGot"
+        ],
+        "enabled": false
+    },
+    "LetterGot": {
+        "desc": "关闭获得物品的弹窗",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "PopupBlankClose"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    641
+                ]
+            }
+        },
+        "post_delay": 800,
+        "next": [
+            "LettersLoop"
+        ]
+    },
+    "LetterChecked": {
+        "desc": "持有数和线索已核对",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "checked"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "LetterBought"
+            }
+        },
+        "next": [
+            "LettersLoop"
+        ],
+        "post_delay": 0,
+        "pre_delay": 0
+    },
+    "LetterClose": {
+        "desc": "关闭购买窗口",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "close"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 250,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterScroll": {
+        "desc": "向下翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "scroll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    640,
+                    396,
+                    2,
+                    2
+                ],
+                "dy": -1200
+            }
+        },
+        "post_delay": 600,
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0
+    },
+    "LetterNext": {
+        "desc": "列表已看完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "next"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "LettersRead"
+            }
+        },
+        "next": [
+            "LettersLoop"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "LettersFinish": {
+        "desc": "密函已处理完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "LettersDone"
+            }
+        },
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "LettersStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "LetterStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "LettersDone"
+            }
+        }
+    },
+    "LettersLost": {
+        "desc": "密函商店中长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在密函商店中长时间没有进展，任务已停止。请返回大世界后重试"
+        }
+    },
+    "LettersUnsure": {
+        "desc": "没有看到获得密函的提示",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "点击「购买」后没有看到获得密函的提示，已停止购买。请在游戏中确认是否购买成功"
+        }
+    },
+    "LetterLevel0": {
+        "desc": "名称后面的溯源或熔炼等级图标",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "Inventory/Level0.png"
+                ],
+                "roi": [
+                    420,
+                    236,
+                    500,
+                    40
+                ],
+                "threshold": 0.82
+            }
+        }
+    },
+    "LetterLevel1": {
+        "desc": "名称后面的溯源或熔炼等级图标",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "Inventory/Level1.png"
+                ],
+                "roi": [
+                    420,
+                    236,
+                    500,
+                    40
+                ],
+                "threshold": 0.82
+            }
+        }
+    },
+    "LetterLevel2": {
+        "desc": "名称后面的溯源或熔炼等级图标",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "Inventory/Level2.png"
+                ],
+                "roi": [
+                    420,
+                    236,
+                    500,
+                    40
+                ],
+                "threshold": 0.82
+            }
+        }
+    },
+    "LetterLevel5": {
+        "desc": "名称后面的溯源或熔炼等级图标",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "Inventory/Level5.png"
+                ],
+                "roi": [
+                    420,
+                    236,
+                    500,
+                    40
+                ],
+                "threshold": 0.82
+            }
+        }
+    },
+    "LetterLevel6": {
+        "desc": "名称后面的溯源或熔炼等级图标",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "Inventory/Level6.png"
+                ],
+                "roi": [
+                    420,
+                    236,
+                    500,
+                    40
+                ],
+                "threshold": 0.82
+            }
+        }
+    }
+}

@@ -1,0 +1,88 @@
+{
+    "task": [
+        {
+            "name": "Claim",
+            "label": "领取奖励",
+            "description": "依次打开主菜单中有红点的界面，领取可领的奖励。",
+            "entry": "ClaimMain",
+            "group": ["Daily"],
+            "option": ["ClaimPages"]
+        }
+    ],
+    "option": {
+        "ClaimPages": {
+            "type": "checkbox",
+            "label": "领取范围",
+            "description": "活动只领取免费奖励，不参与抽取。",
+            "cases": [
+                {
+                    "name": "ClaimTraining",
+                    "label": "历练",
+                    "pipeline_override": {
+                        "ClaimTraining": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimGuild",
+                    "label": "协会",
+                    "pipeline_override": {
+                        "ClaimGuild": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimPoems",
+                    "label": "吟游诗集",
+                    "pipeline_override": {
+                        "ClaimPoems": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimRenown",
+                    "label": "声名（会提交惠赠物品）",
+                    "pipeline_override": {
+                        "ClaimRenown": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimForge",
+                    "label": "铸造",
+                    "pipeline_override": {
+                        "ClaimForge": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimAchievement",
+                    "label": "成就",
+                    "pipeline_override": {
+                        "ClaimAchievement": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimGallery",
+                    "label": "陈列室",
+                    "pipeline_override": {
+                        "ClaimGallery": { "enabled": true }
+                    }
+                },
+                {
+                    "name": "ClaimEvents",
+                    "label": "活动",
+                    "pipeline_override": {
+                        "ClaimEvents": { "enabled": true }
+                    }
+                }
+            ],
+            "min_count": 1,
+            "default_case": [
+                "ClaimTraining",
+                "ClaimGuild",
+                "ClaimPoems",
+                "ClaimRenown",
+                "ClaimForge",
+                "ClaimAchievement",
+                "ClaimGallery",
+                "ClaimEvents"
+            ]
+        }
+    }
+}

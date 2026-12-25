@@ -1,0 +1,74 @@
+{
+    "interface_version": 2,
+    "name": "MaaDNA",
+    "label": "MaaDNA",
+    "title": "MaaDNA",
+    "version": "v0.3.0",
+    "github": "https://github.com/Mr-Quin/dna-autopilot",
+    "license": "AGPL-3.0",
+    "description": "《二重螺旋》自动化工具",
+    "welcome": "./welcome.md",
+    "controller": [
+        {
+            "name": "Win32",
+            "label": "电脑端",
+            "type": "Win32",
+            "permission_required": true,
+            "display_short_side": 720,
+            "win32": {
+                "class_regex": "^UnrealWindow$",
+                "window_regex": "^\\s*(二重螺旋|Duet Night Abyss)\\s*$",
+                "screencap": "Background",
+                "mouse": "PostMessageWithCursorPos",
+                "keyboard": "PostMessage"
+            }
+        }
+    ],
+    "resource": [
+        {
+            "name": "Official",
+            "label": "官服",
+            "path": ["./resource/base"]
+        }
+    ],
+    "agent": {
+        "child_exec": "./python/python.exe",
+        "child_args": ["-I", "./agent/main.py"]
+    },
+    "group": [
+        {
+            "name": "Daily",
+            "label": "日常",
+            "default_expand": true
+        },
+        {
+            "name": "Mission",
+            "label": "关卡",
+            "default_expand": true
+        },
+        {
+            "name": "Tools",
+            "label": "工具",
+            "default_expand": false
+        }
+    ],
+    "import": [
+        "tasks/Settings.json",
+        "tasks/Runs.json",
+        "tasks/Letters.json",
+        "tasks/Nightbook.json",
+        "tasks/Farm.json",
+        "tasks/Commission.json",
+        "tasks/Theatre.json",
+        "tasks/MoonHunter.json",
+        "tasks/Inventory.json",
+        "tasks/Claim.json",
+        "tasks/Fishing.json",
+        "tasks/Assist.json",
+        "tasks/Session.json",
+        "tasks/LiftStop.json",
+        "tasks/TestNotice.json",
+        "tasks/Presets.json"
+    ],
+    "task": []
+}

@@ -1,0 +1,161 @@
+"""魔之楔清单和角色、武器清单。该做哪一步由 src/inventory/ 里的 Collection 和 Gallery 决定，点击都在流水线里。"""
+
+import json
+import os
+from dataclasses import replace
+
+import cv2
+import numpy as np
+from maa.custom_action import CustomAction
+from maa.custom_recognition import CustomRecognition
+from steps import trace
+
+from custom.message import say
+from custom.mission import reported
+from custom.report import publish
+from custom.screen import FrameClock, look
+from device import Reader
+from src.device import anticheat
+from src.inventory import roster, wedges
+from src.inventory.collection import Collection
+from src.inventory.farm import filled
+from src.inventory.gallery import Gallery
+from src.inventory.store import Store
+from src.run.job import Failed
+
+ZOOM = 3
+# 日志里一次最多列出这么多个，其余的在清单文件里
+LISTED = 20
+
+
+class Desk:
+    """正在进行的一次。section 是存到清单文件的哪一部分，field 是条目里记着分类的那一项。"""
+
+    def __init__(self, section, field, read, job):
+        self.section, self.field, self.read, self.new_job = section, field, read, job
+        self.clock = FrameClock()
+        self.start(None)
+
+    def start(self, store, **only):
+        """only 是只看几个时交给 job 的参数，不写就从头看到尾。"""
+        self.job, self.store, self.said = store and self.new_job(now=self.clock.now, **only), store, set()
+        self.brief = bool(only)
+        self.known = store.names() if store else set()
+        # 同一帧里各个节点都要问一遍，只读一次
+        self.frame, self.page = None, None
+
+    def look(self, scr, line):
+        if self.frame is not scr:
+            self.frame, self.page = scr, self.read(scr, line)
+        return self.page
+
+
+WEDGES = Desk('wedges', 'tab', wedges.read_page, Collection)
+ROSTER = Desk('roster', 'kind', lambda scr, line: roster.read_page(scr, line, ROSTER.known), Gallery)
+
+
+class ScanStep(CustomRecognition):
+    """现在该做的正是参数 is 这一步时识别到，返回要点的位置。"""
+
+    def __init__(self, desk):
+        super().__init__()
+        self.desk = desk
+
+    def analyze(self, context, argv):
+        job = self.desk.job
+        if anticheat.tripped.is_set() or not job:
+            return None
+        h, w = argv.image.shape[:2]
+        _, _, scr = look.at(context, argv.image)
+        if anticheat.tripped.is_set():
+            return None
+        page, clock = self.desk.look(scr, lambda *regions: enlarged(context, argv.image, *regions)), self.desk.clock
+        clock.look(scr, argv.node_name)
+        found = job.step(page)
+        clock.looked()
+        if not found or found[0] != json.loads(argv.custom_recognition_param)['is']:
+            return None
+        step, (x, y) = found
+        clock.acting()
+        job.take(step, page)
+        return self.AnalyzeResult(box=(round(x * w) - 3, round(y * h) - 3, 6, 6), detail={'step': step})
+
+
+def enlarged(context, image, *regions):
+    h, w = image.shape[:2]
+    crops = [image[round(y0 * h) : round(y1 * h), round(x0 * w) : round(x1 * w)] for x0, y0, x1, y1 in regions]
+    low = min(len(c) for c in crops)
+    strip = np.hstack([c[:low] for c in crops])
+    return Reader(context).line(cv2.resize(strip, None, fx=ZOOM, fy=ZOOM, interpolation=cv2.INTER_CUBIC), 0.3)
+
+
+class StartScan(CustomAction):
+    def __init__(self, desk, data):
+        super().__init__()
+        self.desk, self.path = desk, os.path.join(data, 'inventory', 'inventory.json')
+
+    @reported
+    def run(self, context, argv):
+        self.desk.start(Store(self.path))
+        return True
+
+
+class ScanRead(CustomAction):
+    """一个分类看完了，存下来。"""
+
+    def __init__(self, desk):
+        super().__init__()
+        self.desk = desk
+
+    @reported
+    def run(self, context, argv):
+        desk = self.desk
+        for part, (total, items) in desk.job.done.items():
+            if part not in desk.said:
+                if desk.brief:
+                    items = filled(items, desk.store.data[desk.section]['items'])
+                desk.store.put_part(desk.section, desk.field, part, total, items)
+                desk.said.add(part)
+                say(context, f'{part}：已收集 {total[0]}/{total[1]}' if desk is WEDGES else f'{part}：已拥有 {total[0]}/{total[1]}')
+        for part, items in getattr(desk.job, 'partly', {}).items():
+            if part not in desk.said:
+                desk.store.put_items(desk.section, desk.field, part, items)
+                desk.said.add(part)
+        return True
+
+
+class ScanDone(CustomAction):
+    def __init__(self, desk):
+        super().__init__()
+        self.desk = desk
+
+    @reported
+    def run(self, context, argv):
+        job, store, brief = self.desk.job, self.desk.store, self.desk.brief
+        self.desk.start(None)
+        context.tasker.clear_cache()
+        for title, found in getattr(job, 'doubts', ()):
+            trace.line(f'「{title}」的说明存疑：{replace(found, look=None)}')
+        if job.problem:
+            raise Failed(f'{job.problem}。任务已停止，请在游戏中确认')
+        if not brief:
+            for line in summary(self.desk, store.data[self.desk.section]['items']):
+                say(context, line)
+        publish(store)
+        return True
+
+
+def summary(desk, items):
+    if desk is ROSTER:
+        for kind in roster.KINDS:
+            missing = [i['name'] for i in items if i['kind'] == kind and not i['owned']]
+            yield f'未拥有的{kind} {len(missing)} 个' + (f'：{some(missing)}' if missing else '')
+        return
+    unseen, spare = [i for i in items if not i['seen']], [i for i in items if (i['held'] or 0) > 1]
+    yield f'未收集的魔之楔 {len(unseen)} 个，持有多个的 {len(spare)} 个'
+    if ready := [i['name'] for i in unseen if i['craft']]:
+        yield f'可以铸造的未收集魔之楔 {len(ready)} 个：{some(ready)}'
+
+
+def some(names):
+    return '、'.join(names[:LISTED]) + (f' 等 {len(names)} 个' if len(names) > LISTED else '')

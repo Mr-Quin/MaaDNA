@@ -1,0 +1,192 @@
+# Game knowledge
+
+What the game does and where things live in its UI, gathered by playing it through the automation. It is the reference for features that read or act on account state (inventory, shops, events). Coordinates are client pixels at 2560×1440.
+
+## Currencies
+
+| Currency | Kind | Buys |
+|---|---|---|
+| 月石晶胚 | paid | 华彩沙漏 (limited banner pull), 160 each |
+| 月石 | earned | 纯白沙漏 (standard banner pull), 160 each |
+| 委托密函线索 (clues) | earned | 委托密函 letters in 商店 → 委托密函, 10 clues each |
+| 剧目票根 | event | the 观剧纪念 shop; earned in 沉浸式戏剧 |
+| 星耀硬币 | event | 星耀商店 (星耀纪念 event) |
+
+Two hourglasses pull on the limited banner: 华彩沙漏 and 华彩沙漏·限时. The 限时 one comes from banner pull-count rewards and expires on a fixed date. Each banner keeps its own pull count, and its pity and reward tiers count only its own pulls.
+
+The 流光形象 cosmetic banner has a 90 pull pity. Its pull-count rewards are 5 限时 hourglasses at 20, 40, 60 and 80 pulls and 10 at 100. A duplicate gold becomes 虹色棱镜, which the 棱镜 shop exchanges for the outfit at 25.
+
+## Cash shop
+
+The 礼箱 and 月石晶胚 tabs sell for real money. Space is bound to 购买, so an automation in the shop must never send Space and never click 购买, 签约订单, 前往购买 or 寻觅.
+
+Cheapest 晶胚 per dollar, best first: 周礼箱 ($0.49, weekly), the first-purchase-doubled 晶胚 tiers, the 万华礼箱 and 装饰礼箱 packs, then plain 晶胚 tiers.
+
+## 委托密函 letters
+
+A letter is the entry ticket to one run of a character or weapon commission. A run's tier I reward is the gold drop: 10 character fragments (思绪片段), or the weapon's blueprint. It drops 10% of the time for character and weapon letters. For 魔之楔 letters it is 4%, and 2% for 海妖.
+
+At 10%, 20 letters (200 clues) give about an 88% chance of at least one gold.
+
+Shop: 商店 → 委托密函, with 角色 / 武器 / 魔之楔 tabs. Each tab has filters at the bottom right:
+
+- 只显示未达到最终溯源的角色 / 只显示未达到五级熔炼的武器: hides maxed characters and weapons.
+- 只显示未拥有: hides letters you already hold. It says nothing about owning the character or weapon.
+
+A character you do not own can still have a letter in the shop (苏乙 did).
+
+Buy dialog:
+
+| Control | Client coordinates |
+|---|---|
+| +10 | (1850, 868) |
+| − | (835, 868) |
+| 取消 | (1018, 1048) |
+| 购买 | (1538, 1048) |
+
+The dialog shows the letter name, 持有数 and 兑换数量 n/max. Next to 持有数 it shows the name and current 溯源 or 熔炼 level, and nothing there means it is not owned. The name there can be longer than the letter's: 耶尔 shows as 耶尔与奥利弗. The dialog fades in over about half a second. Quantity starts at 1, so +10 twice and − once gives 20. A click on the slider track jumps to that fraction of the budget. Read the name and quantity before pressing 购买. The result screen closes on a click in empty space, such as (1280, 1300).
+
+The 委托密函 task spends them: each hour it enters an open endless 委托密函 commission and uses one letter per round. The popup lists the letters held first, with their count under them, and names the selected one in the wheel on the left (「密函：伊薇」). The task takes the first one, or the best by the player's choice: named ones first, those not maxed in the inventory first, or named ones only.
+
+With automatic rounds on, the popup also shows between rounds and confirms itself after about 5 seconds. The game keeps the kind chosen at the start while any of it is held, even when another kind is listed before it. When it runs out, the game selects another held kind by itself. The round dialog before the popup stays for only 1 to 2 seconds, too short to rely on for leaving. So a run that may use named letters only is planned for no more rounds than the chosen kind lasts, and an unnamed kind that is still selected is swapped for 「不使用」. With 「不使用」 selected, the wheel reads 「不使用」 and 「无法获得密函奖励」 where the letter's name was.
+
+## Inventory workflow
+
+- **Characters:** 整备 → character roster. A locked portrait is a character not owned. An owned character's 溯源 page shows nodes I–VI. Characters with a seventh node (第七根源) are maxed only at VII.
+- **Weapons:** 整备 → 替换武器, with melee and ranged tabs. Owned weapons show Lv and a refine pip; locked ones show a padlock. Clicking a locked cell puts its name in the title bar as 替换武器/NAME, which is the cheapest way to read it. Sorting by 等级 puts the owned weapons first.
+- **Matching:** match the weapon tab's names against the 武器 letter list in the shop. A weapon with a letter can be farmed. A character can be farmed only once it is owned.
+
+## 第七根源 (VII)
+
+煜明's VII node needs:
+
+| Material | Amount | Source |
+|---|---|---|
+| 凝合思绪·<character> | 1 | 观剧纪念 shop (剧目票根), limit 1, while the event runs |
+| 思绪片段·<character> | 30 | that character's 密函, or 商店 |
+| 暮夜的履迹 | 2 | skill upgrade material |
+| 秽兽聚合物 | 5 | 铸造 |
+| 瓶中闪电 | 20 | 铸造, 5 金羊毛 + 300 铜币 each |
+
+金羊毛 is a 雷 breakthrough material. It drops from 委托 → 探险/无尽 with the enemy element set to 雷 (3 per round at Lv.70), and is also forged or sold in 蛋皎的印象商店. The commission page's enemy element picker decides which element's materials drop. The last two rows are element specific, so other characters need their own element's materials.
+
+A material's tooltip lists its 获取途径, and each row links to the place it names. That makes the tooltips the way to trace any material.
+
+## Events
+
+活动 is the big tile next to 商店 on the main menu. A red badge with a white ! on the tile, on an event's list entry or on a button inside an event means something there is waiting. The list on the left scrolls, and the toggle under it switches between 限时 (timed) and 常驻 (permanent) events. A badge on the toggle's hourglass means a timed event still has one.
+
+| Event | What it is | What clears its ! |
+|---|---|---|
+| 启行指南 | permanent goal list | 前往 rows link to the goal; rewards are claimed where the goal lives |
+| 步入梦乡 | mode event: 螺旋迷境, 委托, 梦魇迷境; needs Lv55; its gear is event-only | the ! sits on 升华天赋 while talent keys are unspent. Unlocking a node costs one key and picks a branch of the tree, so it is a build choice, not a claim |
+| 铸音回廊, 糖果梦工厂 | cosmetic weave pools | the ! shows when a weave ticket arrives and clears on viewing the event. 编织一次 spends the ticket on a cosmetic pull |
+| 恶作剧行动 | banner promotion | 前往试玩 for trial rewards |
+| 愚人的喜剧 | 7-day login, days 6 and 7 give 华彩沙漏 | tap each unclaimed day's card. Missed days stay claimable, so several can be waiting. A claimed card opens an item tooltip whose 获取途径 row links to the shop; tap an empty spot to close it. The list entry turns into a check mark when all 7 are claimed |
+| 华彩图记 | appearance points track | tiers include hourglasses |
+| 汽笛为谁而鸣 | story chapters | play the chapters |
+| 星耀巡游 | co-op online minutes, up to 180 a day | 全部领取 button at the bottom (no Space hint) |
+| 联袂演绎 / 沉浸式戏剧 | event character and 剧目票根 | spend tickets in 观剧纪念 |
+| 星耀纪念 | 星耀赠礼 gifts and 星耀硬币 | two gifts arrive a day and pile up to 24. 开启星耀赠礼 opens all of them at 3 星耀硬币 each; coins come from commissions and also buy from 星耀商店 |
+| 寻珍演练 | locked behind 世界纪游·巨阙惊锋 | |
+| 奉香群英试, 夜莺飞往彩色的梦 | permanent (常驻 tab) | |
+
+The daily reward task (日常领奖) handles the 活动 option: 全部领取, badged buttons, and the login cards. It never taps 升华天赋, 编织, 前往, 购买 or 解锁.
+
+## 声名 (reputation)
+
+Each activated region has its own 声名 page; Q and E switch region. The page holds 庶务, 惠赠 and 扬名, plus a gift icon at the bottom left for 声名 level rewards. A ! on that gift means a level reward is waiting: the gift opens 回馈, whose 全部领取 button has no Space hint. 惠赠 shows three and a half commission cards, so the fourth card's 提交物品 button and its ! are cut off until the cards are scrolled right. Sub-pages are titled 扬名 or 回馈, the region page 声名.
+
+## 铸造 (crafting)
+
+- The main-menu tile gets a red ! when a craft finishes. Each tab across the top (全部 and the categories) also shows a ! for its own finished crafts.
+- A finished row reads 铸造完成 with a 领取 button. The bottom bar shows "Space 全部领取" only while something is finished; Space claims every finished craft at once, and a 获得物品 popup closes on a tap on blank space. Afterwards the hint and every tab mark are gone.
+- Rows still in progress show the time left, an X that cancels the craft, and 加速铸造, which spends speed-up items. A claimed repeatable recipe (∞, such as 利刃药剂) goes back to 开始铸造, which costs coins and materials. The daily claim task taps none of these.
+- Tabs, as fractions of the width at y 0.027: 全部 .142, 武器 .184, 魔之楔 .226, 材料 .268, 装饰 .309, 待铸造 .350 (all that can be crafted now), 铸造中 .392. They are icons; the name shows under the selected one. Q and E switch tabs, A and D the sub-tabs. About 75 weapons, 60 materials, more than 65 魔之楔. 魔之楔 names repeat (several 重压), so a name alone does not identify one.
+- A row is .102 of the height: name (×10 for a batch), hammer icon with the number of 设计稿 held (∞ is unlimited, a red 0 is none), 已拥有, up to four materials as held/needed (red when short, 161.9k when large), coins, time, button. 开始铸造 starts the craft; 铸造路径 opens a read-only tree instead when something is missing. Rows that can be crafted come first.
+- A click on a material icon opens a note with its name, 持有数 and 获取途径. A click on the empty strip under the list, or a scroll, closes it. Esc closes the whole page.
+- A weapon takes one each of its own parts and 2 of a shared material, 爆弹 or 利刃药剂. The 设计稿 (hammer mark) and the parts are both among the rewards listed in that weapon's 密函 purchase window; the shared materials are crafted. So many weapons can show 开始铸造 while there is enough for only one of them. Three (棘刺绝响, 血染织羽, 权火将熄) take 50 and 5 of event materials instead.
+- The mouse cursor is part of the captured frame and hides the number under it. The scan scrolls at x .27, between 已拥有 and the first material.
+- Material counts are read here rather than in 背包, which shows names only after a click and also sells.
+
+## 魔之匣 (which 魔之楔 exist, and how many are held)
+
+Seen on every category unless marked otherwise.
+
+- Main menu → 魔之匣 opens on 魔之楔图鉴. The other tab, 魔之楔任务, has collection stages with rewards. Q and E switch the two, A and D the five categories at y .204: 角色 x .204, 近战武器 .351, 远程武器 .499, 近战同律武器 .646, 远程同律武器 .795. 此分类已收集 N/M at (.62, .78) is the game's own count.
+- The grid has 10 columns, x = .1318 + .0583 per column, rows .135 apart, labels at y .359 for the first row. Collected ones come first, the rest are dimmed; each group runs gold, purple, blue, green, white. Once collected it stays collected, so one can be collected and have 持有数 0.
+- The grid shows short names that repeat many times. A click fills the panel on the right: full name in its rarity color, 持有数, the largest level (+5, white and green +3), stats, 适用类型, 获取途径. A full name can still repeat: category, name, color, 适用类型 and first stat together identify one.
+- **The rows under 获取途径 are links.** 命运纺锤 opens a purchase window at once, 夜航手册 and 铸造 leave the page. The scan clicks the grid only.
+- 获取途径 as worded there: 铸造（可铸造：n）; 密函：… 持有数：n; 夜航手册 Lv.n (any stage of that level); an enemy with a level, such as 浴血 精锐士官 Lv.70 (the night book stage of that name; see 夜航手册 below for the page it is on); 委托：…; 命运纺锤 (a shop); 重铸回收器概率获取 (by chance when recycling). White and event ones may list none.
+- One notch moves the grid about .219 of a row. Scroll by a distance that is not close to whole rows: with names repeating, that is the only way to tell a scroll that did nothing. The cursor hides the label under it, so the scan scrolls with the cursor between two columns.
+- From guides, not checked in the game: a gold one goes from +5 to +10 by using up copies of itself, 1, 1, 2, 2 and 3, so ten copies in all.
+
+## 陈列室 (which characters and weapons exist)
+
+- Main menu → 陈列室: frames for 角色, 近战武器, 远程武器, 物件, 敌人 and 读物. Each opens a gallery with N/M at the bottom left. Esc goes back one step.
+- The character and weapon galleries have 9 columns, x = .100 + .0985 per column, rows .3045 apart, names at y .389 for the first row. Owned ones come first, in color. The diamond above the name holds the 溯源 or 熔炼 level as a Roman numeral, light on dark, and turns gold at the largest level (seen on characters only).
+- 物件 lists items with a description but no count.
+
+## 背包 (bag)
+
+Only 消耗品 has been opened; the other tab names are guessed from their icons.
+
+- Tabs are icons at y .028: materials x .142, 魔之楔 .184, 近战武器 .226, 远程武器 .267, fish .309, task items .351, books .392, 消耗品 .434 (seen), 设计稿 .476.
+- The grid has 11 columns, x = .089 + .0583 per column, rows .135 apart, the count under each icon at y .312 for the first row. A name shows only after a click.
+- **出售 at (.656, .812) sells the selected item.** The agent session refuses coordinate clicks here because of it, so a scan has to be fixed nodes that can only hit the grid and the tab icons.
+
+## Rounds and enemy scaling
+
+Enemies in 委托 missions, letter runs included, get stronger every round. How many rounds a team survives depends on its strength, so the round count is a setting (每局轮次). Night book (夜航手册) missions do not scale, so long runs there are safe. Ending a run from the in-run menu (放弃挑战, then 确定) still settles the rewards earned so far.
+
+## 探险 maps
+
+探险 has three maps, told apart by where the device marker sits on screen at spawn (fractions of width and height):
+
+| Map | Marker box | Spawn distance | Notes |
+|---|---|---|---|
+| 平地 | 0.44–0.49, 0.28–0.34 | about 49 m | Following the marker reaches the device; the last metres may need jumps |
+| 高台 | 0.29–0.34, 0.54–0.62 | about 42 m | Spawn is on a broken upper floor and the device is below. A broken railing lies on the direct line, and turning too early falls through the gap: walk straight ahead for about 6.5 seconds, turn on the spot, then follow the marker |
+| 电梯 | 0.50–0.56, 0.69–0.77 | not seen yet | |
+
+The device is operated once per run. After that, with auto rounds on, the game handles the rounds itself.
+
+## 夜航手册 (night book)
+
+- 历练 → 委托 → 夜航手册. Levels 20 to 80 down the left, several stages per level, each named after its enemy. The icons on a row (击杀可能获得) drop only there; those under 当前等级可能的委托报酬 can come from any stage of the level. Icons of 魔之楔 never collected are dimmed.
+- The result screen shows drops as icons without names, and many 魔之楔 share one icon. To know which one dropped, read its 持有数 in 魔之匣.
+- A stage that drops a 魔之楔 can also drop what crafting it needs: after two rounds of 侵蚀芳烬秽兽 Lv.75 the 持有数 was still 0, but 可铸造 had gone from 0 to 1.
+- The start screen has a small element icon right after the mission type; OCR reads it as a letter such as V.
+- 今日剩余加成次数 n/6: during the event 收获日 the first six runs a day give +300% rewards. The event runs twice per version for seven days; the count does not carry over to the next day.
+- The page is not always the level of the enemy: Lv.10 enemies are on page 20, and enemies of Lv.75 and Lv.80 are mixed over pages 75 and 80 (`PAGES` in `src/inventory/goals.py` has the lists, read from the game on every page). Page 20 has 6 stages, 30 has 4, 40 has 5, 50 has 8, 55 has 6, 60 has 19, 65 has 11, 70 has 6, 75 has 12, 80 has 13.
+- Stage names match the ones 魔之匣 lists as sources, except that the game's font makes Ⅱ read as II, ⅡI or IⅡI.
+
+## 沉浸式戏剧
+
+Route: 历练 → 歧路足音 → tile 沉浸式戏剧 → 前往 → 经典剧目 or 热映剧目 → 第N幕 → lineup page.
+
+- 经典剧目 has seven acts and keeps the teams used last time (「阵容已锁定」), so replaying one costs nothing. 热映剧目 resets every few weeks, starts with empty teams, and opens an act after the one before it. 不朽剧目 can be locked.
+- Each act has two sides, 勇者征程 and 勇者归途, with five stars each.
+- The first trial starts at a device: 「F 操作」 starts the fight at once, with no puzzle. In 不朽剧目 the character spawns beside it. 经典剧目 第3幕 uses the 探险 map 「高台」: the device is 42 m away on the floor below, and walking straight at the marker falls off the ledge. Trials two to four start by themselves.
+- The task bar calls the fifth trial 「最终试炼」 and shows a red bird there instead of the red diamond.
+- The result page says 「挑战完成」 for a win and for a loss. Only the stars differ. The button to the next floor appears after a win that has one; otherwise the buttons are 再次挑战 and 返回, as after a loss.
+- The Esc menu has 继续游戏, 设置, 重新开始 and 退出并结算, and no 放弃挑战. 重新开始 asks 「重启当前试炼」 with 取消 and 确定.
+
+## 狩月人之阶
+
+A limited event with its own shop and ranking, not listed under 活动 on 2026-12-23. Everything known about it comes from screenshots of October 2026: a lineup page with difficulties I to IV (each run costs 5 tickets), a gold marker 45 m up the stairs, and a result page with 重新开始 and 退出. Check the task against the real screens when it returns.
+
+## 钓鱼 (fishing)
+
+Fishing spots are fish icons on the area map, visible only when zoomed in. 净界岛钓鱼点 is at the end of the Y-shaped dock south-east of the island, and 传送 lands a few steps from it. Standing at the spot shows 「F 钓鱼」 with 观察 below it; the page it opens lists the fish, the rod and the bait left, and 开始钓鱼 leads to the casting view. Guessed, not seen: without a rod or bait selected the button does nothing.
+
+One round, seen on 2026-12-23:
+
+| Stage | Round icon at the bottom right | Hint in the bottom bar |
+|---|---|---|
+| ready to cast | rod and hook | Space 抛竿 |
+| waiting, 4 to 5 seconds | rod with a fish | Space 收竿 |
+| bite, about 2 seconds | rod and hook in a pulsing ring | Space 收竿 |
+| reeling, bar at the right | rod with a fish | |
+
+Each cast uses one bait, caught or not. Missing the bite shows a red 鱼溜了…… and losing the bar shows 钓鱼失败. The banner comes half a second after the 抛竿 hint is back, 2.7 seconds after the bar is gone, and stays three seconds. The thin line beside the bar is the progress; it starts about a fifth full and the fish is lost when it empties.

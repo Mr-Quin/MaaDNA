@@ -1,0 +1,134 @@
+{
+    "task": [
+        {
+            "name": "Nightbook",
+            "label": "夜航手册",
+            "description": "挑战夜航手册中的关卡。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "entry": "NightbookMain",
+            "group": ["Mission"],
+            "option": ["NightbookLevel", "NightbookCount", "RunLimit"]
+        }
+    ],
+    "option": {
+        "NightbookLevel": {
+            "type": "select",
+            "label": "等级",
+            "cases": [
+                {
+                    "name": "Lv.20",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.20" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.30",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.30" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.40",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.40" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.50",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.50" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.55",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.55" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.60",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.60" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.65",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.65" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.70",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.70" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.75",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.75" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.80",
+                    "pipeline_override": {
+                        "NightbookPlay": {
+                            "attach": { "等级": "Lv.80" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "Lv.65"
+        },
+        "NightbookCount": {
+            "type": "input",
+            "label": "关卡与轮次",
+            "description": "敌人强度不随轮次变化。",
+            "inputs": [
+                {
+                    "name": "row",
+                    "label": "关卡序号",
+                    "description": "所选等级下的第几个关卡，从 1 开始。",
+                    "default": "1",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]?$",
+                    "pattern_msg": "请输入 1 到 99 的整数"
+                },
+                {
+                    "name": "rounds",
+                    "label": "每局轮次",
+                    "description": "完成指定轮次后撤离。",
+                    "default": "20",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]?$",
+                    "pattern_msg": "请输入 1 到 99 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "NightbookPlay": {
+                    "attach": {
+                        "第几个": "{row}",
+                        "每局轮次": "{rounds}"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,84 @@
+diff --git a/src-tauri/src/commands/maa_core.rs b/src-tauri/src/commands/maa_core.rs
+--- a/src-tauri/src/commands/maa_core.rs
++++ b/src-tauri/src/commands/maa_core.rs
+@@ -524,7 +524,7 @@
+     // 确保数据目录存在
+     let _ = std::fs::create_dir_all(&data_dir);
+ 
+-    if let Err(e) = Toolkit::init_option(&user_path_str, "{}") {
++    if let Err(e) = Toolkit::init_option(&user_path_str, r#"{"save_on_error":false}"#) {
+         warn!("Failed to init toolkit option: {}", e);
+     }
+ 
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -156,7 +156,7 @@
+                 let web_server_enabled = settings_obj
+                     .and_then(|s| s.get("webServerEnabled"))
+                     .and_then(|v| v.as_bool())
+-                    .unwrap_or(true);
++                    .unwrap_or(false);
+ 
+                 let allow_lan_access = settings_obj
+                     .and_then(|s| s.get("allowLanAccess"))
+diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
+--- a/src/stores/appStore.ts
++++ b/src/stores/appStore.ts
+@@ -404,6 +404,7 @@
+     hotkeys: {
+       startTasks: 'F10',
+       stopTasks: 'F11',
++      globalEnabled: true,
+     },
+     setHotkeys: (hotkeys) => set({ hotkeys }),
+ 
+@@ -1700,7 +1701,7 @@
+         devMode: config.settings.devMode ?? false,
+         tcpCompatMode: config.settings.tcpCompatMode ?? false,
+         allowLanAccess: config.settings.allowLanAccess ?? false,
+-        webServerEnabled: config.settings.webServerEnabled ?? true,
++        webServerEnabled: config.settings.webServerEnabled ?? false,
+         webServerPort: config.settings.webServerPort ?? 12701,
+         autoStartInstanceId: config.settings.autoStartInstanceId,
+         autoRunOnLaunch: config.settings.autoRunOnLaunch ?? false,
+@@ -1712,7 +1713,7 @@
+         hotkeys: config.settings.hotkeys ?? {
+           startTasks: 'F10',
+           stopTasks: 'F11',
+-          globalEnabled: false,
++          globalEnabled: true,
+         },
+         recentlyClosed: (config.recentlyClosed || []).map((rc) => ({
+           ...rc,
+@@ -2248,8 +2249,8 @@
+     allowLanAccess: false,
+     setAllowLanAccess: (enabled) => set({ allowLanAccess: enabled }),
+ 
+-    // Web 服务器启用开关（默认 true，需重启生效）
+-    webServerEnabled: true,
++    // Web 服务器启用开关（默认 false，需重启生效）
++    webServerEnabled: false,
+     setWebServerEnabled: (enabled) => set({ webServerEnabled: enabled }),
+ 
+     // Web 服务器端口（默认 12701，需重启生效）
+diff --git a/src/types/config.ts b/src/types/config.ts
+--- a/src/types/config.ts
++++ b/src/types/config.ts
+@@ -154,7 +154,7 @@
+   onboardingCompleted?: boolean; // 新用户引导是否已完成
+   hotkeys?: HotkeySettings; // 快捷键设置
+   tcpCompatMode?: boolean; // 通信兼容模式，强制使用 TCP 而非 IPC
+-  webServerEnabled?: boolean; // Web 服务器是否启用（默认 true，重启生效）
++  webServerEnabled?: boolean; // Web 服务器是否启用（默认 false，重启生效）
+   allowLanAccess?: boolean; // Web UI 允许局域网访问（绑定 0.0.0.0，重启生效）
+   webServerPort?: number; // Web 服务器监听端口（默认 12701，重启生效）
+   minimizeToTray?: boolean; // 关闭时最小化到托盘（默认 false）
+@@ -233,6 +233,7 @@
+ export const defaultHotkeySettings: HotkeySettings = {
+   startTasks: 'F10',
+   stopTasks: 'F11',
++  globalEnabled: true,
+ };
+ 
+ // 默认配置

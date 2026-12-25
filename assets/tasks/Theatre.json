@@ -1,0 +1,126 @@
+{
+    "task": [
+        {
+            "name": "Theatre",
+            "label": "沉浸式戏剧",
+            "description": "挑战「勇者征程」。\n\n请先打开「勇者征程」的阵容页或结算页，再运行任务。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "entry": "TheatreMain",
+            "group": ["Mission"],
+            "option": ["TheatreLimit", "TheatreCount", "TheatreAfterTrial"]
+        }
+    ],
+    "option": {
+        "TheatreLimit": {
+            "type": "select",
+            "label": "挑战层数",
+            "cases": [
+                {
+                    "name": "指定层数",
+                    "option": ["TheatreFloors"]
+                },
+                {
+                    "name": "不限层数",
+                    "description": "一直挑战，直到你停止任务。列表中排在后面的任务不会运行。",
+                    "pipeline_override": {
+                        "TheatreWon": {
+                            "attach": { "层数": "不限" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "指定层数"
+        },
+        "TheatreFloors": {
+            "type": "input",
+            "label": "指定层数",
+            "inputs": [
+                {
+                    "name": "floors",
+                    "label": "层数",
+                    "default": "1",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]{0,2}$",
+                    "pattern_msg": "请输入 1 到 999 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "TheatreWon": {
+                    "attach": { "层数": "{floors}" }
+                }
+            }
+        },
+        "TheatreCount": {
+            "type": "input",
+            "label": "失败后重试",
+            "inputs": [
+                {
+                    "name": "lost",
+                    "label": "每层挑战失败后重试次数",
+                    "description": "同一层挑战失败后，最多再次挑战这么多次。",
+                    "default": "3",
+                    "pipeline_type": "int",
+                    "verify": "^(0|[1-9][0-9]{0,2})$",
+                    "pattern_msg": "请输入 0 到 999 的整数"
+                },
+                {
+                    "name": "restart",
+                    "label": "每层开战失败后重试次数",
+                    "description": "同一层未能启动机关或未进入战斗时，最多重新开始这么多次。",
+                    "default": "3",
+                    "pipeline_type": "int",
+                    "verify": "^(0|[1-9][0-9]{0,2})$",
+                    "pattern_msg": "请输入 0 到 999 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "TheatreLost": { "max_hit": "{lost}" },
+                "TheatreRestart": { "max_hit": "{restart}" }
+            }
+        },
+        "TheatreAfterTrial": {
+            "type": "select",
+            "label": "进入下一试炼时",
+            "description": "第二至第五试炼开始时，如何调整角色位置。",
+            "cases": [
+                {
+                    "name": "重置角色位置",
+                    "pipeline_override": {
+                        "TheatreRun": {
+                            "attach": { "切换试炼后": "重置角色位置" }
+                        }
+                    }
+                },
+                {
+                    "name": "向前移动",
+                    "pipeline_override": {
+                        "TheatreRun": {
+                            "attach": { "切换试炼后": "向前移动" }
+                        }
+                    },
+                    "option": ["TheatreForward"]
+                }
+            ],
+            "default_case": "重置角色位置"
+        },
+        "TheatreForward": {
+            "type": "input",
+            "label": "向前移动",
+            "inputs": [
+                {
+                    "name": "seconds",
+                    "label": "移动时间（秒）",
+                    "description": "设为 0 时不移动。",
+                    "default": "3",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]?)$",
+                    "pattern_msg": "请输入 0 到 99 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "TheatreRun": {
+                    "attach": { "向前移动秒数": "{seconds}" }
+                }
+            }
+        }
+    }
+}

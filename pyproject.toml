@@ -1,0 +1,28 @@
+[project]
+name = "dna-autopilot"
+version = "0.3.0"
+description = "MaaFramework automation for Duet Night Abyss"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "maafw==6.0.0",
+    "numpy>=2,<3",
+    "opencv-python-headless>=4.10,<5",
+]
+
+[tool.ruff]
+required-version = ">=0.17"
+target-version = "py312"
+line-length = 140
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]
+# 去掉的几条只挑写法，不会查出问题
+ignore = ["E402", "B008", "B904", "B905", "E731", "UP031"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B007", "B017", "B023"]
+
+[tool.ruff.format]
+quote-style = "preserve"
+line-ending = "lf"

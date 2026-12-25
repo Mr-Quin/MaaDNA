@@ -1,0 +1,319 @@
+{
+    "$comment": "沉浸式戏剧「勇者征程」。认界面和点按钮在这里，走位和战斗在 src/play/theatre.py。",
+    "TheatreMain": {
+        "desc": "沉浸式戏剧",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CheckSettings",
+                "custom_action_param": { "nodes": ["TheatreWon", "TheatreRun", "AgentSettings"] }
+            }
+        },
+        "post_delay": 0,
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreBegin"]
+    },
+    "TheatreBegin": {
+        "desc": "检查是否在阵容页或结算页",
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreLineup", "TheatreNext", "TheatreRetry"],
+        "on_error": ["TheatreWrongScreen"]
+    },
+    "TheatreWrongScreen": {
+        "desc": "不在阵容页或结算页",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "请先打开「勇者征程」的阵容页或结算页，再运行任务" }
+    },
+    "TheatreLineup": {
+        "desc": "在阵容页点击「前往」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["start_screen_start_btn_3"] }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1000,
+        "next": ["TheatreEnter"],
+        "max_hit": 15
+    },
+    "TheatreConfirm": {
+        "desc": "确认进入",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["确定$"], "roi": [650, 395, 245, 45] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1000,
+        "next": ["TheatreEnter"],
+        "max_hit": 15
+    },
+    "TheatreNext": {
+        "desc": "在结算页点击「前往」，进入下一层",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["theatre_win"] }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "next": ["TheatreEnter"],
+        "max_hit": 15
+    },
+    "TheatreRetry": {
+        "desc": "在结算页点击「再次挑战」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["theatre_retry"] }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "next": ["TheatreEnter"],
+        "max_hit": 15
+    },
+    "TheatreEnter": {
+        "desc": "等待进入关卡",
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "TheatreConfirm",
+            "TheatreLineup",
+            "TheatreNext",
+            "TheatreRetry",
+            "TheatreRun"
+        ],
+        "on_error": ["TheatreNotEntered"]
+    },
+    "TheatreNotEntered": {
+        "desc": "未能进入关卡",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "未能进入关卡，任务已停止。请检查游戏画面和网络连接后重试" }
+    },
+    "TheatreRun": {
+        "desc": "挑战结束",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "PlayTheatre",
+                "custom_action_param": {
+                    "reset": [
+                        "TheatreLineup",
+                        "TheatreConfirm",
+                        "TheatreNext",
+                        "TheatreRetry",
+                        "TheatreOpenMenu",
+                        "TheatreRestartRun",
+                        "TheatreRestartConfirm"
+                    ]
+                }
+            }
+        },
+        "attach": { "切换试炼后": "重置角色位置", "向前移动秒数": 3 },
+        "next": ["TheatreJudge"]
+    },
+    "TheatreJudge": {
+        "desc": "确认挑战结果",
+        "$comment": "星是一颗颗亮起来的，等亮完再看输赢。",
+        "post_delay": 2500,
+        "timeout": 30000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "TheatreWon",
+            "TheatreLost",
+            "TheatreLostTooOften",
+            "TheatreRestart",
+            "TheatreNoFight"
+        ],
+        "on_error": ["TheatreUnknown"]
+    },
+    "TheatreUnknown": {
+        "desc": "无法识别当前界面",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "无法识别当前界面，任务已停止。请返回阵容页或结算页后重试" }
+    },
+    "TheatreWon": {
+        "desc": "完成一层",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TheatreResult",
+                "custom_recognition_param": { "won": true }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CountRun",
+                "custom_action_param": { "name": "沉浸式戏剧", "unit": "层", "reset": ["TheatreLost", "TheatreRestart"] }
+            }
+        },
+        "attach": { "层数": 1 },
+        "timeout": 10000,
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreDone", "TheatreNext", "TheatreLast"],
+        "on_error": ["TheatreUnknown"]
+    },
+    "TheatreDone": {
+        "desc": "已达到目标层数",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "Enough" }
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreLeave", "TheatreEnd"]
+    },
+    "TheatreLast": {
+        "desc": "结算页没有下一层",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["theatre_retry"] }
+            }
+        },
+        "focus": { "Node.Recognition.Succeeded": "没有可继续挑战的下一层，任务结束" },
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreLeave", "TheatreEnd"]
+    },
+    "TheatreLeave": {
+        "desc": "在结算页点击「返回」",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["^返回$"], "roi": [880, 650, 390, 50] }
+        },
+        "action": { "type": "Click" }
+    },
+    "TheatreEnd": {
+        "desc": "未找到「返回」按钮，停留在结算页"
+    },
+    "TheatreLost": {
+        "desc": "挑战失败，再次挑战",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TheatreResult",
+                "custom_recognition_param": { "won": false }
+            }
+        },
+        "max_hit": 3,
+        "focus": { "Node.Recognition.Succeeded": "挑战失败，准备再次挑战" },
+        "timeout": 10000,
+        "next": ["TheatreRetry"],
+        "on_error": ["TheatreUnknown"]
+    },
+    "TheatreLostTooOften": {
+        "desc": "挑战失败次数过多",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TheatreResult",
+                "custom_recognition_param": { "won": false }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "挑战失败次数达到上限，任务已停止。请检查阵容和技能设置后重试" }
+    },
+    "TheatreRestart": {
+        "desc": "未进入战斗，重新开始",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "max_hit": 3,
+        "focus": { "Node.Recognition.Succeeded": "未进入战斗，准备重新开始" },
+        "next": ["TheatreMenu"]
+    },
+    "TheatreNoFight": {
+        "desc": "多次未进入战斗",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "多次未能进入战斗，任务已停止。请检查角色位置和游戏画面后重试" }
+    },
+    "TheatreMenu": {
+        "desc": "打开局内菜单并重新开始",
+        "post_delay": 0,
+        "timeout": 15000,
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreRestartConfirm", "TheatreRestartRun", "TheatreOpenMenu"],
+        "on_error": ["TheatreMenuFailed"]
+    },
+    "TheatreOpenMenu": {
+        "desc": "按 Esc 打开局内菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["PlayInLevel"] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1500,
+        "next": ["TheatreMenu"],
+        "max_hit": 5
+    },
+    "TheatreRestartRun": {
+        "desc": "点击「重新开始」",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["重新开始$"], "roi": [1000, 660, 115, 40] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1000,
+        "next": ["TheatreMenu"],
+        "max_hit": 15
+    },
+    "TheatreRestartConfirm": {
+        "desc": "确认重新开始",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["确定$"], "roi": [650, 395, 245, 45] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "next": ["[JumpBack]PopupAntiCheat", "TheatreRestartConfirm", "TheatreRestartRun", "TheatreMenuStuck", "TheatreRun"],
+        "max_hit": 15,
+        "timeout": 30000,
+        "on_error": ["TheatreNotEntered"]
+    },
+    "TheatreMenuStuck": {
+        "desc": "点击多次后，菜单或确认弹窗仍未关闭",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["确定$|重新开始$"], "roi": [650, 395, 465, 305] }
+        },
+        "next": ["TheatreMenuFailed"]
+    },
+    "TheatreMenuFailed": {
+        "desc": "未能重新开始",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "无法通过局内菜单重新开始，任务已停止。请检查游戏画面后重试" }
+    }
+}

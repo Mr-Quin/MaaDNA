@@ -1,0 +1,92 @@
+{
+    "$comment": "认出当前在哪个界面。只识别，不操作。界面的判据在 src/nav/screens.py。",
+    "InWorld": {
+        "desc": "大世界",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["world"] }
+            }
+        }
+    },
+    "InRun": {
+        "desc": "在一局里，或者一局刚结束",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": [
+                        "dungeon",
+                        "dungeon_menu",
+                        "round_dialog",
+                        "exit_confirm",
+                        "result",
+                        "manual_popup",
+                        "letter_popup"
+                    ]
+                }
+            }
+        }
+    },
+    "InMainMenu": {
+        "desc": "按 Esc 打开的主菜单",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["main_menu"] }
+            }
+        }
+    },
+    "InMenu": {
+        "desc": "盖满画面的界面，都有办法退回去",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": [
+                        "other_menu",
+                        "menu",
+                        "page",
+                        "book",
+                        "commission",
+                        "start"
+                    ]
+                }
+            }
+        }
+    },
+    "InTitle": {
+        "desc": "标题界面，可以点击进入游戏",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["title"] }
+            }
+        }
+    },
+    "InBoot": {
+        "desc": "启动画面、登录中",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["boot"] }
+            }
+        }
+    },
+    "InLoading": {
+        "desc": "加载界面，右下角是百分比",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [1170, 650, 110, 60],
+                "expected": ["\\d+\\s*%"]
+            }
+        }
+    }
+}

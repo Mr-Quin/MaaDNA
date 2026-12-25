@@ -1,0 +1,21 @@
+{
+    "AdviceMain": {
+        "desc": "生成获取建议",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "AdviceMake"
+        ]
+    },
+    "AdviceMake": {
+        "desc": "已生成获取建议",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Advise"
+            }
+        },
+        "attach": {
+            "金色魔之楔": 1
+        }
+    }
+}

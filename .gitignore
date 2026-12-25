@@ -1,0 +1,48 @@
+# 程序运行时写的
+configs/
+logs/
+screenshots/
+click_screenshots/
+cache/
+/config/
+/inventory/
+/traces/
+/recordings/
+/debug/
+
+# 游戏画面、录下来的数据和训练出来的模型只留在本机，图片要进仓库必须看过再 git add -f
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.mp4
+harness/world/
+harness/fixtures/
+models/
+*.msgpack
+
+# Python 和工具
+__pycache__/
+*.pyc
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.ruff_cache/
+node_modules/
+
+# 本机的脚本、密钥和编辑器设置
+*.bat
+my_key.txt
+CLAUDE.md
+.claude/
+.idea/
+.vscode/
+.history/
+
+# MaaDNA 拼出来的程序和单独下载的模型
+install/
+assets/resource/base/model/

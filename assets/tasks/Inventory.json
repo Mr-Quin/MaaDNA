@@ -1,0 +1,280 @@
+{
+    "task": [
+        {
+            "name": "Inventory",
+            "label": "更新持有清单",
+            "description": "读取商店中各密函的持有数，以及对应角色的溯源等级和武器的熔炼等级，保存在本机。只查看，不会购买。",
+            "entry": "InventoryMain",
+            "group": [
+                "Daily"
+            ]
+        },
+        {
+            "name": "ForgeList",
+            "label": "更新铸造清单",
+            "description": "读取并保存武器和材料的配方，在日志中列出可铸造的未拥有武器、共用材料够铸造几把及所缺材料。只查看，不会铸造。",
+            "entry": "ForgeListMain",
+            "group": [
+                "Daily"
+            ]
+        },
+        {
+            "name": "Advice",
+            "label": "生成获取建议",
+            "description": "根据已保存的清单，列出可以铸造的武器和魔之楔、适合挑战的夜航手册关卡和缺少的材料，并更新持有清单页面。不会操作游戏。",
+            "entry": "AdviceMain",
+            "group": [
+                "Daily"
+            ],
+            "option": [
+                "AdviceCopies"
+            ]
+        },
+        {
+            "name": "Roster",
+            "label": "更新角色和武器清单",
+            "description": "在陈列室读取全部角色和武器的名称、是否拥有、溯源和熔炼等级，在日志中列出未拥有的。只查看。",
+            "entry": "RosterMain",
+            "group": [
+                "Daily"
+            ]
+        },
+        {
+            "name": "WedgeList",
+            "label": "更新魔之楔清单",
+            "description": "在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，约需 10 至 20 分钟。只查看，不会铸造或购买。",
+            "entry": "WedgeListMain",
+            "group": [
+                "Daily"
+            ]
+        },
+        {
+            "name": "LetterBuy",
+            "label": "购买密函",
+            "description": "用「委托密函线索」补充未拥有和未满级的角色、武器的密函，每张 10 个线索。不会使用月石、月石晶胚或付费。",
+            "entry": "LetterBuyMain",
+            "group": [
+                "Daily"
+            ],
+            "option": [
+                "LetterBuyMode",
+                "LetterBuyKinds",
+                "LetterBuyTarget",
+                "LetterBuyLimits"
+            ]
+        }
+    ],
+    "option": {
+        "AdviceCopies": {
+            "type": "select",
+            "label": "金色魔之楔数量",
+            "default_case": "1 个",
+            "cases": [
+                {
+                    "name": "1 个",
+                    "description": "持有 1 个即可。",
+                    "pipeline_override": {
+                        "AdviceMake": {
+                            "attach": {
+                                "金色魔之楔": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "10 个",
+                    "description": "强化到 +10 共需 10 个同名魔之楔。",
+                    "pipeline_override": {
+                        "AdviceMake": {
+                            "attach": {
+                                "金色魔之楔": 10
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "LetterBuyMode": {
+            "type": "select",
+            "label": "购买方式",
+            "default_case": "只列出计划",
+            "cases": [
+                {
+                    "name": "只列出计划",
+                    "description": "读取持有数，逐个打开要购买的密函并调好数量，然后取消，不会购买。"
+                },
+                {
+                    "name": "直接购买",
+                    "description": "按计划购买，每买一种都会核对持有数和线索。",
+                    "pipeline_override": {
+                        "LetterBuyStart": {
+                            "attach": {
+                                "购买": true
+                            }
+                        },
+                        "LetterPay": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "LetterBuyKinds": {
+            "type": "select",
+            "label": "密函种类",
+            "default_case": "角色和武器",
+            "cases": [
+                {
+                    "name": "角色和武器",
+                    "pipeline_override": {
+                        "LetterBuyStart": {
+                            "attach": {
+                                "种类": [
+                                    "角色",
+                                    "武器"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "角色",
+                    "pipeline_override": {
+                        "LetterBuyStart": {
+                            "attach": {
+                                "种类": [
+                                    "角色"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "武器",
+                    "pipeline_override": {
+                        "LetterBuyStart": {
+                            "attach": {
+                                "种类": [
+                                    "武器"
+                                ]
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "LetterBuyTarget": {
+            "type": "select",
+            "label": "购买对象",
+            "default_case": "自动选择",
+            "cases": [
+                {
+                    "name": "自动选择",
+                    "description": "优先购买未拥有的角色和武器的密函，其次是离满级最近的。24 小时内运行过「更新铸造清单」时，不再购买设计稿和专用部件已齐的武器的密函，并优先购买缺得较少的。",
+                    "option": [
+                        "LetterBuyWeapons"
+                    ]
+                },
+                {
+                    "name": "指定名称",
+                    "description": "点击选项左侧的箭头填写名称。按填写的顺序购买指定角色和武器的密函，包括已拥有的，已满级的除外。",
+                    "pipeline_override": {
+                        "LetterBuyStart": {
+                            "attach": {
+                                "指定": true
+                            }
+                        }
+                    },
+                    "option": [
+                        "LetterBuyNames"
+                    ]
+                }
+            ]
+        },
+        "LetterBuyWeapons": {
+            "type": "select",
+            "label": "武器范围",
+            "default_case": "未拥有",
+            "cases": [
+                {
+                    "name": "未拥有",
+                    "description": "只购买还未拥有的武器的密函。"
+                },
+                {
+                    "name": "未达到五级熔炼",
+                    "description": "未拥有和未达到五级熔炼的武器都会购买。",
+                    "pipeline_override": {
+                        "LetterBuyStart": {
+                            "attach": {
+                                "仅未拥有的武器": false
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "LetterBuyNames": {
+            "type": "input",
+            "label": "指定名称",
+            "inputs": [
+                {
+                    "name": "names",
+                    "label": "名称",
+                    "description": "多个名称用顿号隔开，例如：煜明、止流。请填写与游戏中一致的名称。",
+                    "default": "",
+                    "pipeline_type": "string",
+                    "verify": "\\S",
+                    "pattern_msg": "请填写角色或武器的名称"
+                }
+            ],
+            "pipeline_override": {
+                "LetterBuyStart": {
+                    "attach": {
+                        "名称": "{names}"
+                    }
+                }
+            }
+        },
+        "LetterBuyLimits": {
+            "type": "input",
+            "label": "购买上限",
+            "description": "每种密函补充到指定张数，线索达到使用上限后停止购买。",
+            "inputs": [
+                {
+                    "name": "stock",
+                    "label": "每种补到（张）",
+                    "default": "20",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]?$",
+                    "pattern_msg": "请输入 1 到 99 的整数"
+                },
+                {
+                    "name": "spend",
+                    "label": "最多使用线索",
+                    "default": "200",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]{0,4}$",
+                    "pattern_msg": "请输入 1 到 99999 的整数"
+                },
+                {
+                    "name": "reserve",
+                    "label": "保留线索",
+                    "description": "剩余线索不会低于这个数量。",
+                    "default": "0",
+                    "pipeline_type": "string",
+                    "verify": "^(0|[1-9][0-9]{0,4})$",
+                    "pattern_msg": "请输入 0 到 99999 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "LetterBuyStart": {
+                    "attach": {
+                        "每种补到": "{stock}",
+                        "最多使用线索": "{spend}",
+                        "保留线索": "{reserve}"
+                    }
+                }
+            }
+        }
+    }
+}

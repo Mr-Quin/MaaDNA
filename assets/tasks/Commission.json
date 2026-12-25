@@ -1,0 +1,229 @@
+{
+    "task": [
+        {
+            "name": "Commission",
+            "label": "委托",
+            "description": "挑战扼守或探险委托。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "entry": "CommissionMain",
+            "group": ["Mission"],
+            "option": ["CommissionMode", "CommissionElement", "CommissionCount", "RunLimit"]
+        }
+    ],
+    "option": {
+        "CommissionMode": {
+            "type": "select",
+            "label": "委托类型",
+            "cases": [
+                {
+                    "name": "委托 扼守",
+                    "label": "扼守",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "来源": "委托 扼守" }
+                        }
+                    },
+                    "option": ["CommissionLevelDefence"]
+                },
+                {
+                    "name": "委托 探险",
+                    "label": "探险",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "来源": "委托 探险" }
+                        }
+                    },
+                    "option": ["CommissionLevelExploration"]
+                }
+            ],
+            "default_case": "委托 扼守"
+        },
+        "CommissionLevelDefence": {
+            "type": "select",
+            "label": "等级",
+            "cases": [
+                {
+                    "name": "Lv.40",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.40" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.50",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.50" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.60",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.60" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.70",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.70" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.80",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.80" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "Lv.70"
+        },
+        "CommissionLevelExploration": {
+            "type": "select",
+            "label": "等级",
+            "cases": [
+                {
+                    "name": "Lv.20",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.20" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.30",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.30" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.40",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.40" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.50",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.50" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.60",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.60" }
+                        }
+                    }
+                },
+                {
+                    "name": "Lv.70",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "等级": "Lv.70" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "Lv.70"
+        },
+        "CommissionElement": {
+            "type": "select",
+            "label": "敌人属性",
+            "description": "决定掉落哪种属性的突破材料。",
+            "cases": [
+                {
+                    "name": "不改",
+                    "label": "保持当前设置",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "不改" }
+                        }
+                    }
+                },
+                {
+                    "name": "水",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "水" }
+                        }
+                    }
+                },
+                {
+                    "name": "火",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "火" }
+                        }
+                    }
+                },
+                {
+                    "name": "风",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "风" }
+                        }
+                    }
+                },
+                {
+                    "name": "雷",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "雷" }
+                        }
+                    }
+                },
+                {
+                    "name": "光",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "光" }
+                        }
+                    }
+                },
+                {
+                    "name": "暗",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "敌人属性": "暗" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "不改"
+        },
+        "CommissionCount": {
+            "type": "input",
+            "label": "挑战轮次",
+            "description": "委托中的敌人会逐轮增强，请按队伍强度设置每局轮次。",
+            "inputs": [
+                {
+                    "name": "rounds",
+                    "label": "每局轮次",
+                    "description": "完成指定轮次后撤离。",
+                    "default": "10",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]?$",
+                    "pattern_msg": "请输入 1 到 99 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "CommissionPlay": {
+                    "attach": { "每局轮次": "{rounds}" }
+                }
+            }
+        }
+    }
+}

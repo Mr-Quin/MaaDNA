@@ -1,0 +1,405 @@
+{
+    "$comment": "活动：左边列表里带「!」的活动挨个点开，把能领的领完。",
+    "ClaimEvents": {
+        "desc": "打开「活动」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [290, 180, 132, 60],
+                "custom_recognition_param": {
+                    "offset": [-44, 26],
+                    "need": ["活动"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimEventsPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取活动奖励" }
+    },
+    "ClaimEventsPage": {
+        "desc": "已进入「活动」",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["活动"]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimEventEntry",
+            "[JumpBack]ClaimEventScroll",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimEventEntry": {
+        "desc": "打开带「!」的活动。最下面露出一半的先不点，点它会点到「限时」开关，滚动后再看",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [26, 65, 200, 500],
+                "custom_recognition_param": {
+                    "offset": [-64, 29],
+                    "times": 1,
+                    "badge": true,
+                    "same": 0.035,
+                    "once": true
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": {
+                    "forget": ["ClaimEventBadge"],
+                    "reset": [
+                        "ClaimEventAll",
+                        "ClaimEventSubSpace",
+                        "ClaimEventSubPage",
+                        "ClaimEventBadge",
+                        "ClaimEventTip",
+                        "ClaimEventDay1",
+                        "ClaimEventDay2",
+                        "ClaimEventDay3",
+                        "ClaimEventDay4",
+                        "ClaimEventDay5",
+                        "ClaimEventDay6",
+                        "ClaimEventDay7",
+                        "PopupBlankClose",
+                        "PopupGotItems"
+                    ]
+                }
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "max_hit": 12,
+        "next": ["ClaimEventLoop"]
+    },
+    "ClaimEventScroll": {
+        "desc": "向下滚动活动列表",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [60, 2, 130, 36],
+                "expected": ["活动"]
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [102, 360],
+                "dy": -600
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": ["ClaimEventForget"]
+    },
+    "ClaimEventLoop": {
+        "desc": "检查活动中的奖励",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ClaimEventIsPull",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimEventTip",
+            "[JumpBack]ClaimEventSubPage",
+            "[JumpBack]ClaimEventAll",
+            "[JumpBack]ClaimEventBadge",
+            "[JumpBack]ClaimEventDay1",
+            "[JumpBack]ClaimEventDay2",
+            "[JumpBack]ClaimEventDay3",
+            "[JumpBack]ClaimEventDay4",
+            "[JumpBack]ClaimEventDay5",
+            "[JumpBack]ClaimEventDay6",
+            "[JumpBack]ClaimEventDay7",
+            "ClaimPageDone"
+        ]
+    },
+    "ClaimEventTip": {
+        "desc": "关闭物品说明。点到已经领过的东西会弹出来",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [200, 60, 1080, 600],
+                "expected": ["获取途径"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1088, 216] }
+        },
+        "post_delay": 600,
+        "max_hit": 10
+    },
+    "ClaimEventSubPage": {
+        "desc": "已进入活动的子界面",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": ["other_menu", "menu", "page"],
+                    "untitled": "活动"
+                }
+            }
+        },
+        "max_hit": 12,
+        "next": ["[JumpBack]PopupAntiCheat", "ClaimEventSubSpace", "ClaimBackToRoot"]
+    },
+    "ClaimEventSubSpace": {
+        "desc": "按空格键全部领取",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [1010, 675, 270, 45],
+                "expected": ["全部领取"]
+            }
+        },
+        "max_hit": 6,
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 32 }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventAll": {
+        "desc": "点击「全部领取」。领完会变灰但字还在，所以限制次数",
+        "max_hit": 8,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 60, 1062, 650],
+                "expected": ["^全部领取$"]
+            }
+        },
+        "action": { "type": "Click" },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventBadge": {
+        "desc": "点击带「!」的领奖按钮。只点写明能领奖的，读不出字的也不点",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [218, 58, 1062, 590],
+                "custom_recognition_param": {
+                    "offset": [-50, 14],
+                    "badge": true,
+                    "need": [
+                        "领取",
+                        "签到",
+                        "奖励",
+                        "任务"
+                    ]
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "TapDot" }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "post_delay": 500,
+        "max_hit": 20
+    },
+    "ClaimEventDay1": {
+        "desc": "领取第 1 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [791, 317] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventDay2": {
+        "desc": "领取第 2 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [902, 317] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventDay3": {
+        "desc": "领取第 3 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1012, 317] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventDay4": {
+        "desc": "领取第 4 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [783, 459] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventDay5": {
+        "desc": "领取第 5 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [892, 459] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventDay6": {
+        "desc": "领取第 6 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1005, 459] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventDay7": {
+        "desc": "领取第 7 天的签到奖励",
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [218, 58, 1062, 590],
+                "expected": ["^(?!.*累计).*签到7日"]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1116, 400] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        }
+    },
+    "ClaimEventForget": {
+        "desc": "列表已滚动，重新检查",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Forget",
+                "custom_action_param": { "forget": ["ClaimEventEntry"] }
+            }
+        }
+    },
+    "ClaimEventIsPull": {
+        "desc": "抽取活动，跳过。红点都是让人去选奖和抽取",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [840, 660, 430, 60],
+                "expected": ["编织", "寻觅"]
+            }
+        }
+    }
+}

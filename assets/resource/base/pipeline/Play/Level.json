@@ -1,0 +1,30 @@
+{
+    "$comment": "沉浸式戏剧和狩月人共用的。",
+    "PlayInLevel": {
+        "desc": "在关卡中",
+        "recognition": {
+            "type": "Or",
+            "param": { "any_of": ["__PlayLevelText", "__PlayUltimateKey"] }
+        }
+    },
+    "__PlayLevelText": {
+        "desc": "左下角的等级",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["lv_text"], "threshold": 0.65 }
+            }
+        }
+    },
+    "__PlayUltimateKey": {
+        "desc": "右下角的终结技按键，等级没认出来时用",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["ultimate_key_icon"], "threshold": 0.9 }
+            }
+        }
+    }
+}

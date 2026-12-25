@@ -1,0 +1,157 @@
+{
+    "$comment": "商店。除了「委托密函」，其他页面卖的东西要花月石或者钱，这里不进去。",
+    "SceneAnyEnterLetterShop": {
+        "desc": "打开商店的「委托密函」页。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "__ShopInLetters",
+            "[JumpBack]__ShopOpenLetters",
+            "[JumpBack]__ShopOpen",
+            "[JumpBack]__ShopMenu"
+        ],
+        "on_error": [
+            "__SceneLost"
+        ]
+    },
+    "__ShopMenu": {
+        "desc": "打开主菜单。次数有上限，菜单里找不到入口时才会超时",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "SceneAnyEnterMainMenu"
+        ],
+        "max_hit": 5
+    },
+    "InLetterShop": {
+        "desc": "商店的「委托密函」页",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^商店$"
+                        ],
+                        "roi": [
+                            60,
+                            0,
+                            120,
+                            40
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "魔之楔"
+                        ],
+                        "roi": [
+                            390,
+                            118,
+                            110,
+                            40
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "__ShopInLetters": {
+        "desc": "已打开「委托密函」页",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InLetterShop"
+                ]
+            }
+        }
+    },
+    "__ShopOpenLetters": {
+        "desc": "切换到「委托密函」页",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^商店$"
+                        ],
+                        "roi": [
+                            60,
+                            0,
+                            120,
+                            40
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "委托密函"
+                        ],
+                        "roi": [
+                            500,
+                            42,
+                            160,
+                            38
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                60,
+                110,
+                1140,
+                60
+            ],
+            "timeout": 3000
+        },
+        "max_hit": 10
+    },
+    "__ShopOpen": {
+        "desc": "打开「商店」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMainMenu",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^商店$"
+                        ],
+                        "roi": [
+                            150,
+                            212,
+                            90,
+                            36
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                60,
+                40,
+                1140,
+                40
+            ],
+            "timeout": 3000
+        },
+        "max_hit": 10
+    }
+}

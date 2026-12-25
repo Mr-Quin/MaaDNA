@@ -1,0 +1,55 @@
+{
+    "option": {
+        "RunLimit": {
+            "type": "select",
+            "label": "挑战局数",
+            "cases": [
+                {
+                    "name": "指定局数",
+                    "option": ["RunCount"]
+                },
+                {
+                    "name": "不限局数",
+                    "description": "一直挑战，直到你停止任务。列表中排在后面的任务不会运行。",
+                    "pipeline_override": {
+                        "CommissionPlay": {
+                            "attach": { "刷几次": "不限" }
+                        },
+                        "NightbookPlay": {
+                            "attach": { "刷几次": "不限" }
+                        },
+                        "MoonHunterFinished": {
+                            "attach": { "局数": "不限" }
+                        }
+                    }
+                }
+            ],
+            "default_case": "指定局数"
+        },
+        "RunCount": {
+            "type": "input",
+            "label": "指定局数",
+            "inputs": [
+                {
+                    "name": "runs",
+                    "label": "局数",
+                    "default": "1",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]{0,2}$",
+                    "pattern_msg": "请输入 1 到 999 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "CommissionPlay": {
+                    "attach": { "刷几次": "{runs}" }
+                },
+                "NightbookPlay": {
+                    "attach": { "刷几次": "{runs}" }
+                },
+                "MoonHunterFinished": {
+                    "attach": { "局数": "{runs}" }
+                }
+            }
+        }
+    }
+}

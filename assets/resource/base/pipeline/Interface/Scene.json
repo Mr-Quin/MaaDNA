@@ -1,0 +1,301 @@
+{
+    "$comment": "SceneAny 开头的可以从任何界面开始。__Scene 开头的只在本文件里用。",
+    "SceneAnyEnterWorld": {
+        "desc": "返回大世界。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]__SceneLeaveRun",
+            "__SceneInWorld",
+            "[JumpBack]__SceneCloseMainMenu",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupSplash",
+            "[JumpBack]PopupLettersRefreshed",
+            "[JumpBack]__SceneTitle",
+            "__SceneNeedsRestart",
+            "__SceneBootDialog",
+            "[JumpBack]__SceneLogin",
+            "[JumpBack]__SceneCloseMenu",
+            "[JumpBack]__SceneBoot",
+            "[JumpBack]__SceneLoading",
+            "[JumpBack]__SceneCloseWindow",
+            "[JumpBack]__SceneStuck"
+        ],
+        "on_error": ["__SceneLost"]
+    },
+    "SceneAnyEnterMainMenu": {
+        "desc": "打开主菜单。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]__SceneLeaveRun",
+            "__SceneInMainMenu",
+            "[JumpBack]__SceneOpenMainMenu",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupSplash",
+            "[JumpBack]PopupLettersRefreshed",
+            "[JumpBack]__SceneTitle",
+            "__SceneNeedsRestart",
+            "__SceneBootDialog",
+            "[JumpBack]__SceneLogin",
+            "[JumpBack]__SceneCloseMenu",
+            "[JumpBack]__SceneBoot",
+            "[JumpBack]__SceneLoading",
+            "[JumpBack]__SceneCloseWindow",
+            "[JumpBack]__SceneStuck"
+        ],
+        "on_error": ["__SceneLost"]
+    },
+    "__SceneInWorld": {
+        "desc": "已在大世界",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InWorld"] }
+        }
+    },
+    "__SceneInMainMenu": {
+        "desc": "已打开主菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMainMenu"] }
+        }
+    },
+    "__SceneOpenMainMenu": {
+        "desc": "按 Esc 打开主菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InWorld"] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1000,
+        "max_hit": 20
+    },
+    "__SceneCloseMainMenu": {
+        "desc": "按 Esc 关闭主菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMainMenu"] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1000,
+        "max_hit": 20
+    },
+    "__SceneLeaveRun": {
+        "desc": "退出当前关卡。等到不损失奖励的时候才离开",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InRun"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "LeaveRun" }
+        },
+        "max_hit": 4
+    },
+    "__SceneTitle": {
+        "desc": "进入游戏",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InTitle"] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 3000,
+        "max_hit": 20
+    },
+    "__SceneNeedsRestart": {
+        "desc": "游戏更新后需要重启",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "Custom",
+                        "custom_recognition": "Screen",
+                        "custom_recognition_param": { "is": ["boot", "boot_dialog"] }
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": ["重新启动游戏", "重启游戏"],
+                        "roi": [256, 144, 768, 432]
+                    }
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Recognition.Succeeded": "请重启游戏以完成更新，然后重新运行任务" }
+    },
+    "__SceneBootDialog": {
+        "desc": "游戏启动时弹出提示，需要手动处理。下载更新、网络错误这些不替用户做决定",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["boot_dialog"] }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Recognition.Succeeded": "游戏启动时出现弹窗，请手动处理后重新运行任务" }
+    },
+    "__SceneLogin": {
+        "desc": "出现登录窗口。自动登录时它只会一闪而过，等一会儿再看",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InBoot",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "验证码",
+                            "邮箱",
+                            "密码",
+                            "(?i)email"
+                        ],
+                        "roi": [256, 144, 768, 432]
+                    }
+                ]
+            }
+        },
+        "post_delay": 5000,
+        "next": ["__SceneLoginStill", "__SceneLoginGone"],
+        "max_hit": 5
+    },
+    "__SceneLoginStill": {
+        "desc": "需要手动登录",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InBoot",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "验证码",
+                            "邮箱",
+                            "密码",
+                            "(?i)email"
+                        ],
+                        "roi": [256, 144, 768, 432]
+                    }
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Recognition.Succeeded": "请先手动登录游戏，然后重新运行任务" }
+    },
+    "__SceneLoginGone": { "desc": "已自动登录" },
+    "__SceneCloseMenu": {
+        "desc": "按 Esc 关闭当前界面",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMenu"] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1000,
+        "next": ["[JumpBack]PopupAntiCheat", "__SceneStillThere", "__SceneEscWorked"],
+        "max_hit": 60
+    },
+    "__SceneStillThere": {
+        "desc": "点击左上角返回。协会任务这类页面按 Esc 不会退",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMenu",
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": [0, 0, 30, 24],
+                        "lower": [110, 0, 0],
+                        "upper": [210, 60, 60],
+                        "count": 60
+                    }
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [16, 8, 16, 12] }
+        },
+        "post_delay": 1000
+    },
+    "__SceneEscWorked": { "desc": "界面已关闭" },
+    "__SceneLost": {
+        "desc": "无法识别当前界面",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "无法打开目标界面，任务已停止。请手动返回大世界后重试" }
+    },
+    "__SceneCloseWindow": {
+        "desc": "点击右上角关闭窗口",
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "roi": [1040, 120, 80, 60],
+                "lower": [110, 0, 0],
+                "upper": [200, 50, 50],
+                "count": 250,
+                "connected": true
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1072, 144, 14, 14] }
+        },
+        "post_delay": 1000,
+        "max_hit": 3
+    },
+    "__SceneStuck": {
+        "desc": "界面长时间无法识别，按 Esc 重试",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "StuckOn",
+                "custom_recognition_param": { "seconds": 6 }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1500,
+        "max_hit": 4
+    },
+    "__SceneBoot": {
+        "desc": "等待游戏启动。JumpBack 会重新计时，所以靠次数限制，约三分钟",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InBoot"] }
+        },
+        "post_delay": 2000,
+        "max_hit": 80
+    },
+    "__SceneLoading": {
+        "desc": "等待加载。约三分钟",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InLoading"] }
+        },
+        "post_delay": 2000,
+        "max_hit": 80
+    }
+}

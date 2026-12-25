@@ -1,0 +1,129 @@
+{
+    "$comment": "刷缺少的魔之楔：每打完一局，去魔之匣核对有没有刷到。先做哪一步由 src/inventory/farm.py 决定。",
+    "FarmMain": {
+        "desc": "刷取魔之楔",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CheckFarm",
+                "custom_action_param": { "nodes": ["FarmStart", "FarmPlay"] }
+            }
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]FarmList", "FarmStart"]
+    },
+    "FarmList": {
+        "desc": "读取尚未完成的魔之楔清单",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "NoWedgeList" }
+        },
+        "max_hit": 1,
+        "focus": {
+            "Node.Action.Starting": "尚未完整读取魔之楔清单，正在读取，约需 10 至 20 分钟"
+        },
+        "next": ["WedgeListMain"]
+    },
+    "FarmStart": {
+        "desc": "读取魔之楔清单",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "StartFarm" }
+        },
+        "attach": {
+            "指定": false,
+            "名称": "",
+            "金色魔之楔": 1,
+            "最多局数": 5,
+            "最高等级": "Lv.65"
+        },
+        "next": ["FarmLoop"]
+    },
+    "FarmLoop": {
+        "desc": "选择下一步",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]FarmCheck", "FarmPlay", "FarmFinish"]
+    },
+    "FarmCheck": {
+        "desc": "核对持有数",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "FarmStep",
+                "custom_recognition_param": { "is": "check" }
+            }
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "FarmCheckStart", "[JumpBack]SceneAnyEnterWedgeBook"]
+    },
+    "FarmCheckStart": {
+        "desc": "已打开魔之匣",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InWedgeBook"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartFarmCheck",
+                "custom_action_param": {
+                    "reset": [
+                        "__WedgeBookMenu",
+                        "__WedgeBookOpen",
+                        "__WedgeBookTab",
+                        "WedgeCell",
+                        "WedgeTab",
+                        "WedgeTop",
+                        "WedgeScroll",
+                        "__SceneOpenMainMenu",
+                        "__SceneCloseMainMenu",
+                        "__SceneLeaveRun",
+                        "__SceneTitle",
+                        "__SceneLogin",
+                        "__SceneCloseMenu",
+                        "__SceneCloseWindow",
+                        "__SceneStuck",
+                        "__SceneBoot",
+                        "__SceneLoading",
+                        "PopupBlankClose",
+                        "PopupSplash",
+                        "PopupLettersRefreshed"
+                    ]
+                }
+            }
+        },
+        "next": ["WedgeLoop"]
+    },
+    "FarmPlay": {
+        "desc": "挑战一局",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "FarmStep",
+                "custom_recognition_param": { "is": "play" }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "PlayFarm" }
+        },
+        "attach": {
+            "来源": "夜航手册",
+            "每局轮次": 20
+        },
+        "next": ["FarmLoop"]
+    },
+    "FarmFinish": {
+        "desc": "刷取结束",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "FarmStep",
+                "custom_recognition_param": { "is": "finish" }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "FarmDone" }
+        }
+    }
+}
