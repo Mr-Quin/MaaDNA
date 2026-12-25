@@ -16,8 +16,8 @@ from src.remote import ssh
 from src.remote.host import OWN, TASK
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-URL = 'https://github.com/Mr-Quin/dna-autopilot/releases/download/{version}/{name}'
-STORE = os.path.join(os.path.expanduser('~'), '.config', 'dna-autopilot', 'packages')
+URL = 'https://github.com/Mr-Quin/MaaDNA/releases/download/{version}/{name}'
+STORE = os.path.join(os.path.expanduser('~'), '.config', 'MaaDNA', 'packages')
 CHUNK = 1 << 18
 SEND_WAIT, INSTALL_WAIT = 3600, 600
 
@@ -110,7 +110,7 @@ def opener(url, start):
     if sys.platform == 'darwin':
         # 放进程序里的 Python 自己找不到系统的根证书
         context.load_verify_locations('/etc/ssl/cert.pem')
-    headers = {'User-Agent': 'dna-autopilot', **({'Range': f'bytes={start}-'} if start else {})}
+    headers = {'User-Agent': 'MaaDNA', **({'Range': f'bytes={start}-'} if start else {})}
     return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30, context=context)
 
 

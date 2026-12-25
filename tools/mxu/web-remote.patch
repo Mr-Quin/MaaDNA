@@ -280,7 +280,7 @@ new file mode 100644
 +    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 +    std::env::var_os(home).is_none_or(|home| {
 +        Path::new(&home)
-+            .join(".config/dna-autopilot/machines.json")
++            .join(".config/MaaDNA/machines.json")
 +            .exists()
 +    })
 +}

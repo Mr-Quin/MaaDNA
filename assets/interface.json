@@ -4,7 +4,7 @@
     "label": "MaaDNA",
     "title": "MaaDNA",
     "version": "v0.3.0",
-    "github": "https://github.com/Mr-Quin/dna-autopilot",
+    "github": "https://github.com/Mr-Quin/MaaDNA",
     "license": "AGPL-3.0",
     "description": "《二重螺旋》自动化工具",
     "welcome": "./welcome.md",

@@ -1,4 +1,4 @@
-# DNA Autopilot, for agents
+# MaaDNA, for agents
 
 Automation for 二重螺旋 (Duet Night Abyss) on MaaFramework. Players run it in MXU; every string they see is Chinese.
 

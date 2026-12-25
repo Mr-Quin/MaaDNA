@@ -26,7 +26,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
      dev && source.port_u16() == Some(1420) && source.host().eq_ignore_ascii_case(target.host())
  }
 +
-+/// DNA Autopilot 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
++/// MaaDNA 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
 +const WEB_GUARD: &str = "mxu-web-guard: request from another site refused";
 +
 +/// 这些接口能运行任意程序，只接受本程序页面和非浏览器客户端的请求。

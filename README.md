@@ -1,11 +1,11 @@
 [English](README_en.md) | [简体中文](README.md)
 
 <div align="center">
-  <img src="icons/icon.png" alt="DNA Autopilot" width="160">
-  <h1>DNA Autopilot</h1>
+  <img src="icons/icon.png" alt="MaaDNA" width="160">
+  <h1>MaaDNA</h1>
 </div>
 
-DNA Autopilot 是基于 [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 开发的《二重螺旋》（Duet Night Abyss）自动化工具。程序名为 MaaDNA，使用 [MXU](https://github.com/MaaXYZ/MXU) 作为操作界面，可按你设定的顺序自动完成日常任务。
+MaaDNA 是基于 [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 开发的《二重螺旋》（Duet Night Abyss）自动化工具，使用 [MXU](https://github.com/MaaXYZ/MXU) 作为操作界面，可按你设定的顺序自动完成日常任务。
 
 程序通过截图识别游戏画面中的图像和文字，仅以模拟键鼠输入的方式操作游戏，不读取游戏内存，也不修改游戏文件。
 
@@ -53,7 +53,7 @@ MaaDNA 仍在开发中，安装方法请参阅[安装](#安装)。
 
 ## 安装
 
-从 [GitHub 发布页](https://github.com/Mr-Quin/dna-autopilot/releases)下载所需的压缩包。若发布页暂无版本，请[从源码构建](#从源码构建)。
+从 [GitHub 发布页](https://github.com/Mr-Quin/MaaDNA/releases)下载所需的压缩包。若发布页暂无版本，请[从源码构建](#从源码构建)。
 
 - `MaaDNA-win-x86_64-<版本>.zip`：Windows 版。解压到空文件夹后，右键单击 `MaaDNA.exe`，选择「以管理员身份运行」。程序未签名，首次运行时如有提示，请点击「更多信息 → 仍要运行」。
 - `MaaDNA-macos-arm64-<版本>.zip`：适用于搭载 Apple 芯片的 Mac。Mac 无法运行游戏，Mac 版仅用于[远程控制](#远程控制)。
@@ -379,7 +379,7 @@ uv run --with jsonschema --with referencing python tools/check.py "C:\Downloads\
 
 ## 来源与许可
 
-[DNA Autopilot](https://github.com/Mr-Quin/dna-autopilot) 基于 [BnanZ0/ok-duet-night-abyss](https://github.com/BnanZ0/ok-duet-night-abyss) v1.6.8，之后已重写并独立维护。两个项目互不隶属，请勿向原作者反馈本项目的问题。
+[MaaDNA](https://github.com/Mr-Quin/MaaDNA) 基于 [BnanZ0/ok-duet-night-abyss](https://github.com/BnanZ0/ok-duet-night-abyss) v1.6.8，之后已重写并独立维护。两个项目互不隶属，请勿向原作者反馈本项目的问题。
 
 感谢原项目作者及所有贡献者。自动钓鱼的核心逻辑由 B 站用户 @无敌大蜜瓜 编写。
 

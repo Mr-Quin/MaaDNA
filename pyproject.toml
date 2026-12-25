@@ -1,5 +1,5 @@
 [project]
-name = "dna-autopilot"
+name = "maadna"
 version = "0.3.0"
 description = "MaaFramework automation for Duet Night Abyss"
 readme = "README.md"

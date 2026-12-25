@@ -10,7 +10,7 @@ import sys
 from src.remote.link import Link
 from src.remote.machines import MachineError, Machines
 
-STORE = os.path.join(os.path.expanduser('~'), '.config', 'dna-autopilot', 'machines.json')
+STORE = os.path.join(os.path.expanduser('~'), '.config', 'MaaDNA', 'machines.json')
 
 
 class Client:

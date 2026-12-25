@@ -25,13 +25,13 @@
 3. 将以下命令中的路径替换为本仓库中 `tools/mxu/` 的实际路径，应用这些补丁。
 
    ```powershell
-   git apply (Get-ChildItem "C:\dna-autopilot\tools\mxu\*.patch" | Sort-Object Name).FullName
+   git apply (Get-ChildItem "C:\MaaDNA\tools\mxu\*.patch" | Sort-Object Name).FullName
    ```
 
 4. 将本仓库 `icons` 文件夹中的 `icon.png` 和 `icon.ico` 复制到 MXU 源码目录下的 `src-tauri\icons`，覆盖原文件，使构建后的程序使用 MaaDNA 的图标。
 
    ```powershell
-   Copy-Item "C:\dna-autopilot\icons\icon.png", "C:\dna-autopilot\icons\icon.ico" -Destination ".\src-tauri\icons" -Force
+   Copy-Item "C:\MaaDNA\icons\icon.png", "C:\MaaDNA\icons\icon.ico" -Destination ".\src-tauri\icons" -Force
    ```
 
 5. 安装依赖并构建 MXU。
@@ -43,10 +43,10 @@
 
 6. 将生成的 `src-tauri/target/release/mxu.exe` 压缩为 ZIP 文件。运行 `tools/install.py` 时，将该压缩包的路径传给 `--mxu`。
 
-在 Mac 上安装 Node.js、pnpm、Rust 和 Xcode 命令行工具后，按步骤 2 在终端中下载并进入 MXU 源码目录。将下列命令中的 `~/dna-autopilot` 替换为本仓库的实际路径，应用相同的补丁、复制图标并构建 MXU。运行 `tools/install.py` 时，直接将生成的 `src-tauri/target/release/bundle/macos/mxu.app` 的路径传给 `--mxu`，无需压缩。
+在 Mac 上安装 Node.js、pnpm、Rust 和 Xcode 命令行工具后，按步骤 2 在终端中下载并进入 MXU 源码目录。将下列命令中的 `~/MaaDNA` 替换为本仓库的实际路径，应用相同的补丁、复制图标并构建 MXU。运行 `tools/install.py` 时，直接将生成的 `src-tauri/target/release/bundle/macos/mxu.app` 的路径传给 `--mxu`，无需压缩。
 
 ```sh
-repo=~/dna-autopilot
+repo=~/MaaDNA
 git apply "$repo/tools/mxu/"*.patch
 cp "$repo/icons/icon.png" "$repo/icons/icon.ico" ./src-tauri/icons/
 pnpm install

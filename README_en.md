@@ -1,11 +1,11 @@
 [English](README_en.md) | [简体中文](README.md)
 
 <div align="center">
-  <img src="icons/icon.png" alt="DNA Autopilot" width="160">
-  <h1>DNA Autopilot</h1>
+  <img src="icons/icon.png" alt="MaaDNA" width="160">
+  <h1>MaaDNA</h1>
 </div>
 
-DNA Autopilot is an automation tool for Duet Night Abyss (二重螺旋) built on [MaaFramework](https://github.com/MaaXYZ/MaaFramework). The app, called MaaDNA, uses [MXU](https://github.com/MaaXYZ/MXU) as its interface and runs daily tasks in the order you specify.
+MaaDNA is an automation tool for Duet Night Abyss (二重螺旋) built on [MaaFramework](https://github.com/MaaXYZ/MaaFramework). It uses [MXU](https://github.com/MaaXYZ/MXU) as its interface and runs daily tasks in the order you specify.
 
 **The interface is available only in Simplified Chinese. The Simplified Chinese official-server client for Windows is required.**
 
@@ -55,7 +55,7 @@ Use automation tools at your own risk. If MaaDNA detects an anti-cheat warning, 
 
 ## Installation
 
-Download the ZIP archive you need from the [GitHub releases page](https://github.com/Mr-Quin/dna-autopilot/releases). If there are no releases yet, [build from source](#building-from-source).
+Download the ZIP archive you need from the [GitHub releases page](https://github.com/Mr-Quin/MaaDNA/releases). If there are no releases yet, [build from source](#building-from-source).
 
 - `MaaDNA-win-x86_64-<version>.zip` is for Windows. Extract it into an empty folder, right-click `MaaDNA.exe`, and select 以管理员身份运行 (Run as administrator). The program is unsigned. If Windows displays a warning on first launch, click 更多信息 → 仍要运行 (More info → Run anyway).
 - `MaaDNA-macos-arm64-<version>.zip` is for Macs with Apple silicon. The game cannot run on a Mac, so the Mac version supports only [remote control](#remote-control).
@@ -353,7 +353,7 @@ This project is for learning and personal use only. Using this tool may result i
 
 ## Origin and license
 
-[DNA Autopilot](https://github.com/Mr-Quin/dna-autopilot) is based on [BnanZ0/ok-duet-night-abyss](https://github.com/BnanZ0/ok-duet-night-abyss) v1.6.8, has since been rewritten, and is maintained independently. The two projects are not affiliated. Do not report issues with this project to the original author.
+[MaaDNA](https://github.com/Mr-Quin/MaaDNA) is based on [BnanZ0/ok-duet-night-abyss](https://github.com/BnanZ0/ok-duet-night-abyss) v1.6.8, has since been rewritten, and is maintained independently. The two projects are not affiliated. Do not report issues with this project to the original author.
 
 Thanks to the original project author and all contributors. The core auto-fishing logic was written by @无敌大蜜瓜 on Bilibili.
 
