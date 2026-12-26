@@ -65,6 +65,13 @@
                     }
                 },
                 {
+                    "name": "ClaimWedges",
+                    "label": "魔之匣（仅收集奖励）",
+                    "pipeline_override": {
+                        "ClaimWedges": { "enabled": true }
+                    }
+                },
+                {
                     "name": "ClaimEvents",
                     "label": "活动",
                     "pipeline_override": {
@@ -81,6 +88,7 @@
                 "ClaimForge",
                 "ClaimAchievement",
                 "ClaimGallery",
+                "ClaimWedges",
                 "ClaimEvents"
             ]
         }

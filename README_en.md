@@ -30,7 +30,7 @@ MaaDNA is still in development. For installation instructions, see [Installation
 | 沉浸式戏剧 (Immersive Theater) | Progress through 勇者征程 (Hero's Journey) one floor at a time. Open its team setup or results screen first |
 | 自动狩月人 (Auto Moon Hunter) | Run 狩月人之阶 (Moon Hunter's Steps). Each run costs a ticket. Open its team setup or results screen first |
 | 自动钓鱼 (Auto Fishing) | Cast, reel in, and play the fish automatically without 悠闲 (Leisure). Walk to a fishing spot first |
-| 领取奖励 (Claim Rewards) | Claim rewards from 历练 (Trials), 协会 (Guild), 吟游诗集 (Songbook), 声名 (Reputation), 铸造 (Forging), 成就 (Achievements), 陈列室 (Showroom), and events |
+| 领取奖励 (Claim Rewards) | Claim rewards from 历练 (Trials), 协会 (Guild), 吟游诗集 (Songbook), 声名 (Reputation), 铸造 (Forging), 成就 (Achievements), 陈列室 (Showroom), 魔之匣 (Demon Wedge collection), and events |
 | 实时辅助 (Live Helpers) | Automatically pick up items, skip roguelike dialogue, unlock mechanisms, and cast skills while you play |
 | 发送测试通知 (Send Test Notification) | Send a test message to the notification address you entered, to check that it arrives |
 | 智能体操作 (Agent Control) | Allow agents that support MCP to view the game screen and operate the game |

@@ -24,6 +24,7 @@
             "ClaimForge",
             "ClaimAchievement",
             "ClaimGallery",
+            "ClaimWedges",
             "ClaimEvents",
             "__ClaimFinish",
             "[JumpBack]SceneAnyEnterMainMenu"
@@ -86,6 +87,7 @@
                         "ClaimForge",
                         "ClaimAchievement",
                         "ClaimGallery",
+                        "ClaimWedges",
                         "ClaimEvents"
                     ]
                 }

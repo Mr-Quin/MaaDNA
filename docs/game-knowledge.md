@@ -120,7 +120,7 @@ Seen on every category unless marked otherwise.
 - **The rows under 获取途径 are links.** 命运纺锤 opens a purchase window at once, 夜航手册 and 铸造 leave the page. The scan clicks the grid only.
 - 获取途径 as worded there: 铸造（可铸造：n）; 密函：… 持有数：n; 夜航手册 Lv.n (any stage of that level); an enemy with a level, such as 浴血 精锐士官 Lv.70 (the night book stage of that name; see 夜航手册 below for the page it is on); 委托：…; 命运纺锤 (a shop); 重铸回收器概率获取 (by chance when recycling). White and event ones may list none.
 - One notch moves the grid about .219 of a row. Scroll by a distance that is not close to whole rows: with names repeating, that is the only way to tell a scroll that did nothing. The cursor hides the label under it, so the scan scrolls with the cursor between two columns.
-- 收集奖励, the gift at the bottom left of 魔之楔图鉴, opens 收集进度: rewards for the number collected, one list per category, with Space 全部领取. A ! on the main menu's 魔之匣 can come from here. 日常领奖 does not claim these.
+- 收集奖励, the gift at the bottom left of 魔之楔图鉴, opens 收集进度: rewards for the number collected, one list per category, with Space 全部领取. A ! on the main menu's 魔之匣 can come from here. It is the same window 陈列室 opens, and 日常领奖 claims both. It does not claim the stage rewards of 魔之楔任务: no unclaimed one has been seen yet.
 - 魔之匣 never shows how far a gold one has been raised past +5. That is on the equip page, see 整备 below.
 
 ## 整备 (what characters wear, and the 增幅 of gold 魔之楔)

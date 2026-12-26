@@ -465,14 +465,17 @@
         },
         "action": {
             "type": "Custom",
-            "param": { "custom_action": "TapDot" }
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "forget": ["ClaimCollectTab"] }
+            }
         },
         "post_wait_freezes": {
             "time": 300,
             "target": [60, 60, 800, 560],
             "timeout": 2500
         },
-        "next": ["ClaimGalleryPanel"],
+        "next": ["ClaimCollectPanel"],
         "post_delay": 500,
         "timeout": 5000,
         "on_error": ["ClaimPageDone"],
@@ -726,8 +729,87 @@
             }
         }
     },
-    "ClaimGalleryPanel": {
-        "desc": "已打开收集进度。盖在陈列室上面，要点右上角的叉才关得掉",
+    "ClaimWedges": {
+        "desc": "打开「魔之匣」",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [60, 240, 362, 440],
+                "custom_recognition_param": {
+                    "offset": [-34, 25],
+                    "need": ["魔之匣"],
+                    "times": 1
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "reset": ["PopupBlankClose", "PopupGotItems"] }
+            }
+        },
+        "post_delay": 1000,
+        "next": ["ClaimWedgesPage"],
+        "timeout": 8000,
+        "on_error": ["ClaimPageMissed"],
+        "focus": { "Node.Recognition.Succeeded": "领取魔之匣奖励" }
+    },
+    "ClaimWedgesPage": {
+        "desc": "已进入「魔之匣」。右边的获取途径有的会直接打开购买窗口，不要点",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InWedgeBook"] }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [130, 130, 740, 460],
+            "timeout": 2500
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ClaimWedgesProgress",
+            "ClaimBackToMenu"
+        ]
+    },
+    "ClaimWedgesProgress": {
+        "desc": "打开收集奖励",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "RedDot",
+                "roi": [125, 535, 45, 35],
+                "custom_recognition_param": {
+                    "offset": [60, 13],
+                    "need": ["收集奖励"]
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TapDot",
+                "custom_action_param": { "forget": ["ClaimCollectTab"] }
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "next": ["ClaimCollectPanel"],
+        "post_delay": 500,
+        "timeout": 5000,
+        "on_error": ["ClaimPageDone"],
+        "max_hit": 2
+    },
+    "ClaimCollectPanel": {
+        "desc": "已打开收集进度。陈列室和魔之匣用的是同一个窗口，要点右上角的叉才关得掉",
         "recognition": {
             "type": "OCR",
             "param": {
@@ -739,11 +821,11 @@
             "[JumpBack]PopupAntiCheat",
             "[JumpBack]PopupBlankClose",
             "[JumpBack]PopupGotItems",
-            "[JumpBack]ClaimGalleryTab",
-            "ClaimGalleryClose"
+            "[JumpBack]ClaimCollectTab",
+            "ClaimCollectClose"
         ]
     },
-    "ClaimGalleryTab": {
+    "ClaimCollectTab": {
         "desc": "切换收集分类",
         "recognition": {
             "type": "Custom",
@@ -765,12 +847,12 @@
             "target": [60, 60, 800, 560],
             "timeout": 2500
         },
-        "next": ["[JumpBack]PopupAntiCheat", "ClaimGalleryAll"],
+        "next": ["[JumpBack]PopupAntiCheat", "ClaimCollectAll"],
         "post_delay": 500,
         "timeout": 4000,
         "on_error": ["ClaimPageDone"]
     },
-    "ClaimGalleryAll": {
+    "ClaimCollectAll": {
         "desc": "点击「全部领取」",
         "recognition": {
             "type": "OCR",
@@ -782,7 +864,7 @@
         "action": { "type": "Click" },
         "post_delay": 1200
     },
-    "ClaimGalleryClose": {
+    "ClaimCollectClose": {
         "desc": "关闭收集进度",
         "recognition": {
             "type": "OCR",
