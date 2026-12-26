@@ -74,7 +74,7 @@ A material's tooltip lists its 获取途径, and each row links to the place it 
 
 ## Events
 
-活动 is the big tile next to 商店 on the main menu. A red badge with a white ! on the tile, on an event's list entry or on a button inside an event means something there is waiting. The list on the left scrolls, and the toggle under it switches between 限时 (timed) and 常驻 (permanent) events. A badge on the toggle's hourglass means a timed event still has one.
+活动 is the big tile next to 商店 on the main menu. A red badge with a white ! on the tile, on an event's list entry or on a button inside an event means something there is waiting. The list on the left scrolls: nine entries show at once, and there were 15 on 2026-12-26. One notch moves it about 21 px at 720p. The open entry is taller than the rest, and opening one can move the list back by most of a row, so the one below it may no longer be in view. The toggle under the list switches between 限时 (timed) and 常驻 (permanent) events. A badge on the toggle's hourglass means a timed event still has one.
 
 | Event | What it is | What clears its ! |
 |---|---|---|
@@ -89,6 +89,7 @@ A material's tooltip lists its 获取途径, and each row links to the place it 
 | 联袂演绎 / 沉浸式戏剧 | event character and 剧目票根 | spend tickets in 观剧纪念 |
 | 星耀纪念 | 星耀赠礼 gifts and 星耀硬币 | two gifts arrive a day and pile up to 24. 开启星耀赠礼 opens all of them at 3 星耀硬币 each; coins come from commissions and also buy from 星耀商店 |
 | 寻珍演练 | locked behind 世界纪游·巨阙惊锋 | |
+| 文明博弈 | goals for points, in two tabs: 常规博弈 and 挑战博弈, which gets new goals every few days | finished goals wait for 领取; Space is 全部领取 on each tab |
 | 奉香群英试, 夜莺飞往彩色的梦 | permanent (常驻 tab) | |
 
 The daily reward task (日常领奖) handles the 活动 option: 全部领取, badged buttons, and the login cards. It never taps 升华天赋, 编织, 前往, 购买 or 解锁.
@@ -119,6 +120,7 @@ Seen on every category unless marked otherwise.
 - **The rows under 获取途径 are links.** 命运纺锤 opens a purchase window at once, 夜航手册 and 铸造 leave the page. The scan clicks the grid only.
 - 获取途径 as worded there: 铸造（可铸造：n）; 密函：… 持有数：n; 夜航手册 Lv.n (any stage of that level); an enemy with a level, such as 浴血 精锐士官 Lv.70 (the night book stage of that name; see 夜航手册 below for the page it is on); 委托：…; 命运纺锤 (a shop); 重铸回收器概率获取 (by chance when recycling). White and event ones may list none.
 - One notch moves the grid about .219 of a row. Scroll by a distance that is not close to whole rows: with names repeating, that is the only way to tell a scroll that did nothing. The cursor hides the label under it, so the scan scrolls with the cursor between two columns.
+- 收集奖励, the gift at the bottom left of 魔之楔图鉴, opens 收集进度: rewards for the number collected, one list per category, with Space 全部领取. A ! on the main menu's 魔之匣 can come from here. 日常领奖 does not claim these.
 - 魔之匣 never shows how far a gold one has been raised past +5. That is on the equip page, see 整备 below.
 
 ## 整备 (what characters wear, and the 增幅 of gold 魔之楔)

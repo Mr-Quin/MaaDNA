@@ -234,8 +234,9 @@ class RedDotTest(Case):
         for text in ('', '升华天赋', '编织一次', '开启星耀赠礼', '前往领取', '购买奖励', '自选奖励'):
             self.items = [word(text, 624, 349)] if text else []
             self.assertIsNone(self.find(with_dot(674, 335), json.dumps({**param, 'badge': False})), text)
-        self.items = [word('领取', 624, 349)]
-        self.assertIsNotNone(self.find(with_dot(674, 335), json.dumps({**param, 'badge': False})))
+        for text in ('领取', '挑战博弈'):
+            self.items = [word(text, 624, 349)]
+            self.assertIsNotNone(self.find(with_dot(674, 335), json.dumps({**param, 'badge': False})), text)
 
 
 class TapDotTest(Case):
