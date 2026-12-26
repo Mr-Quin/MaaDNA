@@ -11,6 +11,7 @@ def register(server, data):
     server.register_custom_action('LiftStop', screen.LiftStop())
     server.register_custom_action('StopQueue', screen.StopQueue())
     server.register_custom_action('TestNotice', notify.TestNotice())
+    server.register_custom_action('AskLogin', notify.AskLogin())
     server.register_custom_action('ServeAgent', session.ServeAgent(data))
     server.register_custom_recognition('RedDot', claim.RedDot())
     server.register_custom_action('Forget', claim.Forget())

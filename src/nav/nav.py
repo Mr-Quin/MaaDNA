@@ -32,14 +32,15 @@ class State:
 
 
 class Nav:
-    def __init__(self, backend, log=None, cache_path=None, tell=None):
+    def __init__(self, backend, log=None, cache_path=None, tell=None, sign_in=None):
         """tell 用来告诉用户要等什么，默认只记日志。
 
+        sign_in 在游戏停在登录界面时调用，等到用户登录才返回，等不到时抛出 NavError。不给时只等一会儿。
         cache_path：跨导航保存数据的文件，比如夜航手册各等级的行名，省掉每次把列表滚到顶部。
         """
         self.b = backend
         self.log = log or (lambda msg: None)
-        self.tell = tell
+        self.tell, self.sign_in = tell, sign_in
         self.cache_path = cache_path
         self.atlas = S.load_atlas()
 
@@ -49,7 +50,7 @@ class Nav:
 
     def go(self, target, max_steps=40):
         """从任意界面到达 target；做不到时抛出 NavError。"""
-        nav = Navigator(self.b, target, log=self.log, atlas=self.atlas, cache_path=self.cache_path, tell=self.tell)
+        nav = Navigator(self.b, target, log=self.log, atlas=self.atlas, cache_path=self.cache_path, tell=self.tell, sign_in=self.sign_in)
         if not nav.run(max_steps=max_steps):
             raise NavError('未能打开%s，请手动返回大世界后重试' % target)
 

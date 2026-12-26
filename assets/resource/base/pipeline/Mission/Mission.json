@@ -38,7 +38,7 @@
     },
     "NightbookMain": {
         "desc": "夜航手册",
-        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "NightbookPlay"]
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "NightbookPlay"]
     },
     "NightbookPlay": {
         "desc": "夜航手册结束",
@@ -56,7 +56,7 @@
     },
     "CommissionMain": {
         "desc": "委托",
-        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "CommissionPlay"]
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "CommissionPlay"]
     },
     "CommissionPlay": {
         "desc": "委托结束",
@@ -74,7 +74,7 @@
     },
     "LettersMain": {
         "desc": "委托密函",
-        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "LettersPlay"]
+        "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "LettersPlay"]
     },
     "LettersPlay": {
         "desc": "委托密函结束",
@@ -92,6 +92,18 @@
             "使用密函": "游戏内顺序",
             "名称": ""
         }
+    },
+    "__MissionUnread": {
+        "desc": "画面暂时无法识别。游戏正在启动时按 Esc 会退出游戏，所以多看几次再开始",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["unknown"] }
+            }
+        },
+        "post_delay": 1000,
+        "max_hit": 3
     },
     "__MissionLeaveTitle": {
         "desc": "等待进入游戏",

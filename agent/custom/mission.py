@@ -83,7 +83,22 @@ class LeaveRun(CustomAction):
 def navigator(context, dev, data):
     folder = os.path.join(data, 'config')
     os.makedirs(folder, exist_ok=True)
-    return Nav(dev, log=dev.log, cache_path=os.path.join(folder, 'nav_cache.json'), tell=lambda text: say(context, text))
+    return Nav(
+        dev,
+        log=dev.log,
+        cache_path=os.path.join(folder, 'nav_cache.json'),
+        tell=lambda text: say(context, text),
+        sign_in=lambda: sign_in(context, dev),
+    )
+
+
+def sign_in(context, dev):
+    """提醒用户登录并等到进入大世界，由流水线完成。"""
+    ended = context.run_task('SceneAnyEnterWorld')
+    # 用户停止任务时 run_task 也会正常返回
+    dev.check_running()
+    if not (ended and ended.status.succeeded):
+        raise NavError('未能进入游戏，请手动登录后重新运行任务')
 
 
 class PlayMission(CustomAction):

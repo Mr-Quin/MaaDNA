@@ -252,7 +252,9 @@ def classify(scr, atlas):
 @graph.detector(1)
 def detect_boot(scr, atlas):
     version = scr.find(T.BOOT_VERSION, (0, 0.9, 0.4, 1))
-    if not (version or scr.has_any(T.BOOT_MARKERS)):
+    # 登录界面的背景一直在动，经常读不到版本号
+    login = scr.find(T.LOGIN, (0.45, 0.87, 0.55, 0.93), exact=True)
+    if not (version or login or scr.has_any(T.BOOT_MARKERS)):
         return None
     buttons = [i for b in T.BOOT_DIALOG_BUTTONS for i in scr.find(b, (0.2, 0.3, 0.8, 0.85), exact=True)]
     if buttons:
@@ -261,7 +263,8 @@ def detect_boot(scr, atlas):
     enter = scr.find(T.TITLE_ENTER)
     if enter:
         return 'title', {'enter': enter[0]}
-    return 'boot', {'login': bool(scr.find(T.LOGIN, (0.3, 0.8, 0.7, 1), exact=True))}
+    form = [i for word in T.LOGIN_FORM for i in scr.find(word, (0.2, 0.2, 0.8, 0.8))]
+    return 'boot', {'login': bool(login or form)}
 
 
 # 领奖弹窗盖在别的界面上，Esc 关不掉，要点空白处

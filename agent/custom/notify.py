@@ -74,3 +74,22 @@ class TestNotice(CustomAction):
             why = send(record.address, 'MaaDNA', '这是一条测试通知')
         say(context, f'测试通知发送失败：{why}' if why else '测试通知已发送，请在接收通知的设备上查看')
         return not why
+
+
+class AskLogin(CustomAction):
+    """请用户登录游戏。用户可能不在电脑前，所以不等运行结束就发通知。已经提醒过时返回失败。"""
+
+    TEXT = '游戏需要登录。请在 10 分钟内手动登录，登录后任务会自动继续'
+
+    def __init__(self):
+        super().__init__()
+        self.asked = False
+
+    def run(self, context, argv):
+        if self.asked:
+            return False
+        self.asked = True
+        say(context, self.TEXT, display=['log', 'dialog', 'notification'])
+        if record.address and (why := send(record.address, 'MaaDNA', self.TEXT)):
+            say(context, f'登录提醒发送失败：{why}')
+        return True

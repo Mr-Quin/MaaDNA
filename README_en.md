@@ -141,6 +141,8 @@ You can also set a trigger time in Windows Task Scheduler, select `MaaDNA.exe` a
 
 Enter an address in 设置 → 任务设置 → 通知 → 通知地址 (Settings → Task settings → Notification → Notification address), and the app sends each task's result there when the task list ends. Leave it empty to send nothing. Nothing is sent when you stop the list yourself, but a stop caused by an anti-cheat message is sent. The message holds task names, start and end times, results, and each task's last log message. It never holds screenshots or account information.
 
+If the game is waiting at the sign-in screen during a run, the app tells you right away: a dialog in the main window, a system notification, and a message to the notification address if you entered one. It waits about 10 minutes and carries on once you have signed in. If nobody signs in, the task fails, and later tasks in the same run neither remind you again nor wait that long.
+
 This works with ntfy, Bark, ServerChan, Discord, and similar services. If the address contains `{title}` and `{message}`, the app fills them in and opens it, for example `https://api.day.app/<key>/{title}/{message}`. Otherwise, it sends plain text by POST, which suits ntfy, for example `https://ntfy.sh/<topic>`. For Discord, create a webhook in the channel's settings and paste its address unchanged. The app recognizes it, and cuts messages at Discord's limit of 2,000 characters. Run 发送测试通知, under 工具 (Tools) in 添加任务 (Add task), to check it. Treat the address like a password and do not share it. The app's debug logs contain it.
 
 ### Checking on a run and stopping it remotely

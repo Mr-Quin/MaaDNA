@@ -174,6 +174,9 @@ def on_boot(nav, scr, info):
     # 启动画面之间的黑屏和进游戏前的加载画面都认不出，要等，不能按 Esc
     nav.state['loading'] = True
     if info['login']:
+        if nav.sign_in:
+            nav.sign_in()
+            return False
         nav.state['login_waits'] = nav.state.get('login_waits', 0) + 1
         if nav.state['login_waits'] > MAX_LOGIN_WAITS:
             raise NavError('等待登录超时，请手动登录游戏。')

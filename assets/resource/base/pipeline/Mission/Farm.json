@@ -79,6 +79,8 @@
                         "__SceneLeaveRun",
                         "__SceneTitle",
                         "__SceneLogin",
+                        "__SceneLoginAsk",
+                        "__SceneLoginWait",
                         "__SceneCloseMenu",
                         "__SceneCloseWindow",
                         "__SceneStuck",

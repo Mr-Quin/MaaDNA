@@ -61,11 +61,12 @@ class SentInputs:
 class Navigator:
     """一次导航。"""
 
-    def __init__(self, backend, target, atlas, log=None, cache_path=None, tell=None):
+    def __init__(self, backend, target, atlas, log=None, cache_path=None, tell=None, sign_in=None):
         self.b = SentInputs(backend)
         self.goal, self.route = target.goal(), target.route()
         self.log = log or (lambda msg: None)
         self.tell = tell or self.log
+        self.sign_in = sign_in
         self.atlas = atlas
         self.cache_path = cache_path
         self.cache = self._load_cache()

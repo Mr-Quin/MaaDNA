@@ -15,6 +15,9 @@
             "__SceneNeedsRestart",
             "__SceneBootDialog",
             "[JumpBack]__SceneLogin",
+            "[JumpBack]__SceneLoginAsk",
+            "[JumpBack]__SceneLoginWait",
+            "__SceneLoginNeeded",
             "[JumpBack]__SceneCloseMenu",
             "[JumpBack]__SceneBoot",
             "[JumpBack]__SceneLoading",
@@ -38,6 +41,9 @@
             "__SceneNeedsRestart",
             "__SceneBootDialog",
             "[JumpBack]__SceneLogin",
+            "[JumpBack]__SceneLoginAsk",
+            "[JumpBack]__SceneLoginWait",
+            "__SceneLoginNeeded",
             "[JumpBack]__SceneCloseMenu",
             "[JumpBack]__SceneBoot",
             "[JumpBack]__SceneLoading",
@@ -149,56 +155,60 @@
         "focus": { "Node.Recognition.Succeeded": "游戏启动时出现弹窗，请手动处理后重新运行任务" }
     },
     "__SceneLogin": {
-        "desc": "出现登录窗口。自动登录时它只会一闪而过，等一会儿再看",
+        "desc": "等待自动登录。约半分钟",
         "recognition": {
-            "type": "And",
+            "type": "Custom",
             "param": {
-                "all_of": [
-                    "InBoot",
-                    {
-                        "recognition": "OCR",
-                        "expected": [
-                            "验证码",
-                            "邮箱",
-                            "密码",
-                            "(?i)email"
-                        ],
-                        "roi": [256, 144, 768, 432]
-                    }
-                ]
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["boot"], "where": { "login": true } }
             }
         },
         "post_delay": 5000,
-        "next": ["__SceneLoginStill", "__SceneLoginGone"],
         "max_hit": 5
     },
-    "__SceneLoginStill": {
+    "__SceneLoginAsk": {
+        "desc": "提醒用户登录。一次运行只提醒一次，之后的任务不再等待",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["boot"], "where": { "login": true } }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "AskLogin" }
+        },
+        "max_hit": 1,
+        "on_error": ["__SceneLoginNeeded"]
+    },
+    "__SceneLoginWait": {
+        "desc": "等待用户登录。约十分钟",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["boot"], "where": { "login": true } }
+            }
+        },
+        "post_delay": 5000,
+        "max_hit": 100
+    },
+    "__SceneLoginNeeded": {
         "desc": "需要手动登录",
         "recognition": {
-            "type": "And",
+            "type": "Custom",
             "param": {
-                "all_of": [
-                    "InBoot",
-                    {
-                        "recognition": "OCR",
-                        "expected": [
-                            "验证码",
-                            "邮箱",
-                            "密码",
-                            "(?i)email"
-                        ],
-                        "roi": [256, 144, 768, 432]
-                    }
-                ]
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["boot"], "where": { "login": true } }
             }
         },
         "action": {
             "type": "Custom",
             "param": { "custom_action": "Fail" }
         },
-        "focus": { "Node.Recognition.Succeeded": "请先手动登录游戏，然后重新运行任务" }
+        "focus": { "Node.Recognition.Succeeded": "游戏尚未登录，任务已停止。请手动登录游戏，然后重新运行任务" }
     },
-    "__SceneLoginGone": { "desc": "已自动登录" },
     "__SceneCloseMenu": {
         "desc": "按 Esc 关闭当前界面",
         "recognition": {

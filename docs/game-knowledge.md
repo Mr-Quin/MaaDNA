@@ -2,6 +2,15 @@
 
 What the game does and where things live in its UI, gathered by playing it through the automation. It is the reference for features that read or act on account state (inventory, shops, events). Coordinates are client pixels at 2560×1440.
 
+## Signing in
+
+When the game is not signed in, it stops at a title screen with 「登录」 at the bottom centre (0.499, 0.903) where 「点击进入游戏」 normally is. Seen on the global server:
+
+- The form (email and one-time code, password, or another account) is a window of its own, `PcUsdkexe.exe` with class `OverseasLoginWnd`. A capture of the game window never shows it, only the 「登录」 behind it.
+- The background is a moving film, so the version number at the bottom left is unreadable in about half the frames, and 「登录」 is now and then read as two words or not at all. One frame without it does not mean the player has signed in.
+
+Guessed: other servers may draw the form inside the game, with 验证码, 邮箱 or 密码 on it.
+
 ## Currencies
 
 | Currency | Kind | Buys |

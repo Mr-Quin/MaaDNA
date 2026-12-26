@@ -1,6 +1,6 @@
 # 导航层的纯逻辑测试：用假后端记录导航器做出的动作，不需要截图和 OCR
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -310,6 +310,12 @@ class TestStartingTheGame(unittest.TestCase):
             self.assertIsNone(H.on_boot(nav, screen(), info))
             self.assertEqual(backend.actions, [])
 
+    def test_the_login_screen_is_known_without_its_version(self):
+        self.assertEqual(self.classify(('登录', 0.499, 0.903)), ('boot', {'login': True}))
+        self.assertEqual(self.classify(('请输入邮箱', 0.5, 0.4), self.VERSION), ('boot', {'login': True}))
+        self.assertEqual(self.classify(('检查更新中·', 0.5, 0.9), self.VERSION), ('boot', {'login': False}))
+        self.assertNotEqual(self.classify(('登录', 0.5, 0.5))[0], 'boot')
+
     def test_a_blank_frame_while_starting_is_waited_on(self):
         nav, backend = navigator(World())
         H.on_boot(nav, screen(), {'login': False})
@@ -369,6 +375,13 @@ class TestStartingTheGame(unittest.TestCase):
         with self.assertRaisesRegex(NavError, '手动登录'):
             for _ in range(H.MAX_LOGIN_WAITS + 1):
                 H.on_boot(nav, screen(), {'login': True})
+
+    def test_the_agent_gets_the_user_to_sign_in(self):
+        nav, backend = navigator(World())
+        nav.sign_in = Mock()
+        self.assertFalse(H.on_boot(nav, screen(), {'login': True}))
+        nav.sign_in.assert_called_once_with()
+        self.assertEqual(backend.actions, [])
 
     def test_a_dialog_while_starting_is_left_to_the_user(self):
         found, info = self.classify(
