@@ -80,6 +80,8 @@ def steps(recipe):
 def letters_left(name, recipes):
     """这把武器的密函还能补上几样东西，0 是不用再刷。没有读到、没读全或者数字和按钮对不上时返回 None。"""
     recipe = recipe_for(name, recipes)
+    if recipe and recipe.get('making'):
+        return 0
     if not recipe or recipe['ready'] is None or not parts(recipe) or not (recipe['ready'] or lacking(recipe)):
         return None
     return steps(recipe)

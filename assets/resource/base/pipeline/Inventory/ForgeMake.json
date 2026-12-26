@@ -1,0 +1,374 @@
+{
+    "$comment": "铸造材料已齐的武器。每一帧该走哪个节点由 src/inventory/smith.py 决定。只有 ForgePay 会真的开始铸造，「加速铸造」不点。",
+    "ForgeMakeMain": {
+        "desc": "铸造武器",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ForgeMakeStart",
+            "[JumpBack]SceneAnyEnterForge"
+        ]
+    },
+    "ForgeMakeStart": {
+        "desc": "已打开铸造列表",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InForge"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartMaking"
+            }
+        },
+        "attach": {
+            "铸造": false,
+            "指定": false,
+            "名称": "",
+            "最多铸造": "5"
+        },
+        "next": [
+            "ForgeMakeLoop"
+        ]
+    },
+    "ForgeMakeLoop": {
+        "desc": "查看可以铸造的武器",
+        "timeout": 20000,
+        "rate_limit": 100,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ForgeMakeTab",
+            "ForgeMakeTop",
+            "ForgeMakeOpen",
+            "ForgeMakeCancel",
+            "ForgePay",
+            "ForgeMakeMade",
+            "ForgeMakeClose",
+            "ForgeMakeScroll",
+            "ForgeMakeNext",
+            "ForgeMakeFinish",
+            "ForgeMakeStop",
+            "[JumpBack]PopupLettersRefreshed"
+        ],
+        "on_error": [
+            "ForgeMakeLost"
+        ]
+    },
+    "ForgeMakeTab": {
+        "desc": "切换到武器",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "tab"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "max_hit": 20
+    },
+    "ForgeMakeTop": {
+        "desc": "回到列表顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "top"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    345,
+                    360,
+                    2,
+                    2
+                ],
+                "dy": 1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "repeat": 12,
+        "repeat_delay": 60,
+        "max_hit": 20
+    },
+    "ForgeMakeOpen": {
+        "desc": "打开铸造确认窗口",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "open"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "max_hit": 300
+    },
+    "ForgeMakeCancel": {
+        "desc": "已核对，取消铸造",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "cancel"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "max_hit": 100
+    },
+    "__ForgePayTitle": {
+        "desc": "铸造确认窗口的标题",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    307,
+                    266,
+                    205,
+                    40
+                ],
+                "expected": [
+                    "铸造确认"
+                ]
+            }
+        }
+    },
+    "__ForgePayButton": {
+        "desc": "铸造确认窗口的「确定」按钮",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    650,
+                    396,
+                    240,
+                    43
+                ],
+                "expected": [
+                    "^确定$"
+                ]
+            }
+        }
+    },
+    "__ForgePayStep": {
+        "desc": "武器名称和数量已核对",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "pay"
+                }
+            }
+        }
+    },
+    "ForgePay": {
+        "desc": "确定铸造",
+        "enabled": false,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__ForgePayTitle",
+                    "__ForgePayButton",
+                    "__ForgePayStep"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "ForgeMakeLoop"
+        ]
+    },
+    "ForgeMakeMade": {
+        "desc": "已显示为正在铸造",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "made"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "WeaponMade"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "ForgeMakeLoop"
+        ]
+    },
+    "ForgeMakeClose": {
+        "desc": "关闭材料说明",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "close"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 300,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "max_hit": 50
+    },
+    "ForgeMakeScroll": {
+        "desc": "向下翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "scroll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    345,
+                    360,
+                    2,
+                    2
+                ],
+                "dy": -1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 450,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "max_hit": 150
+    },
+    "ForgeMakeNext": {
+        "desc": "列表已看完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "next"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "ForgeMakeLoop"
+        ]
+    },
+    "ForgeMakeFinish": {
+        "desc": "武器已处理完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "MakingDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "ForgeMakeStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "MakingDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": []
+    },
+    "ForgeMakeLost": {
+        "desc": "铸造页长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在铸造页长时间没有进展，任务已停止。请返回大世界后重试，并确认是否有武器已开始铸造"
+        }
+    }
+}

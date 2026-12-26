@@ -6,7 +6,7 @@
 
 "weapon_recipes" 和 "material_recipes" 是「铸造」页的配方，items 是列表：
     {"name": "薄暮契约", "batch": 1, "plans": 设计稿数量或 "unlimited", "owned": 0, "coins": 280000, "ready": 能不能铸造,
-     "costs": [{"have": 6, "need": 1, "name": 材料名称, "from": [获取途径]}]}，材料名称只有不够的才会读。
+     "making": true（只有正在铸造或待领取的才写）, "costs": [{"have": 6, "need": 1, "name": 材料名称, "from": [获取途径]}]}，材料名称只有不够的才会读。
 
 "wedge_ranks" 是金色魔之楔的增幅，按适用类型分组读，几个同名的里记最高的，rank 是亮了几个菱形：
     {"group": "雷", "name": "契约者之炽灼·昂扬", "color": "金", "kind": "角色，雷属性", "rank": 5}
@@ -85,6 +85,37 @@ class Store:
         costs = next((r['costs'] for r in self.items(section) if r['name'] == name), [])
         cost = costs[n] if n < len(costs) else {}
         return {'name': cost['name'], 'from': cost['from']} if cost.get('name') and cost['need'] == need else None
+
+    def making(self, section, name):
+        """开始铸造以后记下来，用掉的共用材料也从其他配方里减去。"""
+        recipes = self.items(section)
+        made = next((r for r in recipes if r['name'] == name), None)
+        if not made:
+            return
+        used = {c['name']: c['need'] for c in made['costs'] if c.get('name') and (c['need'] or 0) > 1}
+        for recipe in recipes:
+            shared = [c for c in recipe['costs'] if c.get('name') in used and None not in (c['have'], c['need']) and recipe is not made]
+            for cost in shared:
+                cost['have'] = max(0, cost['have'] - used[cost['name']])
+            if recipe['ready'] and any(c['have'] < c['need'] for c in shared):
+                recipe['ready'] = False
+        if isinstance(made['plans'], int):
+            made['plans'] = max(0, made['plans'] - 1)
+        made.update(ready=None, making=True)
+        self.save()
+
+    def grown(self, name, level):
+        """解锁追忆或溯源以后，把两份清单里这个角色改成已拥有和新的等级。
+
+        有第七根源的角色到第六还没有满级，所以 finished 以商店里的为准。
+        """
+        listed = [i for i in self.items('roster') if i['kind'] == '角色' and i['name'] == name]
+        if offer := self.items('characters').get(name):
+            listed.append(offer)
+        for item in listed:
+            item.update(owned=True, level=max(level, item['level'] or 0))
+        if listed:
+            self.save()
 
     def bought(self, section, name, count, clues, held, left):
         """买完并核对过持有数以后记下来。clues 是用掉的线索，left 是剩下的。"""

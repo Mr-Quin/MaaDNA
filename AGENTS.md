@@ -4,7 +4,7 @@ Automation for 二重螺旋 (Duet Night Abyss) on MaaFramework. Players run it i
 
 ## Guardrails
 
-- **Spending goes through one node.** `LetterPay` spends 委托密函线索 inside limits the player set. Everything else reads, claims free rewards or plays. 月石, 月石晶胚 and real money are the player's alone. `tools/check.py` holds this line; keep it passing rather than loosening it.
+- **Spending goes through four nodes.** `LetterPay` spends 委托密函线索 inside limits the player set, `ForgePay` crafts a weapon, `RecallPay` unlocks a character and `SourcePay` a 溯源 level up to the sixth. Each is disabled until the player picks the option that spends, and clicks only when a title, a button and the agent's own check agree. Everything else reads, claims free rewards or plays. 月石, 月石晶胚, 加速铸造 and real money are the player's alone. `tools/check.py` holds this line in `PAYS`; keep it passing rather than loosening it.
 - **Space buys.** In the shop, Space is bound to 购买. Use clicks and Esc there.
 - **Anti-cheat stops everything.** `[JumpBack]PopupAntiCheat` comes first in every `next` that leads to native input. The latch it sets is lifted by the player only.
 - **The account stays private.** Frames, UID, player names and chat live in the runtime folders (`config/ inventory/ traces/ recordings/ debug/`), which git ignores. `.github/check_repo.py` checks the rest.

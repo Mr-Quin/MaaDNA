@@ -339,6 +339,8 @@ RECIPES = [('名称', 'name'), ('分类', ''), ('已拥有', 'tell num'), ('设�
 
 
 def ready_text(recipe):
+    if recipe.get('making'):
+        return '正在铸造或待领取'
     return UNREAD if recipe.get('ready') is None else '可铸造' if recipe['ready'] else '<span class="dim">不可铸造</span>'
 
 
@@ -347,7 +349,7 @@ def recipe_rows(data):
     for name, category in (('weapon_recipes', '武器'), ('material_recipes', '材料')):
         for r in section(data, name).get('items') or []:
             states = [s for s in held_states(r['owned']) if s != 'dup']
-            states += ['unread' if r['ready'] is None else 'craft' if r['ready'] else 'short']
+            states += [] if r.get('making') else ['unread' if r['ready'] is None else 'craft' if r['ready'] else 'short']
             plans = '无限' if r['plans'] == 'unlimited' else text(r['plans'])
             cells = [text(r['name']), category, text(r['owned']), plans, ready_text(r), missing(r, category)]
             rows.append(row(states, cells, category, part='weapons' if category == '武器' else 'materials', name=r['name']))

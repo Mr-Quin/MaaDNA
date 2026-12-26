@@ -22,7 +22,7 @@ from src.session.session import Session
 from src.session.tools import Tools
 
 START_WAIT = 20
-NO_PAYING = {'LetterPay': {'enabled': False}}
+NO_PAYING = {name: {'enabled': False} for name in ('LetterPay', 'ForgePay', 'RecallPay', 'SourcePay')}
 
 
 class Scanner(ContextEventSink):

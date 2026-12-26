@@ -3,7 +3,7 @@
         {
             "name": "Daily",
             "label": "日常",
-            "description": "依次运行委托密函、刷取魔之楔和领取奖励。如需挑战固定关卡，请勾选「夜航手册」。",
+            "description": "依次运行委托密函、刷取魔之楔和领取奖励。如需挑战固定关卡、铸造材料已齐的武器或解锁角色，请勾选对应的任务。",
             "task": [
                 {
                     "name": "Letters",
@@ -13,7 +13,10 @@
                     "name": "Farm",
                     "enabled": true,
                     "option": {
-                        "FarmCount": { "rounds": "20", "runs": "1" }
+                        "FarmCount": {
+                            "rounds": "20",
+                            "runs": "1"
+                        }
                     }
                 },
                 {
@@ -23,6 +26,20 @@
                 {
                     "name": "Claim",
                     "enabled": true
+                },
+                {
+                    "name": "ForgeMake",
+                    "enabled": false,
+                    "option": {
+                        "ForgeMakeMode": "直接铸造"
+                    }
+                },
+                {
+                    "name": "Unlock",
+                    "enabled": false,
+                    "option": {
+                        "UnlockMode": "直接解锁"
+                    }
                 }
             ]
         },

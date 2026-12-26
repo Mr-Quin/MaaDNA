@@ -139,7 +139,7 @@ class LettersRead(CustomAction):
             unowned = [n for n, f in errand.found.get('weapons', {}).items() if f['owned'] is False]
             missing = {n: left for n in unowned if (left := craft.letters_left(n, recipes)) is not None}
             if done := [n for n, left in missing.items() if left == 0]:
-                say(context, f'设计稿和专用部件已齐，不再购买密函：{"、".join(done)}')
+                say(context, f'设计稿和专用部件已齐，或正在铸造、待领取，不再购买密函：{"、".join(done)}')
             rules = {'new_only': desk.new_only, 'missing': missing}
             orders = plan(errand.found, errand.limits, errand.clues, **rules)
             errand.buy(orders)

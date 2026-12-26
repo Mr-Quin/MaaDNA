@@ -1,0 +1,591 @@
+{
+    "$comment": "解锁角色的追忆和溯源。每一帧该走哪个节点由 src/inventory/unlock.py 决定。只有 RecallPay 和 SourcePay 会用掉思绪片段，不解锁第七根源。",
+    "UnlockMain": {
+        "desc": "解锁角色和溯源",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "UnlockStart",
+            "[JumpBack]SceneAnyEnterLoadout"
+        ]
+    },
+    "UnlockStart": {
+        "desc": "已打开「整备」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InLoadout"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartUnlock"
+            }
+        },
+        "attach": {
+            "解锁": false,
+            "追忆": false,
+            "溯源": false
+        },
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockLoop": {
+        "desc": "查看有「!」的角色",
+        "timeout": 40000,
+        "rate_limit": 100,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "UnlockStats",
+            "UnlockTop",
+            "UnlockTopped",
+            "UnlockPick",
+            "UnlockLook",
+            "UnlockSource",
+            "UnlockNode",
+            "RecallPay",
+            "UnlockPortrait",
+            "UnlockRecalled",
+            "SourcePay",
+            "UnlockGrown",
+            "UnlockAlready",
+            "UnlockSpare",
+            "UnlockBack",
+            "UnlockLeave",
+            "UnlockScroll",
+            "UnlockFinish",
+            "UnlockStop",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems"
+        ],
+        "on_error": [
+            "UnlockLost"
+        ]
+    },
+    "UnlockStats": {
+        "desc": "切换到「属性」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "stats"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 400,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 200
+    },
+    "UnlockTop": {
+        "desc": "回到角色列表顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "top"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    54,
+                    360,
+                    2,
+                    2
+                ],
+                "dy": 1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "UnlockLoop"
+        ],
+        "repeat": 6,
+        "repeat_delay": 60,
+        "max_hit": 20
+    },
+    "UnlockTopped": {
+        "desc": "已回到顶部",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "topped"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockPick": {
+        "desc": "选择有「!」的角色",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "pick"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 300
+    },
+    "UnlockLook": {
+        "desc": "已选中角色",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "look"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockSource": {
+        "desc": "打开「溯源」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "source"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 800,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 200
+    },
+    "UnlockNode": {
+        "desc": "查看下一个根源",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "node"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 600
+    },
+    "__RecallPayTitle": {
+        "desc": "整备界面的标题",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    51,
+                    0,
+                    77,
+                    36
+                ],
+                "expected": [
+                    "整备"
+                ]
+            }
+        }
+    },
+    "__RecallPayButton": {
+        "desc": "「追忆」按钮",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1100,
+                    583,
+                    142,
+                    43
+                ],
+                "expected": [
+                    "追忆"
+                ]
+            }
+        }
+    },
+    "__RecallPayStep": {
+        "desc": "思绪片段已核对",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "recall"
+                }
+            }
+        }
+    },
+    "RecallPay": {
+        "desc": "解锁角色",
+        "enabled": false,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__RecallPayTitle",
+                    "__RecallPayButton",
+                    "__RecallPayStep"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockPortrait": {
+        "desc": "关闭获得角色后的立绘",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "portrait"
+                }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 27
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 200
+    },
+    "UnlockRecalled": {
+        "desc": "已显示为拥有的角色",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "recalled"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Unlocked"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "__SourcePayTitle": {
+        "desc": "第一到第六根源的说明",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1024,
+                    72,
+                    180,
+                    34
+                ],
+                "only_rec": true,
+                "expected": [
+                    "^第[一二三四五六]根源$"
+                ]
+            }
+        }
+    },
+    "__SourcePayButton": {
+        "desc": "根源的「解锁」按钮",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1040,
+                    665,
+                    140,
+                    42
+                ],
+                "expected": [
+                    "^解锁$"
+                ]
+            }
+        }
+    },
+    "__SourcePayStep": {
+        "desc": "根源和思绪片段已核对",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "unlock"
+                }
+            }
+        }
+    },
+    "SourcePay": {
+        "desc": "解锁根源",
+        "enabled": false,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__SourcePayTitle",
+                    "__SourcePayButton",
+                    "__SourcePayStep"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockGrown": {
+        "desc": "根源已显示为已解锁",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "unlocked"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Unlocked"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockAlready": {
+        "desc": "根源早已解锁",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "already"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockSpare": {
+        "desc": "思绪片段足够，只记录",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "spare"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockBack": {
+        "desc": "关闭根源说明",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "back"
+                }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 27
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 200
+    },
+    "UnlockLeave": {
+        "desc": "看完一个角色",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "leave"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "UnlockLoop"
+        ]
+    },
+    "UnlockScroll": {
+        "desc": "向下翻页",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "scroll"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    54,
+                    360,
+                    2,
+                    2
+                ],
+                "dy": -1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 700,
+        "next": [
+            "UnlockLoop"
+        ],
+        "max_hit": 60
+    },
+    "UnlockFinish": {
+        "desc": "角色已处理完",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "finish"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "UnlockDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    },
+    "UnlockStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "UnlockStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "UnlockDone"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": []
+    },
+    "UnlockLost": {
+        "desc": "整备界面长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在整备界面长时间没有进展，任务已停止。请返回大世界后重试，并确认角色和溯源是否已解锁"
+        }
+    }
+}

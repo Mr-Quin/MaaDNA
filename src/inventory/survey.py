@@ -36,7 +36,7 @@ class Entry:
 
     def seen(self, row):
         self.titles[row.name] += 1
-        if row.sound or not self.row.sound and unread(row) < unread(self.row):
+        if row.sound or row.making or not self.row.sound and unread(row) < unread(self.row):
             self.row = row
 
     @property
@@ -242,4 +242,5 @@ class Survey:
             'costs': costs,
             'coins': row.coins,
             'ready': None if row.contradicts else row.ready,
+            **({'making': True} if row.making else {}),
         }

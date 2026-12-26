@@ -14,7 +14,15 @@ BASE = ASSETS / 'resource' / 'base'
 REGISTER = ASSETS.parent / 'agent' / 'custom' / '__init__.py'
 LINKS = ('next', 'on_error')
 GUARD = '[JumpBack]PopupAntiCheat'
-SPENDING = re.compile('购买|兑换|充值|签约|开始铸造|加速')
+SPENDING = re.compile('购买|兑换|充值|签约|铸造确认|开始铸造|加速|追忆|根源|^\\^?解锁')
+# 会花掉东西的节点：点之前依次核对的三项，和唯一能走到它的节点
+PAYS = {
+    'LetterPay': (('__LetterPayButton', '__LetterPayTitle', '__LetterPayStep'), 'LettersLoop'),
+    'ForgePay': (('__ForgePayTitle', '__ForgePayButton', '__ForgePayStep'), 'ForgeMakeLoop'),
+    'RecallPay': (('__RecallPayTitle', '__RecallPayButton', '__RecallPayStep'), 'UnlockLoop'),
+    'SourcePay': (('__SourcePayTitle', '__SourcePayButton', '__SourcePayStep'), 'UnlockLoop'),
+}
+PAY_STEPS = {'pay', 'recall', 'unlock'}
 INPUTS = ('Click', 'LongPress', 'Swipe', 'MultiSwipe', 'ClickKey', 'LongPressKey', 'InputText', 'Scroll', 'KeyDown', 'KeyUp', 'TouchDown')
 
 
@@ -89,21 +97,32 @@ def check_nodes(nodes, where, problems):
 
 
 def check_spending(nodes, where, problems):
-    """只有 LetterPay 能点「购买」，用户没有选直接购买时它是关着的。商店里按空格等于点「购买」，所以不能按键。"""
-    pay = nodes['LetterPay']
-    if pay.get('enabled') is not False:
-        problems.append('LetterPay 要默认关闭')
-    steps = ('__LetterPayButton', '__LetterPayTitle', '__LetterPayStep')
-    if tuple(next(walk(pay, 'all_of'), ())) != steps:
-        problems.append(f'LetterPay 要依次核对 {"、".join(steps)}')
+    """只有 PAYS 里的节点能花东西，用户没有选直接购买、铸造或解锁时它们是关着的。商店里按空格等于点「购买」，所以不能按键。"""
+    checked = {part for parts, _ in PAYS.values() for part in parts}
+    for name, (parts, loop) in PAYS.items():
+        if nodes[name].get('enabled') is not False:
+            problems.append(f'{name} 要默认关闭')
+        if tuple(next(walk(nodes[name], 'all_of'), ())) != parts:
+            problems.append(f'{name} 要依次核对 {"、".join(parts)}')
+        for other, node in nodes.items():
+            for link in LINKS:
+                if other != loop and name in names(node.get(link, [])):
+                    problems.append(f'{where[other]}: {other} 不能直接走到 {name}')
+            if other != name and any(part in group for group in walk(node, 'all_of') for part in parts):
+                problems.append(f'{where[other]}: {other} 不能使用 {name} 核对的内容')
+    for part in checked:
+        if set(nodes[part]) - {'desc', 'recognition'}:
+            problems.append(f'{where[part]}: {part} 只能用来识别')
+    if any(re.search(word, '第七根源') for texts in walk(nodes['__SourcePayTitle'], 'expected') for word in texts):
+        problems.append('__SourcePayTitle 不能识别第七根源')
     for name, node in nodes.items():
-        spends = any(p.search(word) for texts in walk(node, 'expected') for word in texts for p in [SPENDING])
-        asks = 'pay' in walk(node, 'is')
-        if (spends or asks) and name not in steps:
-            problems.append(f'{where[name]}: {name} 识别的是花费货币的按钮')
-        for link in LINKS:
-            if name != 'LettersLoop' and 'LetterPay' in names(node.get(link, [])):
-                problems.append(f'{where[name]}: {name} 不能直接走到 LetterPay')
+        used = {n for link in LINKS for n in names(node.get(link, []))}
+        used |= {n for group in walk(node, 'any_of') for n in group if isinstance(n, str)}
+        problems += [f'{where[name]}: {name} 不能使用 {part}' for part in sorted(used & checked)]
+        spends = any(SPENDING.search(word) for texts in walk(node, 'expected') for word in texts)
+        asks = PAY_STEPS & {step for step in walk(node, 'is') if isinstance(step, str)}
+        if (spends or asks) and name not in checked:
+            problems.append(f'{where[name]}: {name} 识别的是会花费东西的按钮')
         if where[name] in ('Letters.json', 'Shop.json') and name.startswith(('Letter', 'Inventory', '__Shop')):
             if type_of(node, 'action') in ('ClickKey', 'LongPressKey', 'KeyDown', 'InputText'):
                 problems.append(f'{where[name]}: {name} 在商店里按键')

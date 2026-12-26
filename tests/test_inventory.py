@@ -520,6 +520,26 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(again.data['bought'][0]['count'], 5)
         self.assertEqual(again.data['clues']['at_least'], 30)
 
+    def test_a_started_weapon_uses_up_the_shared_material(self):
+        def recipe(name, *costs):
+            return {'name': name, 'plans': 1, 'owned': 0, 'ready': True, 'costs': [dict(zip(('have', 'need', 'name'), c)) for c in costs]}
+
+        store = Store(self.path)
+        both = [recipe('三角缪斯', (2, 2, '爆弹'), (1, 1, '枪管')), recipe('未来之鸽', (2, 2, '爆弹'), (1, 1, '枪管'))]
+        store.put('weapon_recipes', items=[*both, recipe('孤雏的羽迹', (None, None, '爆弹'), (2, 2, None))])
+        store.making('weapon_recipes', '三角缪斯')
+        made, other, unread = Store(self.path).items('weapon_recipes')
+        self.assertEqual((made['making'], made['ready'], made['plans']), (True, None, 0))
+        self.assertEqual((other['ready'], [c['have'] for c in other['costs']]), (False, [0, 1]))
+        self.assertEqual((unread['ready'], unread['costs'][0]['have']), (True, None))
+
+    def test_the_sixth_source_is_not_always_the_last(self):
+        store = Store(self.path)
+        store.put('characters', items={'煜明': {'owned': True, 'level': 5, 'finished': False, 'letters': 0}})
+        store.grown('煜明', 6)
+        offer = Store(self.path).items('characters')['煜明']
+        self.assertEqual((offer['level'], offer['finished']), (6, False))
+
     def test_unreadable_file_is_set_aside(self):
         os.makedirs(os.path.dirname(self.path))
         for text in ('{', json.dumps({'version': 99})):

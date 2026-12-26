@@ -16,7 +16,9 @@ TAB_Y = 0.027
 TAB_NAME = (0.1, 0.055, 0.45, 0.095)
 TITLE = (0.04, 0, 0.12, 0.05)
 
-START, PATH = '开始铸造', '铸造路径'
+START, PATH, HURRY = '开始铸造', '铸造路径', '加速铸造'
+# 铸造完成后按钮上的字
+CLAIM = '领取'
 BUTTONS = (0.48, 0.225, 0.61, 0.775)
 OWNED = re.compile(r'[拥押]有\D{0,2}(\d+)')
 NEEDS = re.compile(r'([\d.]+)([kKmM万]?)/(\d+)')
@@ -37,6 +39,11 @@ ICON_UP = 0.013
 
 # 列表下面的空白处，点它会关掉材料说明
 BLANK = (0.3, 0.9)
+# 点「开始铸造」用的横坐标。确认窗口弹出来以后，这里在「取消」和「确定」中间，多点一次也不会确认
+OPEN_X = 0.5
+
+ASK_TITLE, ASK_TEXT, ASK_BUTTONS = (0.24, 0.37, 0.4, 0.425), (0.26, 0.44, 0.74, 0.51), (0.3, 0.55, 0.7, 0.61)
+ASKED = re.compile(r'要铸造(.+?)[x×X*]\s*(\d+)\D{0,3}$')
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,8 @@ class Row:
     costs: tuple
     coins: int | None
     ready: bool | None
+    # 正在铸造或者等着领取，这时不显示材料
+    making: bool = False
 
     @property
     def sound(self):
@@ -86,19 +95,40 @@ class Tip:
 
 
 @dataclass(frozen=True)
+class Ask:
+    """「确定要铸造某某×1吗？」的窗口。没有读到的按钮是 None。"""
+
+    name: str
+    count: int | None
+    ok: tuple | None
+    cancel: tuple | None
+
+
+@dataclass(frozen=True)
 class Page:
     tab: str | None
     rows: tuple
     tip: Tip | None
+    ask: Ask | None = None
 
 
 def read_page(scr, line=None):
     """当前是「铸造」列表时返回 Page。line(范围) 把一小块画面放大再读。"""
+    if ask := read_ask(scr):
+        return Page(None, (), None, ask)
     if not scr.find('铸造', TITLE) or scr.find(PATH, (0.04, 0.16, 0.16, 0.21)):
         return None
     tab = next((t for t in TABS if scr.first(t, TAB_NAME, exact=True)), None)
     tip = read_tip(scr, line)
     return Page(tab, () if tip else tuple(read_row(scr, y, line) for y in lines(scr)), tip)
+
+
+def read_ask(scr):
+    if not scr.find('铸造确认', ASK_TITLE):
+        return None
+    said = ASKED.search(text(scr, ASK_TEXT).replace(' ', ''))
+    spot = lambda word: (at['x'], at['y']) if (at := scr.first(word, ASK_BUTTONS, exact=True)) else None
+    return Ask(tidy(said[1]) if said else '', int(said[2]) if said else None, spot('确定'), spot('取消'))
 
 
 def lines(scr):
@@ -146,15 +176,19 @@ def read_row(scr, y, line=None):
     name = title[: batch.start()] if batch else title
     plans, held = boxes(scr, y) or (None, None)
     button = plain((BUTTONS[0], y - 0.02, BUTTONS[2], y + 0.02))
+    making = HURRY in button or CLAIM in button
+    # 正在铸造的行在材料的位置显示剩余时间
+    slots = [] if making else [slot(n, y) for n in range(len(SLOTS)) if filled(scr, n, y)]
     return Row(
         name=tidy(name),
         y=y,
         batch=int(batch.group(1)) if batch else 1,
         plans=None if not plans else 0 if red(scr, plans) else ENDLESS if endless(scr, plans) else read(whole, plans),
         owned=read(owned_in, held) if held else None,
-        costs=tuple(read(cost_in, slot(n, y)) or Cost(None, None) for n in range(len(SLOTS)) if filled(scr, n, y)),
+        costs=tuple(read(cost_in, s) or Cost(None, None) for s in slots),
         coins=read(whole, around(COINS, y)),
         ready=True if START in button else False if PATH in button else None,
+        making=making,
     )
 
 

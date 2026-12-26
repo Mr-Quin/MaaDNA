@@ -65,6 +65,33 @@
                 "LetterBuyTarget",
                 "LetterBuyLimits"
             ]
+        },
+        {
+            "name": "ForgeMake",
+            "label": "铸造武器",
+            "description": "在铸造页中查找设计稿、部件和共用材料均已齐全的武器并开始铸造，会消耗这些材料和铜币。不会使用加速道具。",
+            "entry": "ForgeMakeMain",
+            "group": [
+                "Daily"
+            ],
+            "option": [
+                "ForgeMakeMode",
+                "ForgeMakeTarget",
+                "ForgeMakeCount"
+            ]
+        },
+        {
+            "name": "Unlock",
+            "label": "解锁角色和溯源",
+            "description": "查找思绪片段已足够的角色，解锁追忆（获得角色）和溯源的第一至第六根源。不会解锁需要共用材料的第七根源。",
+            "entry": "UnlockMain",
+            "group": [
+                "Daily"
+            ],
+            "option": [
+                "UnlockMode",
+                "UnlockKinds"
+            ]
         }
     ],
     "option": {
@@ -298,6 +325,160 @@
                     }
                 }
             }
+        },
+        "ForgeMakeMode": {
+            "type": "select",
+            "label": "铸造方式",
+            "default_case": "只列出计划",
+            "cases": [
+                {
+                    "name": "只列出计划",
+                    "description": "逐个打开铸造确认窗口核对，然后取消，不会铸造。"
+                },
+                {
+                    "name": "直接铸造",
+                    "description": "核对确认窗口中的武器名称后开始铸造，铸造完成后可通过「领取奖励」领取。",
+                    "pipeline_override": {
+                        "ForgeMakeStart": {
+                            "attach": {
+                                "铸造": true
+                            }
+                        },
+                        "ForgePay": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "ForgeMakeTarget": {
+            "type": "select",
+            "label": "铸造对象",
+            "default_case": "未拥有的武器",
+            "cases": [
+                {
+                    "name": "未拥有的武器",
+                    "description": "只铸造还未拥有的武器。共用材料不足时，按铸造列表的顺序铸造。"
+                },
+                {
+                    "name": "指定名称",
+                    "description": "点击选项左侧的箭头填写名称。每种武器铸造一把，包括已拥有的。",
+                    "pipeline_override": {
+                        "ForgeMakeStart": {
+                            "attach": {
+                                "指定": true
+                            }
+                        }
+                    },
+                    "option": [
+                        "ForgeMakeNames"
+                    ]
+                }
+            ]
+        },
+        "ForgeMakeNames": {
+            "type": "input",
+            "label": "指定名称",
+            "inputs": [
+                {
+                    "name": "names",
+                    "label": "名称",
+                    "description": "多个名称用顿号隔开。请填写与游戏中一致的武器名称。",
+                    "default": "",
+                    "pipeline_type": "string",
+                    "verify": "\\S",
+                    "pattern_msg": "请填写武器的名称"
+                }
+            ],
+            "pipeline_override": {
+                "ForgeMakeStart": {
+                    "attach": {
+                        "名称": "{names}"
+                    }
+                }
+            }
+        },
+        "ForgeMakeCount": {
+            "type": "input",
+            "label": "铸造上限",
+            "inputs": [
+                {
+                    "name": "most",
+                    "label": "最多铸造（把）",
+                    "default": "5",
+                    "pipeline_type": "string",
+                    "verify": "^[1-9][0-9]?$",
+                    "pattern_msg": "请输入 1 到 99 的整数"
+                }
+            ],
+            "pipeline_override": {
+                "ForgeMakeStart": {
+                    "attach": {
+                        "最多铸造": "{most}"
+                    }
+                }
+            }
+        },
+        "UnlockMode": {
+            "type": "select",
+            "label": "解锁方式",
+            "default_case": "只列出计划",
+            "cases": [
+                {
+                    "name": "只列出计划",
+                    "description": "只查看并列出可以解锁的角色和溯源，不会解锁。"
+                },
+                {
+                    "name": "直接解锁",
+                    "description": "核对思绪片段后解锁，解锁后无法撤销。",
+                    "pipeline_override": {
+                        "UnlockStart": {
+                            "attach": {
+                                "解锁": true
+                            }
+                        },
+                        "RecallPay": {
+                            "enabled": true
+                        },
+                        "SourcePay": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "UnlockKinds": {
+            "type": "checkbox",
+            "label": "解锁内容",
+            "min_count": 1,
+            "default_case": [
+                "追忆",
+                "溯源"
+            ],
+            "cases": [
+                {
+                    "name": "追忆",
+                    "label": "追忆（获得新角色）",
+                    "pipeline_override": {
+                        "UnlockStart": {
+                            "attach": {
+                                "追忆": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "溯源",
+                    "label": "溯源（第一至第六根源）",
+                    "pipeline_override": {
+                        "UnlockStart": {
+                            "attach": {
+                                "溯源": true
+                            }
+                        }
+                    }
+                }
+            ]
         }
     }
 }

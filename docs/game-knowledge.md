@@ -116,6 +116,9 @@ Each activated region has its own 声名 page; Q and E switch region. The page h
 - A row is .102 of the height: name (×10 for a batch), hammer icon with the number of 设计稿 held (∞ is unlimited, a red 0 is none), 已拥有, up to four materials as held/needed (red when short, 161.9k when large), coins, time, button. 开始铸造 starts the craft; 铸造路径 opens a read-only tree instead when something is missing. Rows that can be crafted come first.
 - A click on a material icon opens a note with its name, 持有数 and 获取途径. A click on the empty strip under the list, or a scroll, closes it. Esc closes the whole page.
 - A weapon takes one each of its own parts and 2 of a shared material, 爆弹 or 利刃药剂. The 设计稿 (hammer mark) and the parts are both among the rewards listed in that weapon's 密函 purchase window; the shared materials are crafted. So many weapons can show 开始铸造 while there is enough for only one of them. Three (棘刺绝响, 血染织羽, 权火将熄) take 50 and 5 of event materials instead.
+- 开始铸造 opens 铸造确认, 「确定要铸造X×1吗？」, with 取消 at (.397, .579) and 确定 at (.601, .578). There is no quantity to choose. After 确定 the row keeps its place, shows the time left where the third and fourth material were, and its 设计稿 count drops by one. A weapon takes 3 hours and 280,000 铜币. Other rows that needed the same shared material turn to 铸造路径 at once.
+- A weapon is listed only while at least one of its 设计稿, parts or shared material is held. When the last 爆弹 and 利刃药剂 were used, the list went from 73 weapons to 52: the 21 gone had 0 of everything.
+- 爆弹 and 利刃药剂 are crafted under 材料, one at a time, for 50,000 铜币 and rarer materials.
 - The mouse cursor is part of the captured frame and hides the number under it. The scan scrolls at x .27, between 已拥有 and the first material.
 - Material counts are read here rather than in 背包, which shows names only after a click and also sells.
 
@@ -148,6 +151,17 @@ Seen on every category unless marked otherwise.
 - Not known: what a click on an empty place in the list does. A list without any 魔之楔 below +5 therefore ends as not read.
 - 「隐藏冲突魔之楔」 at (.985, .76) hides part of the list when ticked.
 - The round button under the portraits of 整备, (.042, .847), opens 替换角色/NAME with element filters down the left. Clicking a character only looks at it. **出战 at (.85, .84) puts it in the team.** Esc goes back one page at a time.
+
+### Unlocking characters (追忆) and 溯源
+
+`src/inventory/unlock.py` does this. All of it was seen in the game.
+
+- The strip on the left is one column of every character, .1 apart. A small ! at the upper right of a portrait means its 思绪片段 are enough for 追忆 or for the next 根源. Clicking a portrait only selects it. The selected one has a white ring; the bright band behind it is no proof, because hovering shows the same band.
+- The tabs are 属性 (y .209), 技能, 溯源 (.356), 武器精通, 外观 and 资料. 溯源 shows the level reached as a numeral, with a ! when the next one is affordable. The ! on 属性 means 追忆 for a character that is not owned and levelling for one that is.
+- 属性 of a character that is not owned has a yellow 追忆 button at (.927, .84) with n/30 beside it. Owned ones have 出战 there. **追忆 acts at once.** A full screen portrait with the name follows; Esc closes it and the character is owned, at Lv.1.
+- 溯源 shows seven nodes. A click opens a panel on the right with 第N根源, the cost n/30 and 解锁. **解锁 acts at once.** The button then reads 已解锁 and Esc closes the panel. While the panel is open the nodes sit .26 further left.
+- The text detector splits 第一根源 into 第 and 根源, since 一 is so thin. Read the title as a single line (`only_rec`).
+- The seventh node also needs the materials listed under 第七根源 and character level 80.
 
 ## 陈列室 (which characters and weapons exist)
 

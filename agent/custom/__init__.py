@@ -1,4 +1,4 @@
-from custom import assist, claim, collect, farm, forge, inventory, mission, notify, play, report, screen, session
+from custom import assist, claim, collect, farm, forge, inventory, mission, notify, play, report, screen, session, unlock
 
 
 def register(server, data):
@@ -45,6 +45,13 @@ def register(server, data):
     server.register_custom_action('StartForge', forge.StartForge(data))
     server.register_custom_action('ForgeRead', forge.ForgeRead())
     server.register_custom_action('ForgeDone', forge.ForgeDone())
+    server.register_custom_action('StartMaking', forge.StartMaking(data))
+    server.register_custom_action('WeaponMade', forge.WeaponMade())
+    server.register_custom_action('MakingDone', forge.MakingDone())
+    server.register_custom_recognition('UnlockStep', collect.ScanStep(unlock.DESK))
+    server.register_custom_action('StartUnlock', unlock.StartUnlock(data))
+    server.register_custom_action('Unlocked', unlock.Unlocked())
+    server.register_custom_action('UnlockDone', unlock.UnlockDone())
     server.register_custom_action('Advise', report.Advise(data))
     server.register_custom_recognition('WedgeStep', collect.ScanStep(collect.WEDGES))
     server.register_custom_action('StartWedges', collect.StartScan(collect.WEDGES, data))
