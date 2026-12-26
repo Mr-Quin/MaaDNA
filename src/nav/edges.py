@@ -147,7 +147,7 @@ def open_mission_card(nav, scr, here, nxt, info):
 @graph.edge('commission', ('start', T.TABS[2]))
 def open_letter(nav, scr, here, nxt, info):
     """打开有目标委托的那一栏密函，具体条目到开始界面再选。"""
-    heads = letter_heads(scr)
+    heads = S.letter_heads(scr)
     if not heads:
         return nav.wait(3)
     cols = [nav.goal['column']] if nav.goal['column'] else T.LETTER_COLUMNS
@@ -164,11 +164,6 @@ def open_letter(nav, scr, here, nxt, info):
             return False
     offered = {c: None if c in empty else [e['t'] for e in letter_entries(scr, h)] for c, h in heads.items()}
     raise NotOffered(nav.goal['column'], nav.goal['mode'], offered)
-
-
-def letter_heads(scr):
-    """委托密函页上看得到的栏，{栏名: 栏名那行文字}。"""
-    return {i['t']: i for i in scr.items_in((0, 0.37, 1, 0.42), lambda i: i['t'] in T.LETTER_COLUMNS)}
 
 
 def letter_entries(scr, head):

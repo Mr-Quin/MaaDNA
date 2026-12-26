@@ -92,6 +92,11 @@ def selected_tab(scr):
     return T.TABS[int(np.argmax(lit))] if max(lit) > SELECTED_LIT else None
 
 
+def letter_heads(scr):
+    """委托密函页上看得到的栏，{栏名: 栏名那行文字}。"""
+    return {i['t']: i for i in scr.items_in((0, 0.37, 1, 0.42), lambda i: i['t'] in T.LETTER_COLUMNS)}
+
+
 def selected_section(scr):
     lit = [scr.lit(x - 0.04, SECTION_LINE_Y[0], x + 0.04, SECTION_LINE_Y[1]) for x in SECTION_X]
     return T.SECTIONS[int(np.argmax(lit))] if max(lit) > SELECTED_LIT else None
@@ -363,7 +368,11 @@ def detect_book(scr, atlas):
     if len(tabs) >= 3:
         if scr.find(T.GO, (0.55, 0.2, 0.7, 0.7)) and scr.find(T.DROPS):
             return 'commission', {'tab': T.TABS[1], 'levels': level_positions(scr)}
-        return 'commission', {'tab': selected_tab(scr)}
+        tab = selected_tab(scr)
+        # 委托密函的页签有时选中了也没有亮线，字也是暗的
+        if tab is None and len(letter_heads(scr)) >= 2:
+            tab = T.TABS[2]
+        return 'commission', {'tab': tab}
     return 'book', {'section': selected_section(scr)}
 
 

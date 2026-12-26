@@ -605,6 +605,28 @@ class TestNightbookRows(unittest.TestCase):
         self.assertIsNone(align(known, ['猩红游击秽兽', '相以', '凛霜灼心秽兽']))
 
 
+class TestCommissionTab(unittest.TestCase):
+    LETTERS = [
+        ('历练', 0.07, 0.03),
+        ('今日行程', 0.19, 0.03),
+        ('歧路足音', 0.55, 0.03),
+        *zip(T.TABS, S.TAB_X, [0.157] * 4, strict=True),
+        ('角色', 0.15, 0.4),
+        ('武器', 0.37, 0.4),
+    ]
+
+    def test_the_letters_tab_can_be_open_without_its_bright_line(self):
+        self.assertEqual(S.classify(screen(*self.LETTERS), {}), ('commission', {'tab': '委托密函'}))
+        self.assertEqual(S.classify(screen(*self.LETTERS[:-2]), {}), ('commission', {'tab': None}))
+
+    def test_the_bright_line_counts_first(self):
+        img = BLANK.copy()
+        x, (top, bottom) = S.TAB_X[1], S.TAB_LINE_Y
+        img[int(top * 90) : int(bottom * 90) + 1, int((x - 0.05) * 160) : int((x + 0.05) * 160)] = 255
+        scr = screen(*self.LETTERS)
+        self.assertEqual(S.classify(Screen(img, scr.items), {}), ('commission', {'tab': '夜航手册'}))
+
+
 class TestLeavingARun(unittest.TestCase):
     def test_unstarted_run_is_given_up(self):
         nav, backend = navigator(World())
