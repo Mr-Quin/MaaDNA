@@ -5,6 +5,7 @@ import os
 import re
 from difflib import SequenceMatcher
 from functools import lru_cache
+from typing import NamedTuple
 
 from src.inventory.letters import same
 from src.inventory.match import core
@@ -75,6 +76,35 @@ def letter_among(name, wanted):
         if real == listed(w) if real else not listed(w) and same(name, w):
             return n
     return -1 if real else None
+
+
+class Recipe(NamedTuple):
+    """一次铸造 batch 个，costs 是 ((材料名称, 个数), ...)，顺序和游戏里的一样。"""
+
+    batch: int
+    minutes: int
+    coins: int
+    costs: tuple
+
+
+@lru_cache(1)
+def every_recipe():
+    return {name: Recipe(*rest, tuple(map(tuple, costs))) for name, *rest, costs in catalog()['recipes']}
+
+
+def recipe(name):
+    return every_recipe().get(name)
+
+
+@lru_cache(256)
+def material(name):
+    """材料名称在图鉴里的写法，对不上时是 None。"""
+    return match([name], known('materials')).get(name)
+
+
+@lru_cache(256)
+def weapon(name):
+    return match([name], known('weapons')).get(name)
 
 
 def known(part):

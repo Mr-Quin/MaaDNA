@@ -1,0 +1,112 @@
+# 铸造武器和材料的流水线，画面是 test_smith.py 和 test_tree.py 里假的铸造页
+import os
+import sys
+import unittest
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
+
+from src.device.base import Screen  # noqa: E402
+from tests.spending import SpendCase  # noqa: E402
+from tests.test_inventory import item  # noqa: E402
+from tests.test_smith import Smithy, shelf  # noqa: E402
+from tests.test_tree import WEAPONS, Workshop  # noqa: E402
+
+
+class Rewarding(Workshop):
+    """按空格领取后，过几帧才弹出获得物品的窗口。"""
+
+    late = 0
+
+    def back(self):
+        self.late, self.making, self.runs = 6, [], {}
+        self.held['爆弹'] += 2
+
+    def screen(self):
+        self.late -= self.late > 1
+        if self.late == 1:
+            return Screen(np.full((720, 1280, 3), 9, np.uint8), [item('点击空白区域关闭', 0.5, 0.89)])
+        return super().screen()
+
+    def click(self, x, y):
+        if self.late == 1:
+            self.late = 0
+        else:
+            super().click(x, y)
+
+
+class SmithPipelineTest(SpendCase):
+    def forge(self, page, *cases, **options):
+        return self.run_task(page, 'ForgeMakeMain', 'ForgeMakeStart', *cases, **options)
+
+    def test_forging(self):
+        page = Smithy(shelf(三角缪斯={'owned': 0}, 未来之鸽={'owned': 0}), bombs=9)
+        recipe = {'name': '三角缪斯', 'plans': 1, 'owned': 0, 'ready': True, 'costs': []}
+        saved = {'weapon_recipes': {'read_at': 1, 'items': [recipe]}}
+        self.assertTrue(self.forge(page, ('ForgeMakeMode', '直接铸造'), saved=saved), self.said)
+        self.assertEqual((page.making, self.keys), (['三角缪斯', '未来之鸽'], []))
+        self.assertIn('共开始铸造 2 把武器：三角缪斯、未来之鸽', self.said)
+        self.assertEqual(self.saved['weapon_recipes']['items'], [{**recipe, 'plans': 0, 'ready': None, 'making': True}])
+
+    def test_forging_is_rehearsed_by_default(self):
+        page = Smithy(shelf(三角缪斯={'owned': 0}, 未来之鸽={'owned': 0}))
+        self.assertTrue(self.forge(page, ('ForgeMakeMaterials', '跳过')), self.said)
+        self.assertEqual((page.making, page.cancelled), ([], 2))
+        self.assertIn('可以铸造：三角缪斯、未来之鸽。当前铸造方式为「只列出计划」，未铸造', self.said)
+        self.assertIn('无法判断能否同时铸造', self.said)
+
+    def test_named_weapons(self):
+        page = Smithy(shelf(), bombs=9)
+        cases = ('ForgeMakeMode', '直接铸造'), ('ForgeMakeTarget', '指定名称')
+        self.assertTrue(self.forge(page, *cases, attach={'名称': '孤雏的羽迹'}), self.said)
+        self.assertEqual(page.making, ['孤雏的羽迹'])
+        self.assertFalse(self.forge(Smithy(shelf()), *cases))
+        self.assertIn('填写武器的名称', self.said)
+
+    def test_nothing_is_forged_unless_every_check_agrees(self):
+        for node in ('__ForgePayTitle', '__ForgePayButton'):
+            page = Smithy(shelf(三角缪斯={'owned': 0}))
+            self.assertFalse(self.forge(page, ('ForgeMakeMode', '直接铸造'), tamper=node))
+            self.assertEqual(page.making, [])
+        for node in ('__BatchPayTitle', '__BatchPayButton'):
+            page = Workshop({'金砂': 99, '排斥结晶': 99})
+            self.assertFalse(self.forge(page, ('ForgeMakeMode', '直接铸造'), tamper=node))
+            self.assertEqual(page.runs, {})
+
+    def test_forging_the_missing_materials(self):
+        page = Workshop({'爆弹': 2, '金砂': 54, '排斥结晶': 42})
+        self.assertTrue(self.forge(page, ('ForgeMakeMode', '直接铸造')), self.said)
+        self.assertEqual(page.runs, {'裂魂': 1, '爆弹': 6, '利刃药剂': 1, '排斥结晶': 10})
+        self.assertIn('已开始铸造「爆弹」×6', self.said)
+        self.assertIn('缺少的材料无法通过铸造补齐，已跳过：棘刺绝响（棘刺绝响的原型 50 个）', self.said)
+        saved = {r['name']: r for r in self.saved['material_recipes']['items']}
+        self.assertTrue(saved['爆弹']['making'])
+        self.assertEqual(saved['金砂']['owned'], page.held['金砂'])
+
+    def test_claims_first(self):
+        page = Rewarding({'金砂': 99, '排斥结晶': 99}, weapons=WEAPONS[:3])
+        page.making, page.runs, page.finished = ['爆弹'], {'爆弹': 2}, ('爆弹',)
+        seen = {'ForgeMakeClaim': {'recognition': {'type': 'DirectHit'}, 'max_hit': 1, 'post_wait_freezes': 0}}
+        self.assertTrue(self.forge(page, ('ForgeMakeMode', '直接铸造'), more=seen), self.said)
+        self.assertEqual((self.keys, page.runs), ([32], {'裂魂': 1, '爆弹': 4}))
+        self.assertIn('等待共用材料的武器：烈焰孤沙、薄暮契约。材料完成后再次运行「铸造武器」即可铸造', self.said)
+
+    def test_says_what_comes_after(self):
+        page = Workshop({'金砂': 0, '排斥结晶': 0}, weapons=WEAPONS[:2])
+        self.assertTrue(self.forge(page, ('ForgeMakeMode', '直接铸造')), self.said)
+        self.assertEqual(page.runs, {'金砂': 16, '排斥结晶': 24})
+        self.assertIn('全部完成约需 4 小时', self.said)
+        self.assertIn('将继续铸造「爆弹」×4', self.said)
+
+    def test_materials_are_rehearsed_by_default(self):
+        page = Workshop({'金砂': 99, '排斥结晶': 99})
+        self.assertTrue(self.forge(page), self.said)
+        self.assertEqual(page.runs, {})
+        self.assertIn('需要铸造的材料已核对，未铸造：「爆弹」×8、「利刃药剂」×2，共需铜币 500,000', self.said)
+        self.assertEqual(self.keys, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

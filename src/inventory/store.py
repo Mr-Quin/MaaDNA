@@ -84,16 +84,18 @@ class Store:
         """以前读过的第 n 种材料的 {name, from}。配方变了就不算。"""
         costs = next((r['costs'] for r in self.items(section) if r['name'] == name), [])
         cost = costs[n] if n < len(costs) else {}
-        return {'name': cost['name'], 'from': cost['from']} if cost.get('name') and cost['need'] == need else None
+        return {'name': cost['name'], 'from': cost['from']} if 'from' in cost and cost['need'] == need else None
 
-    def making(self, section, name):
-        """开始铸造以后记下来，用掉的共用材料也从其他配方里减去。"""
+    def making(self, section, name, times=1):
+        """开始铸造 times 次以后记下来，用掉的共用材料也从其他配方里减去。"""
         recipes = self.items(section)
         made = next((r for r in recipes if r['name'] == name), None)
         if not made:
             return
-        used = {c['name']: c['need'] for c in made['costs'] if c.get('name') and (c['need'] or 0) > 1}
+        used = {c['name']: c['need'] * times for c in made['costs'] if c.get('name') and (c['need'] or 0) > 1}
         for recipe in recipes:
+            if recipe['name'] in used and recipe['owned'] is not None:
+                recipe['owned'] = max(0, recipe['owned'] - used[recipe['name']])
             shared = [c for c in recipe['costs'] if c.get('name') in used and None not in (c['have'], c['need']) and recipe is not made]
             for cost in shared:
                 cost['have'] = max(0, cost['have'] - used[cost['name']])

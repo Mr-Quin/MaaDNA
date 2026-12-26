@@ -44,6 +44,15 @@ OPEN_X = 0.5
 
 ASK_TITLE, ASK_TEXT, ASK_BUTTONS = (0.24, 0.37, 0.4, 0.425), (0.26, 0.44, 0.74, 0.51), (0.3, 0.55, 0.7, 0.61)
 ASKED = re.compile(r'要铸造(.+?)[x×X*]\s*(\d+)\D{0,3}$')
+# 能一次做几个的材料，确认窗口大一些，可以调数量，右边的按钮是「开始铸造」
+BATCH_TITLE, BATCH_NAME, BATCH_COUNT = (0.24, 0.255, 0.4, 0.305), (0.3, 0.345, 0.5, 0.376), (0.42, 0.42, 0.58, 0.465)
+BATCH_BUTTONS = (0.3, 0.67, 0.7, 0.72)
+BATCH_NAMED, BATCH_RUNS = re.compile(r'(.+?)[x×X*](\d+)'), re.compile(r'铸造数量\D{0,2}(\d+)/(\d+)')
+MORE, LESS = (0.677, 0.489), (0.323, 0.489)
+# 数量是 1 和最多时滑块的横坐标
+SLIDER, SLIDER_Y = (0.3484, 0.6516), 0.489
+# 正在铸造的行上剩余时间后面的「(0/2)」：做好几次，一共几次
+DUE = re.compile(r'[(（](\d+)/(\d+)[)）]')
 
 
 @dataclass(frozen=True)
@@ -73,6 +82,10 @@ class Row:
     ready: bool | None
     # 正在铸造或者等着领取，这时不显示材料
     making: bool = False
+    # 正在铸造几次，没有读到时是 None
+    due: int | None = None
+    # 已经铸造完成，等着领取
+    claim: bool = False
 
     @property
     def sound(self):
@@ -96,12 +109,18 @@ class Tip:
 
 @dataclass(frozen=True)
 class Ask:
-    """「确定要铸造某某×1吗？」的窗口。没有读到的按钮是 None。"""
+    """「确定要铸造某某×1吗？」的窗口。没有读到的按钮是 None。
+
+    batch 是能调数量的那种窗口，times 是现在选的次数，most 是最多能选几次，count 是一共做出几个。
+    """
 
     name: str
     count: int | None
     ok: tuple | None
     cancel: tuple | None
+    batch: bool = False
+    times: int | None = None
+    most: int | None = None
 
 
 @dataclass(frozen=True)
@@ -124,11 +143,28 @@ def read_page(scr, line=None):
 
 
 def read_ask(scr):
+    plain = lambda region: text(scr, region).replace(' ', '')
+    spot = lambda word, region: (at['x'], at['y']) if (at := scr.first(word, region, exact=True)) else None
+    if scr.find('铸造确认', BATCH_TITLE):
+        said, times = BATCH_NAMED.fullmatch(plain(BATCH_NAME)), BATCH_RUNS.search(plain(BATCH_COUNT))
+        return Ask(
+            *((tidy(said[1]), int(said[2])) if said else ('', None)),
+            ok=spot(START, BATCH_BUTTONS),
+            cancel=spot('取消', BATCH_BUTTONS),
+            batch=True,
+            times=int(times[1]) if times else None,
+            most=int(times[2]) if times else None,
+        )
     if not scr.find('铸造确认', ASK_TITLE):
         return None
-    said = ASKED.search(text(scr, ASK_TEXT).replace(' ', ''))
-    spot = lambda word: (at['x'], at['y']) if (at := scr.first(word, ASK_BUTTONS, exact=True)) else None
-    return Ask(tidy(said[1]) if said else '', int(said[2]) if said else None, spot('确定'), spot('取消'))
+    said = ASKED.search(plain(ASK_TEXT))
+    return Ask(*((tidy(said[1]), int(said[2])) if said else ('', None)), spot('确定', ASK_BUTTONS), spot('取消', ASK_BUTTONS))
+
+
+def slider(times, most):
+    """把数量调到 times 时点滑块上的哪里。"""
+    left, right = SLIDER
+    return left + (right - left) * (times - 1) / max(most - 1, 1), SLIDER_Y
 
 
 def lines(scr):
@@ -189,6 +225,8 @@ def read_row(scr, y, line=None):
         coins=read(whole, around(COINS, y)),
         ready=True if START in button else False if PATH in button else None,
         making=making,
+        due=due_in(plain((0.3, y - 0.035, 0.46, y + 0.02))) if making else None,
+        claim=CLAIM in button,
     )
 
 
@@ -264,14 +302,20 @@ def owned_in(read):
     return int(m.group(1)) if m else None
 
 
+def due_in(read):
+    m = DUE.search(read.replace(' ', ''))
+    return int(m[2]) if m else None
+
+
 def held_in(read):
     m = re.search(r'\d+', read.partition(T.HELD)[2].replace(',', ''))
     return int(m.group()) if m else None
 
 
 def whole(read):
-    digits = re.sub(r'[,.，\s]', '', read)
-    return int(digits) if digits.isdigit() else None
+    # 铜币后面的时钟图标会读成「①」
+    digits = re.sub(r'[,.，\s①-⑳]', '', read)
+    return int(digits) if digits.isdecimal() else None
 
 
 def read_tip(scr, line=None):

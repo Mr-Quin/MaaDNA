@@ -81,7 +81,7 @@ class Smithy(Forge):
             if 0.483 < x < 0.602 and abs(z - y) < 0.02:
                 if name in self.making:
                     raise AssertionError('点了「加速铸造」')
-                if plans and all(have >= need for have, need, _ in costs) and not self.dead:
+                if plans != 0 and all(have >= need for have, need, _ in costs) and not self.dead:
                     self.asking = name
                 return
         super().click(x, y)

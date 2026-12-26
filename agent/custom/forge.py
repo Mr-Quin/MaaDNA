@@ -17,9 +17,11 @@ from device import Reader
 from src.device import anticheat
 from src.inventory import craft
 from src.inventory import forge as F
+from src.inventory.catalog import recipe
 from src.inventory.smith import Smith
 from src.inventory.store import RECIPES, Store
 from src.inventory.survey import Survey
+from src.inventory.tree import coins, minutes
 from src.run.job import Failed
 
 ZOOM = 3
@@ -61,8 +63,8 @@ class ForgeStep(CustomRecognition):
         if not found or found[0] != json.loads(argv.custom_recognition_param)['is']:
             return None
         step, (x, y) = found
-        # 「开始铸造」和确认窗口的「确定」都在右边，只有铸造武器时能点
-        if F.on_button(x, y) and not (step in ('open', 'pay') and isinstance(survey, Smith)):
+        # 「开始铸造」和确认窗口的按钮都在右边，只有铸造武器时能点
+        if F.on_button(x, y) and not (step in ('open', 'pay', 'start', 'adjust') and isinstance(survey, Smith)):
             return None
         clock.acting()
         survey.take(step, (x, y), page)
@@ -124,16 +126,34 @@ class StartMaking(CustomAction):
         bench.__init__()
         store = bench.store = Store(self.path)
         known = lambda tab, *which: store.told(RECIPES[tab], *which)
-        bench.survey = Smith(names, want['最多铸造'], not want['铸造'], known, bench.clock.now)
+        bench.survey = Smith(names, want['最多铸造'], not want['铸造'], known, bench.clock.now, want['补齐材料'])
+        return True
+
+
+class MaterialsRead(CustomAction):
+    """看完了一个分类。算出要铸造的材料时，把读到的材料配方存下来。"""
+
+    @reported
+    def run(self, context, argv):
+        smith = bench.survey
+        if smith.starts and not smith.batches:
+            bench.store.put(RECIPES[F.MATERIALS], items=smith.material_recipes)
+            say(context, f'需要先铸造材料：{listed(smith.starts)}')
         return True
 
 
 class WeaponMade(CustomAction):
-    """开始铸造了一把，游戏里已显示为正在铸造。"""
+    """开始铸造了一把武器或一批材料，游戏里已显示为正在铸造。"""
 
     @reported
     def run(self, context, argv):
-        name = bench.survey.made[-1].name
+        smith = bench.survey
+        if smith.batches:
+            name, times = list(smith.batches.items())[-1]
+            bench.store.making(RECIPES[F.MATERIALS], name, times)
+            say(context, f'已开始铸造{listed({name: times})}')
+            return True
+        name = smith.made[-1].name
         bench.store.making(RECIPES[F.WEAPONS], name)
         say(context, f'已开始铸造「{name}」')
         return True
@@ -165,13 +185,50 @@ def outcome(smith):
         yield f'共开始铸造 {len(smith.made)} 把武器：{names}。完成后可通过「领取奖励」领取'
     elif not smith.problem:
         yield '没有可以铸造的指定武器' if smith.names else '没有可以铸造的未拥有武器'
+    if smith.batches:
+        verb = '需要铸造的材料已核对，未铸造' if smith.rehearse else '共开始铸造材料'
+        time = '' if smith.rehearse else f'。全部完成约需{lasting(minutes(smith.batches))}'
+        yield f'{verb}：{listed(smith.batches)}，共需铜币 {coins(smith.batches):,}{time}'
     if smith.problem:
         return
+    if smith.poor:
+        yield '有材料齐全但不能铸造的配方，可能是铜币不足，未铸造共用材料'
+    if missed := {name: n for name, n in (smith.starts or {}).items() if name not in smith.batches}:
+        yield f'未能开始铸造{listed(missed)}，请在游戏中确认'
+    later = {name: n - smith.batches.get(name, 0) for name, n in smith.orders.items() if n > smith.batches.get(name, 0)}
+    if smith.waiting:
+        yield f'等待共用材料的武器：{"、".join(smith.waiting)}。{then(smith, later)}'
+    if smith.unclaimed:
+        yield f'「{"」「".join(smith.unclaimed)}」已铸造完成但尚未领取，未计入本次计划。领取后可再次运行'
+    if smith.lacking:
+        yield f'缺少的材料无法通过铸造补齐，已跳过：{some(f"{name}（{lacks(what)}）" for name, what in smith.lacking)}'
     for name, why in smith.skipped():
         yield f'「{name}」{why}，已跳过'
     if len(smith.made) < smith.most:
         for name in smith.unfound():
             yield f'在铸造列表中没有找到「{name}」，已跳过'
+
+
+def then(smith, later):
+    if smith.rehearse:
+        return f'以上材料完成后还需铸造：{listed(later)}' if later else '共用材料完成后即可铸造'
+    if later:
+        return f'材料完成并领取后再次运行「铸造武器」，将继续铸造{listed(later)}'
+    return '材料完成后再次运行「铸造武器」即可铸造'
+
+
+def listed(batches):
+    """{材料名称: 铸造几次} 说成「爆弹」×7。"""
+    return '、'.join(f'「{name}」×{times * recipe(name).batch}' for name, times in batches.items())
+
+
+def lacks(what):
+    return '、'.join(f'{name}数量无法确定' if n is None else f'{name} {n} 个' for name, n in what.items())
+
+
+def lasting(total):
+    hours, rest = divmod(total, 60)
+    return (f' {hours} 小时' if hours else '') + (f' {rest} 分钟' if rest else '')
 
 
 def counted(tab, recipes):

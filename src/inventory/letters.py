@@ -164,7 +164,7 @@ def read_offer(scr, line=None, icon=None):
         # 文字识别常把 II 读成 I。III、IV 和 VII 没有图标，只能用读到的
         level = level if level in (3, 4, 7) else shown
         owned = None if owned is False and shown is not None else owned
-    cost = [i['t'] for i in scr.items_in(COST) if i['t'].isdigit()]
+    cost = [i['t'] for i in scr.items_in(COST) if i['t'].isdecimal()]
     count, most = chosen or (None, None)
     return Offer(
         name=name,

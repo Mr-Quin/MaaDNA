@@ -164,6 +164,19 @@ class PageTest(unittest.TestCase):
             self.assertIsNone(cost(misread), misread)
         self.assertEqual([F.owned_in(t) for t in ('已拥有：7', '1已拥有：0', '已押有:10', '已拥有')], [7, 0, 10, None])
 
+    def test_the_clock_after_the_coins_is_not_a_digit(self):
+        self.assertEqual((F.whole('5000①'), F.whole('280,000'), F.whole('①')), (5000, 280000, None))
+
+    def test_the_window_for_a_batch(self):
+        texts = [('铸造确认', 0.275, 0.28), ('爆弹x3', 0.33, 0.362), ('设计稿：OO', 0.337, 0.389), ('已拥有：0', 0.388, 0.389)]
+        texts += [('铸造数量：3/7', 0.498, 0.441), ('54/12', 0.432, 0.576), ('150,000', 0.463, 0.629), ('①45分0秒', 0.54, 0.629)]
+        texts += [('开始铸造', 0.6, 0.694), ('取消', 0.398, 0.697), ('X', 0.319, 0.698), ('O', 0.523, 0.698)]
+        ask = F.read_page(Screen(np.zeros((720, 1280, 3), np.uint8), [item(*t) for t in texts])).ask
+        self.assertEqual(ask, F.Ask('爆弹', 3, (0.6, 0.694), (0.398, 0.697), True, 3, 7))
+
+    def test_a_batch_in_production(self):
+        self.assertEqual((F.due_in('29分55秒(0/2)'), F.due_in('28分11秒（0/2)'), F.due_in('1天15小时')), (2, 2, None))
+
     def test_names_keep_one_kind_of_dot(self):
         for read in ('圣血·手枪', '圣血.手枪', '圣血・手枪', '圣血：手枪'):
             self.assertEqual(F.tidy(read), '圣血·手枪')

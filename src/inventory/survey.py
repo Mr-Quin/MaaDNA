@@ -130,7 +130,7 @@ class Survey:
 
     def take(self, step, spot, page):
         """这一步马上要做，记下来。"""
-        view = (page.tab, page.tip, tuple((r.name, round(r.y, 2)) for r in page.rows)) if page else None
+        view = (page.tab, page.tip, page.ask, tuple((r.name, round(r.y, 2)) for r in page.rows)) if page else None
         self.repeats = self.repeats + 1 if (step, spot, view) == self.last else 0
         self.last = step, spot, view
         if self.repeats >= TRIES:

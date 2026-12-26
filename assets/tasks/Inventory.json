@@ -69,7 +69,7 @@
         {
             "name": "ForgeMake",
             "label": "铸造武器",
-            "description": "在铸造页中查找设计稿、部件和共用材料均已齐全的武器并开始铸造，会消耗这些材料和铜币。不会使用加速道具。",
+            "description": "先领取已完成的铸造，再铸造材料已齐的武器。只缺共用材料时，会按配方逐级铸造所缺的材料，待材料完成后再次运行即可继续，直至铸造武器。会消耗材料和铜币，不会使用加速道具。",
             "entry": "ForgeMakeMain",
             "group": [
                 "Daily"
@@ -77,6 +77,7 @@
             "option": [
                 "ForgeMakeMode",
                 "ForgeMakeTarget",
+                "ForgeMakeMaterials",
                 "ForgeMakeCount"
             ]
         },
@@ -333,18 +334,24 @@
             "cases": [
                 {
                     "name": "只列出计划",
-                    "description": "逐个打开铸造确认窗口核对，然后取消，不会铸造。"
+                    "description": "逐个打开铸造确认窗口核对，然后取消，不会铸造或领取。"
                 },
                 {
                     "name": "直接铸造",
-                    "description": "核对确认窗口中的武器名称后开始铸造，铸造完成后可通过「领取奖励」领取。",
+                    "description": "核对确认窗口中的名称和数量后开始铸造。铸造完成后，可通过「领取奖励」或再次运行本任务领取。",
                     "pipeline_override": {
                         "ForgeMakeStart": {
                             "attach": {
                                 "铸造": true
                             }
                         },
+                        "ForgeMakeClaim": {
+                            "enabled": true
+                        },
                         "ForgePay": {
+                            "enabled": true
+                        },
+                        "BatchPay": {
                             "enabled": true
                         }
                     }
@@ -358,7 +365,7 @@
             "cases": [
                 {
                     "name": "未拥有的武器",
-                    "description": "只铸造还未拥有的武器。共用材料不足时，按铸造列表的顺序铸造。"
+                    "description": "只铸造还未拥有的武器。共用材料不够全部武器使用时，按铸造列表的顺序铸造。"
                 },
                 {
                     "name": "指定名称",
@@ -373,6 +380,28 @@
                     "option": [
                         "ForgeMakeNames"
                     ]
+                }
+            ]
+        },
+        "ForgeMakeMaterials": {
+            "type": "select",
+            "label": "共用材料不足时",
+            "default_case": "铸造所缺材料",
+            "cases": [
+                {
+                    "name": "铸造所缺材料",
+                    "description": "按配方逐级铸造，例如用「金砂」和「排斥结晶」铸造「爆弹」。仅当一把武器所缺的材料都能通过铸造补齐时才会开始。"
+                },
+                {
+                    "name": "跳过",
+                    "description": "只铸造材料已齐的武器。",
+                    "pipeline_override": {
+                        "ForgeMakeStart": {
+                            "attach": {
+                                "补齐材料": false
+                            }
+                        }
+                    }
                 }
             ]
         },
@@ -405,6 +434,7 @@
                 {
                     "name": "most",
                     "label": "最多铸造（把）",
+                    "description": "每次运行最多开始铸造几把武器，以及最多为几把武器准备共用材料。",
                     "default": "5",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]?$",

@@ -19,10 +19,11 @@ SPENDING = re.compile('购买|兑换|充值|签约|铸造确认|开始铸造|加
 PAYS = {
     'LetterPay': (('__LetterPayButton', '__LetterPayTitle', '__LetterPayStep'), 'LettersLoop'),
     'ForgePay': (('__ForgePayTitle', '__ForgePayButton', '__ForgePayStep'), 'ForgeMakeLoop'),
+    'BatchPay': (('__BatchPayTitle', '__BatchPayButton', '__BatchPayStep'), 'ForgeMakeLoop'),
     'RecallPay': (('__RecallPayTitle', '__RecallPayButton', '__RecallPayStep'), 'UnlockLoop'),
     'SourcePay': (('__SourcePayTitle', '__SourcePayButton', '__SourcePayStep'), 'UnlockLoop'),
 }
-PAY_STEPS = {'pay', 'recall', 'unlock'}
+PAY_STEPS = {'pay', 'start', 'recall', 'unlock'}
 INPUTS = ('Click', 'LongPress', 'Swipe', 'MultiSwipe', 'ClickKey', 'LongPressKey', 'InputText', 'Scroll', 'KeyDown', 'KeyUp', 'TouchDown')
 
 

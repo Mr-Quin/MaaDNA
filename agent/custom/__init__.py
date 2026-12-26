@@ -46,6 +46,7 @@ def register(server, data):
     server.register_custom_action('ForgeRead', forge.ForgeRead())
     server.register_custom_action('ForgeDone', forge.ForgeDone())
     server.register_custom_action('StartMaking', forge.StartMaking(data))
+    server.register_custom_action('MaterialsRead', forge.MaterialsRead())
     server.register_custom_action('WeaponMade', forge.WeaponMade())
     server.register_custom_action('MakingDone', forge.MakingDone())
     server.register_custom_recognition('UnlockStep', collect.ScanStep(unlock.DESK))

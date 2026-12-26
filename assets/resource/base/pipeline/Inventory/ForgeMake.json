@@ -1,12 +1,56 @@
 {
-    "$comment": "铸造材料已齐的武器。每一帧该走哪个节点由 src/inventory/smith.py 决定。只有 ForgePay 会真的开始铸造，「加速铸造」不点。",
+    "$comment": "铸造材料已齐的武器，再铸造缺少的共用材料。每一帧该走哪个节点由 src/inventory/smith.py 决定。只有 ForgePay 和 BatchPay 会真的开始铸造，「加速铸造」不点。",
     "ForgeMakeMain": {
         "desc": "铸造武器",
         "next": [
             "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ForgeMakeClaim",
             "ForgeMakeStart",
             "[JumpBack]SceneAnyEnterForge"
         ]
+    },
+    "ForgeMakeClaim": {
+        "desc": "领取已完成的铸造",
+        "enabled": false,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InForge",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "全部领取"
+                        ],
+                        "roi": [
+                            1010,
+                            675,
+                            270,
+                            45
+                        ]
+                    }
+                ]
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 32
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                200,
+                60,
+                700,
+                560
+            ],
+            "timeout": 2500
+        },
+        "max_hit": 5
     },
     "ForgeMakeStart": {
         "desc": "已打开铸造列表",
@@ -28,31 +72,36 @@
             "铸造": false,
             "指定": false,
             "名称": "",
-            "最多铸造": "5"
+            "最多铸造": "5",
+            "补齐材料": true
         },
         "next": [
             "ForgeMakeLoop"
         ]
     },
     "ForgeMakeLoop": {
-        "desc": "查看可以铸造的武器",
+        "desc": "查看可以铸造的武器和材料",
         "timeout": 20000,
         "rate_limit": 100,
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
             "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
             "ForgeMakeTab",
             "ForgeMakeTop",
             "ForgeMakeOpen",
             "ForgeMakeCancel",
+            "ForgeMakeAdjust",
             "ForgePay",
+            "BatchPay",
             "ForgeMakeMade",
             "ForgeMakeClose",
             "ForgeMakeScroll",
             "ForgeMakeNext",
             "ForgeMakeFinish",
             "ForgeMakeStop",
+            "[JumpBack]PopupGotItems",
             "[JumpBack]PopupLettersRefreshed"
         ],
         "on_error": [
@@ -60,7 +109,7 @@
         ]
     },
     "ForgeMakeTab": {
-        "desc": "切换到武器",
+        "desc": "切换分类",
         "recognition": {
             "type": "Custom",
             "param": {
@@ -154,6 +203,27 @@
         ],
         "max_hit": 100
     },
+    "ForgeMakeAdjust": {
+        "desc": "调整铸造数量",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "adjust"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 200,
+        "next": [
+            "ForgeMakeLoop"
+        ],
+        "max_hit": 300
+    },
     "__ForgePayTitle": {
         "desc": "铸造确认窗口的标题",
         "recognition": {
@@ -210,6 +280,75 @@
                     "__ForgePayTitle",
                     "__ForgePayButton",
                     "__ForgePayStep"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "ForgeMakeLoop"
+        ]
+    },
+    "__BatchPayTitle": {
+        "desc": "材料的铸造确认窗口的标题",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    307,
+                    184,
+                    205,
+                    38
+                ],
+                "expected": [
+                    "铸造确认"
+                ]
+            }
+        }
+    },
+    "__BatchPayButton": {
+        "desc": "材料的铸造确认窗口的「开始铸造」按钮",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    650,
+                    481,
+                    240,
+                    43
+                ],
+                "expected": [
+                    "^开始铸造$"
+                ]
+            }
+        }
+    },
+    "__BatchPayStep": {
+        "desc": "材料名称和数量已核对",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ForgeStep",
+                "custom_recognition_param": {
+                    "is": "start"
+                }
+            }
+        }
+    },
+    "BatchPay": {
+        "desc": "开始铸造材料",
+        "enabled": false,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__BatchPayTitle",
+                    "__BatchPayButton",
+                    "__BatchPayStep"
                 ],
                 "box_index": 1
             }
@@ -312,7 +451,13 @@
         "post_delay": 0,
         "next": [
             "ForgeMakeLoop"
-        ]
+        ],
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "MaterialsRead"
+            }
+        }
     },
     "ForgeMakeFinish": {
         "desc": "武器已处理完",
