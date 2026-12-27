@@ -3,10 +3,10 @@
         {
             "name": "Letters",
             "label": "挑战委托密函",
-            "description": "使用密函挑战无尽委托，密函用完后自动结束。\n\n技能和密函奖励在「设置 → 战斗」中配置。",
+            "description": "使用密函挑战无尽委托，密函用完后结束。\n\n技能和密函奖励在「设置 → 战斗」中配置。",
             "entry": "LettersMain",
             "group": ["Mission"],
-            "option": ["LettersColumn", "LettersMode", "LettersUse", "LettersNone", "LettersCount"]
+            "option": ["LettersColumn", "LettersMode", "LettersUse", "LettersCount", "LettersNone"]
         }
     ],
     "option": {
@@ -98,7 +98,7 @@
                 },
                 {
                     "name": "未满级优先",
-                    "description": "先用未满级的角色和武器的密函，都没有时使用其他密函。需要先运行过「更新密函清单」，或「购买对象」为「自动选择」的「购买密函」。",
+                    "description": "先用未满级的角色和武器的密函，都没有时使用其他密函。需要先运行过「更新密函清单」，或「目标」为「自动选择」的「购买密函」。",
                     "pipeline_override": {
                         "LettersPlay": {
                             "attach": { "使用密函": "未满级优先" }
@@ -117,6 +117,7 @@
                 },
                 {
                     "name": "仅使用指定名称",
+                    "label": "仅指定名称",
                     "description": "在下方填写名称。每局只使用一种指定的密函，用完即撤离，不会使用其他密函。每栏最多检查排在最前的 8 种密函。",
                     "option": ["LettersNames"],
                     "pipeline_override": {
@@ -150,7 +151,7 @@
         },
         "LettersNone": {
             "type": "select",
-            "label": "没有合适的委托时",
+            "label": "无合适委托时",
             "cases": [
                 {
                     "name": "结束任务",

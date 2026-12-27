@@ -840,7 +840,7 @@ class TraceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as data:
             trace = Trace()
             trace.set_up(data, os.path.join(ROOT, 'assets', 'resource', 'base', 'pipeline'))
-            for old in range(40):
+            for old in range(steps.KEEP + 10):
                 os.makedirs(os.path.join(data, 'traces', f'2000{old:04}'))
             trace.begin('ClaimMain')
             folder = trace.folder
@@ -853,7 +853,39 @@ class TraceTest(unittest.TestCase):
             self.assertIn('0001.jpg', page)
             self.assertIn('&lt;b&gt;', page)
             self.assertTrue(os.path.exists(os.path.join(folder, '0001.jpg')))
-            self.assertEqual(len(os.listdir(os.path.join(data, 'traces'))), 30)
+            self.assertEqual(len(trace.kept()), steps.KEEP)
+
+    def test_the_window_can_find_the_folder_of_a_task(self):
+        same_second = patch.object(steps.time, 'strftime', return_value='20260101-000000')
+        with tempfile.TemporaryDirectory() as data, patch.object(steps, 'KEEP', 2), same_second:
+            trace = Trace()
+            trace.root = data
+            found = []
+            for task, entry in enumerate(('A', 'B', 'C'), 200000001):
+                trace.begin(entry, task)
+                found.append(os.path.basename(trace.folder))
+                with open(os.path.join(data, 'index.json'), encoding='utf-8') as f:
+                    listed = json.load(f)
+            self.assertEqual([(t['task'], t['folder']) for t in listed], [(200000002, found[1]), (200000003, found[2])])
+            self.assertLess(abs(listed[-1]['began'] - time.time()), 5)
+            trace.begin('C', 200000004)
+            self.assertEqual(os.path.basename(trace.folder), f'{found[-1]}-2')
+            with open(os.path.join(data, 'index.json'), 'w') as f:
+                f.write('{')
+            trace.begin('D', 1)
+            with open(os.path.join(data, 'index.json'), encoding='utf-8') as f:
+                self.assertEqual([t['task'] for t in json.load(f)], [200000004, 1])
+
+    def test_large_traces_are_removed_before_the_limit_of_folders(self):
+        with tempfile.TemporaryDirectory() as data, patch.object(steps, 'SPACE', 250):
+            trace = Trace()
+            trace.root = data
+            for day in range(1, 5):
+                os.makedirs(os.path.join(data, f'2000010{day}'))
+                with open(os.path.join(data, f'2000010{day}', '0001.jpg'), 'wb') as f:
+                    f.write(bytes(100))
+            trace.begin('ClaimMain')
+            self.assertEqual(trace.kept()[:-1], ['20000103', '20000104'])
 
     def test_a_locked_page_does_not_stop_the_task_and_loses_nothing(self):
         with tempfile.TemporaryDirectory() as data:

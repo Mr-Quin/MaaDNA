@@ -122,7 +122,7 @@ class StartMaking(CustomAction):
         want = attach(context, argv.node_name)
         names = names_in(want['名称']) if want['指定'] else []
         if want['指定'] and not names:
-            raise Failed('请先展开「铸造对象」，在「名称」中填写武器的名称')
+            raise Failed('请先展开「目标」，在「名称」中填写武器的名称')
         bench.__init__()
         store = bench.store = Store(self.path)
         known = lambda tab, *which: store.told(RECIPES[tab], *which)
@@ -175,7 +175,7 @@ class MakingDone(CustomAction):
 def outcome(smith):
     names = '、'.join(r.name for r in smith.made)
     if names and smith.rehearse:
-        yield f'可以铸造：{names}。当前铸造方式为「只列出计划」，未铸造'
+        yield f'可以铸造：{names}。当前执行方式为「只列出计划」，未铸造'
         able, tight = craft.together([smith.recipe(F.WEAPONS, e) for e in smith.found[F.WEAPONS] if smith.done(e.row)])
         if able is None and len(smith.made) > 1:
             yield '部分共用材料的名称未知，无法判断能否同时铸造。可先运行「更新铸造清单」'

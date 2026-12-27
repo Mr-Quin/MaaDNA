@@ -668,7 +668,7 @@ diff --git a/src/App.tsx b/src/App.tsx
 +import { Frame } from '@/maadna/Frame';
 +import { cannotRunHere } from '@/maadna/remote';
 +import { Shell } from '@/maadna/Shell';
-+import { preparePresets } from '@/maadna/workflows';
++import { findNamed, preparePresets } from '@/maadna/workflows';
  import { isAllowedSettingsHotkey } from '@/components/FormControls';
  import type { BadPathType } from '@/components';
  import {
@@ -1106,7 +1106,34 @@ diff --git a/src/App.tsx b/src/App.tsx
        }, 0);
  
        // 检查是否为开机自启动，若配置了自动执行的实例则激活并启动任务
-@@ -1381,6 +1146,8 @@ function AppContent() {
+@@ -1036,12 +801,11 @@ function AppContent() {
+ 
+           // 检查 -i/--instance 命令行参数指定的实例（仅 autostart 模式生效）
+           let cliInstanceId: string | undefined;
++          let startInstance: string | null = null;
+           if (isAutoStart) {
+-            const startInstance = await invoke<string | null>('get_start_instance');
++            startInstance = await invoke<string | null>('get_start_instance');
+             if (startInstance) {
+-              const matched = useAppStore
+-                .getState()
+-                .instances.find((i) => i.name === startInstance);
++              const matched = findNamed(startInstance);
+               if (matched) {
+                 log.info('命令行 --instance 参数：匹配实例:', startInstance);
+                 cliInstanceId = matched.id;
+@@ -1052,8 +816,8 @@ function AppContent() {
+           }
+ 
+           const { autoStartInstanceId, autoRunOnLaunch } = useAppStore.getState();
+-          // 命令行指定的实例优先，否则使用配置中的自动执行实例
+-          const targetInstanceId = cliInstanceId || autoStartInstanceId;
++          // 命令行指定了名称时只运行它，否则使用配置中的自动执行实例
++          const targetInstanceId = startInstance ? cliInstanceId : autoStartInstanceId;
+           // 开机自启动 或 手动启动且勾选了"手动启动时也自动执行"
+           const shouldAutoRun =
+             isAutoStart ||
+@@ -1381,6 +1145,8 @@ function AppContent() {
              showDraft(recovered, projectName);
          if (retry) retryConfigSync();
          useAppStore.getState().setConfigPersistenceReady(true);
@@ -1115,7 +1142,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          flushSaveConfig();
          // 运行态刷新是独立的尽力同步；失败不能令配置一直无法保存。
          try {
-@@ -1475,7 +1242,11 @@ function AppContent() {
+@@ -1475,7 +1241,11 @@ function AppContent() {
      } else {
        const unlisten = wsService.onConfigChanged(handleConfigChanged);
        const unlistenConnection = wsService.onConnectionStatus((connected) => {
@@ -1128,7 +1155,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        });
        cleanup = () => {
          unlisten();
-@@ -2044,62 +1815,6 @@ function AppContent() {
+@@ -2044,62 +1814,6 @@ function AppContent() {
      </>
    );
  
@@ -1191,7 +1218,7 @@ diff --git a/src/App.tsx b/src/App.tsx
    // 计算显示标题（根据 ProjectInterface V2 协议）
    const getDisplayTitle = () => {
      if (!projectInterface) return { title: 'MXU', subtitle: 'MaaFramework 下一代通用 GUI' };
-@@ -2130,255 +1845,43 @@ function AppContent() {
+@@ -2130,255 +1844,43 @@ function AppContent() {
      const { title: displayTitle, subtitle: displaySubtitle } = getDisplayTitle();
  
      return (
@@ -1568,7 +1595,29 @@ diff --git a/src/components/OptionEditor.tsx b/src/components/OptionEditor.tsx
    const handleToggleCollapsed = () => {
      if (effectiveDisabled) return;
      if (globalScope) {
-@@ -958,7 +954,7 @@ export function OptionEditor({
+@@ -896,12 +892,15 @@ export function OptionEditor({
+             行右侧控件让位，而 input/hotkey 的标题区右侧没有控件（输入字段各自
+             成行排布），因此这里放开整行，让描述与内联图片按可用宽度显示。 */}
+         <div className="max-w-full">
+-          <OptionLabelWithIncompatible
+-            label={optionLabel}
+-            icon={optionDef.icon}
+-            basePath={basePath}
+-            incompatibleReason={incompatibleReason}
+-          />
++          {/* 步骤中的每个输入框都有自己的名称 */}
++          {(globalScope || isOptionIncompatible) && (
++            <OptionLabelWithIncompatible
++              label={optionLabel}
++              icon={optionDef.icon}
++              basePath={basePath}
++              incompatibleReason={incompatibleReason}
++            />
++          )}
+           <OptionDescription
+             description={optionDescription}
+             basePath={basePath}
+@@ -958,7 +957,7 @@ export function OptionEditor({
        data-option-key={optionKey}
        data-option-depth={depth}
      >
@@ -1577,7 +1626,7 @@ diff --git a/src/components/OptionEditor.tsx b/src/components/OptionEditor.tsx
          <div className="min-w-0 flex-1">
            <OptionLabelWithIncompatible
              label={optionLabel}
-@@ -984,7 +980,7 @@ export function OptionEditor({
+@@ -984,7 +983,7 @@ export function OptionEditor({
            <OptionCollapseArrow collapsed={isCollapsed} onToggle={handleToggleCollapsed} />
          )}
          <SelectComponent
@@ -1620,7 +1669,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +} from '@/maadna/remote';
 +import { isLocked } from '@/maadna/block';
 +import { engine, missRun, useRun, whyFailed } from '@/maadna/run';
-+import { isBusy } from '@/maadna/workflows';
++import { findNamed, isBusy } from '@/maadna/workflows';
 +import { saveMissedRun } from '@/services/runHistoryService';
 +import { toast } from 'sonner';
  import { maaService, controllerErrorMessage } from '@/services/maaService';
@@ -2007,7 +2056,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +      if (needsElevation) {
 +        setShowPermissionModal(true);
 +        return;
-+      }
+       }
 +
 +      setIsStarting(true);
 +      setAutoConnectError(null);
@@ -2031,7 +2080,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +          useRun.setState({ failed: { id: target.id, text: whyFailed(target.id) } });
 +      } finally {
 +        setIsStarting(false);
-       }
++      }
 +    } catch (err) {
 +      log.error('启动前检查异常:', err);
 +    } finally {
@@ -2058,7 +2107,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const handleStartStop = async () => {
      if (!instance) return;
  
-@@ -1399,47 +1541,64 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1399,47 +1541,63 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          return;
        }
  
@@ -2110,13 +2159,12 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +    try {
 +      if (!request.stop) await waitForSavedConfig();
 +      const { instances, autoStartInstanceId } = useAppStore.getState();
-+      const named = instances.find((i) =>
-+        request.instanceId ? i.id === request.instanceId : i.name === request.instanceName,
-+      );
-+      if (!named && (request.instanceId || request.instanceName))
-+        log.warn('请求的实例不存在:', request.instanceName || request.instanceId);
-+      const target =
-+        named ?? (request.instanceId ? null : instances.find((i) => i.id === autoStartInstanceId));
++      const wanted = request.instanceId || request.instanceName;
++      const named = request.instanceId
++        ? instances.find((i) => i.id === request.instanceId)
++        : findNamed(request.instanceName ?? '');
++      if (!named && wanted) log.warn('请求的实例不存在:', wanted);
++      const target = named ?? (wanted ? null : instances.find((i) => i.id === autoStartInstanceId));
 +      const isTargetStarting = () =>
 +        Boolean(target && useAppStore.getState().instanceStarting[target.id]);
 +      if (!target) {
@@ -2160,7 +2208,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    const hotkeyStartingRef = useRef(false);
  
-@@ -1457,6 +1616,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1457,6 +1615,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          detail?.onSettled?.(started);
        };
  
@@ -2173,7 +2221,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (hotkeyStartingRef.current) {
          notifySettled(false);
          return;
-@@ -1501,11 +1666,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1501,11 +1665,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
      const handleStopTasks = async (evt: Event) => {
        const storeState = useAppStore.getState();
        const runningInstance =
@@ -2191,7 +2239,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (isStopping) return;
  
        const detail = (evt as CustomEvent | undefined)?.detail as
-@@ -1554,7 +1720,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1554,7 +1719,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    }, [instance?.id, instance?.isRunning, isStopping]);
  
    // canRun 只检查是否有启用的任务；运行中时按钮用于停止，不应禁用
@@ -2200,7 +2248,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    // 获取启动按钮的文本
    const getStartButtonText = () => {
-@@ -1575,12 +1741,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1575,12 +1740,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
    // 获取按钮的 title 提示
    const getButtonTitle = () => {
@@ -2225,7 +2273,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    return (
      <div
        data-skin-slot="toolbar"
-@@ -1670,12 +1848,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1670,12 +1847,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          )}
  
          {/* 权限提示弹窗 */}
@@ -2330,7 +2378,7 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
      hotkeysGlobalRegisterFailed: '全局快捷键 {{combo}} 注册失败：{{error}}',
      minimizeToTray: '关闭时最小化到托盘',
      minimizeToTrayHint: '点击关闭按钮时隐藏到系统托盘而非退出程序',
-@@ -174,20 +173,20 @@ export default {
+@@ -174,69 +173,68 @@ export default {
    // 特殊任务
    specialTask: {
      sleep: {
@@ -2352,43 +2400,77 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
 -      label: '▶️ 自定义程序',
 +      label: '运行程序',
        optionLabel: '程序设置',
-       programLabel: '程序路径',
+-      programLabel: '程序路径',
++      programLabel: '程序',
        programPlaceholder: '输入程序路径或点击右侧浏览...',
-@@ -208,7 +207,7 @@ export default {
+-      argsLabel: '附加参数',
++      argsLabel: '参数',
+       argsPlaceholder: '输入附加参数（可选）',
+-      waitLabel: '等待退出',
+-      waitDescription: '禁用时启动进程后立即继续；启用时等待进程退出后再继续工作',
++      waitLabel: '等待程序退出',
++      waitDescription: '程序退出后再运行下一步。',
+       waitYes: '等待程序退出后继续',
+       waitNo: '启动后立即继续',
+       skipLabel: '已运行时跳过',
+-      skipDescription: '启用时，如果程序已在运行则跳过启动，避免重复运行',
++      skipDescription: '程序已在运行时不再启动。',
+       skipYes: '已运行时跳过启动',
+       skipNo: '始终启动新实例',
+       cmdLabel: '通过 cmd 启动',
+-      cmdDescription:
+-        '启用时通过 cmd /c 启动程序，使其脱离当前进程树。一些游戏可能会检测进程树（仅 Windows 生效）',
++      cmdDescription: '使程序独立于 MaaDNA 运行，仅适用于 Windows。',
+       cmdYes: '通过 cmd /c 启动',
        cmdNo: '直接启动子进程',
      },
      notify: {
 -      label: '💬 系统通知',
 +      label: '显示通知',
        optionLabel: '通知设置',
-       titleLabel: '通知标题',
+-      titleLabel: '通知标题',
++      titleLabel: '标题',
        titlePlaceholder: '输入通知标题',
-@@ -216,13 +215,13 @@ export default {
+-      bodyLabel: '通知内容',
++      bodyLabel: '内容',
        bodyPlaceholder: '输入通知内容',
      },
      webhook: {
 -      label: '🔔 Webhook',
 +      label: '发送网络请求',
        optionLabel: '请求设置',
-       urlLabel: '请求地址',
+-      urlLabel: '请求地址',
++      urlLabel: '网址',
        urlPlaceholder: '输入完整的 URL（如 https://example.com/webhook?key=xxx）',
      },
      killProc: {
 -      label: '⛔ 结束进程',
+-      selfLabel: '结束自身进程',
+-      selfDescription: '开启时结束本程序自身进程；关闭后可输入其他进程名称来结束',
 +      label: '关闭程序',
-       selfLabel: '结束自身进程',
-       selfDescription: '开启时结束本程序自身进程；关闭后可输入其他进程名称来结束',
++      selfLabel: '关闭 MaaDNA',
++      selfDescription: '关闭此选项后，可填写要关闭的其他程序。',
        selfYes: '结束自身',
-@@ -232,7 +231,7 @@ export default {
-       namePlaceholder: '输入要结束的进程名（如 notepad.exe）',
+       selfNo: '结束指定进程',
+       nameOptionLabel: '进程设置',
+-      nameLabel: '进程名称',
+-      namePlaceholder: '输入要结束的进程名（如 notepad.exe）',
++      nameLabel: '程序名称',
++      namePlaceholder: '例如 notepad.exe',
      },
      power: {
 -      label: '⚡ 电脑操作',
+-      optionLabel: '操作类型',
 +      label: '关机或睡眠',
-       optionLabel: '操作类型',
++      optionLabel: '操作',
        shutdown: '关机',
        restart: '重启',
-@@ -284,8 +283,7 @@ export default {
+-      screenoff: '息屏',
++      screenoff: '关闭屏幕',
+       sleep: '睡眠',
+       hibernate: '休眠',
+       mute: '静音',
+@@ -284,8 +282,7 @@ export default {
        retryConnect: '连接失败，第 {{attempt}} 次重试...',
        autoSelectedDevice:
          '尚未手动选择过设备，已自动匹配到「{{name}}」。如需更换，请在连接设置中手动选择，下次将记住您的选择。',
@@ -2398,7 +2480,7 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
        resourceFailed: '资源加载失败',
        startFailed: '任务启动失败',
        alreadyRunning: '任务已在运行或正在执行前置动作',
-@@ -352,7 +350,7 @@ export default {
+@@ -352,7 +349,7 @@ export default {
    },
  
    action: {
@@ -2984,19 +3066,20 @@ diff --git a/src/types/config.ts b/src/types/config.ts
 diff --git a/src/types/interface.ts b/src/types/interface.ts
 --- a/src/types/interface.ts
 +++ b/src/types/interface.ts
-@@ -455,6 +455,15 @@ export interface Instance {
+@@ -455,6 +455,16 @@ export interface Instance {
    // 定时执行策略列表
    schedulePolicies?: SchedulePolicy[];
    preActions?: ActionConfig[];
 +  origin?: InstanceOrigin;
 +}
 +
-+/** 预设和工具所用的实例。没有时是用户自己的工作流 */
++/** 预设、工具和更新清单所用的实例。没有时是用户自己的工作流 */
 +export interface InstanceOrigin {
 +  preset?: string;
 +  /** 预设原本的步骤，用来判断用户是否改过 */
 +  shipped?: SelectedTask[];
 +  tools?: true;
++  lists?: true;
  }
  
  /** v2.3.0: 预设中的任务配置 */

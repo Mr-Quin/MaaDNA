@@ -21,10 +21,10 @@ MaaDNA is still in development. For installation instructions, see [Installation
 | 更新密函清单 (Update Letter Counts) | Open 商店 → 委托密函 (Shop → Commission Letters) and save letter counts, character 溯源 levels, weapon 熔炼 levels, and which characters and weapons you own to `inventory/inventory.json` on this computer. A full scan takes a few minutes and makes no purchases |
 | 更新铸造清单 (Update Crafting List) | Open 铸造 (Forging) and read the 武器 (weapon) and 材料 (material) recipes: 设计稿 (blueprints) held, copies owned, and materials held and needed. The result goes to the same `inventory/inventory.json`. The log lists weapons you do not own but can craft now, how many of them the shared materials are enough for, and what the other recipes still need. The first run also looks up material names, so it takes longer. It only reads and never crafts |
 | 更新角色和武器清单 (Update Characters and Weapons) | Open 陈列室 (Showroom) and read every character and weapon: name, whether you own it, and its 溯源 or 熔炼 level. The log lists the ones you do not own. Takes about a minute and only reads |
-| 更新魔之楔清单 (Update Demon Wedges) | Open 魔之匣 and look at every 魔之楔 (Demon Wedge), about 600 including the ones you never collected. Saves how many you hold, how many you can craft, and where each one comes from, then reads in 整备 how far each gold one has been raised past +5 (增幅, 0 to 5). Takes 15 to 25 minutes, or about 5 when 更新范围 is set to 仅增幅. It never crafts, buys or changes equipment |
-| 购买密函 (Buy Letters) | Buy letters for 10 委托密函线索 (Commission Letter Clues) each. By default, 购买方式 (Purchase mode) is set to 只列出计划 (Preview only). The app opens each planned letter, sets the quantity, cancels, and logs the plan |
-| 铸造武器 (Craft Weapons) | Go through the 武器 tab of 铸造 and start crafting each weapon whose 设计稿 (blueprint), parts and shared materials are all held. When only shared materials (爆弹 or 利刃药剂) are missing, craft those first, down the whole recipe tree. By default, 铸造方式 (Crafting mode) is set to 只列出计划 (Preview only): the app opens each confirmation window, checks it, cancels, and logs the list. Crafting takes a few hours; 领取奖励 collects the result. It never uses speed-up items |
-| 解锁角色和溯源 (Unlock Characters and 溯源) | Look in 整备 for characters with a ! and enough 思绪片段 (character pieces), then unlock the character (追忆) or its next 溯源 level, up to the sixth. By default, 解锁方式 (Unlock mode) is set to 只列出计划 (Preview only). An unlock cannot be undone, and the game asks for no confirmation |
+| 更新魔之楔清单 (Update Demon Wedges) | Open 魔之匣 and look at every 魔之楔 (Demon Wedge), about 600 including the ones you never collected. Saves how many you hold, how many you can craft, and where each one comes from, then reads in 整备 how far each gold one has been raised past +5 (增幅, 0 to 5). Takes 15 to 25 minutes, or about 5 when 范围 is set to 仅增幅. It never crafts, buys or changes equipment |
+| 购买密函 (Buy Letters) | Buy letters for 10 委托密函线索 (Commission Letter Clues) each. By default, 执行方式 (Mode) is set to 只列出计划 (Preview only). The app opens each planned letter, sets the quantity, cancels, and logs the plan |
+| 铸造武器 (Craft Weapons) | Go through the 武器 tab of 铸造 and start crafting each weapon whose 设计稿 (blueprint), parts and shared materials are all held. When only shared materials (爆弹 or 利刃药剂) are missing, craft those first, down the whole recipe tree. By default, 执行方式 (Mode) is set to 只列出计划 (Preview only): the app opens each confirmation window, checks it, cancels, and logs the list. Crafting takes a few hours; 领取奖励 collects the result. It never uses speed-up items |
+| 解锁角色和溯源 (Unlock Characters and 溯源) | Look in 整备 for characters with a ! and enough 思绪片段 (character pieces), then unlock the character (追忆) or its next 溯源 level, up to the sixth. By default, 执行方式 (Mode) is set to 只列出计划 (Preview only). An unlock cannot be undone, and the game asks for no confirmation |
 | 挑战夜航手册 (Night Flight Manual) | Run a stage by level and row number |
 | 刷取魔之楔 (Farm Demon Wedges) | Use the 魔之楔 list to run the Night Flight Manual stages that drop the ones you lack, or the ones you name, and check how many you hold after each run. Without a complete list, it reads one first, which takes 10 to 20 minutes |
 | 挑战扼守或探险委托 (Commissions) | Run 扼守 (Defense) or 探险 (Exploration) commissions. You can specify the enemy element |
@@ -96,18 +96,18 @@ The `Build` workflow on GitHub runs all the builds. When you push a tag starting
 
 Open the game, choose a workflow under 工作流 (Workflows) on the left, check its steps, and click the 运行 (Run) button at the top. The steps run from top to bottom. Steps that are switched off are skipped.
 
-- Click + between two steps, or 添加步骤 (Add step) at the end, to add a step from the panel on the right. The panel has a search box.
+- Click + between two steps, or 添加步骤 (Add step) at the end, to add a step from the panel on the right. The panel has a search box, and describes the step you point at.
+- Each step shows its current settings. A chip such as 消耗密函 (uses letters) marks steps that consume items, and the line below the Run button lists everything the workflow will consume.
 - Click a step to change its options, run only that step, copy it, or move it. You can also drag steps.
-- 新建工作流 (New workflow) starts an empty workflow, and 从文件导入 (Import from file) opens one that was exported. Right-click a workflow to copy, export, rename, or delete it.
+- The + next to 工作流 creates an empty workflow, imports one from a file, or restores one you deleted. Right-click a workflow to copy, export, rename, or delete it.
 - 设置定时 (Set a schedule), next to the Run button, opens 运行方式, where you set when the workflow runs and which programs open before it.
 
-There are three presets. You can edit them, and 恢复预设 (Restore preset) in the right-click menu brings back the original. Presets you have not edited follow new versions. Task lists saved by earlier versions appear under 我的工作流 (My workflows).
+There are two presets, marked 预设 in the list. You can edit them, and 恢复预设 (Restore preset) in the right-click menu brings back the original. Presets you have not edited follow new versions. Task lists saved by earlier versions appear in the same list as ordinary workflows.
 
 - 日常 (Dailies) runs 挑战委托密函, 刷取魔之楔, and 领取奖励, then teleports to 冰湖城外围广场. Add 铸造武器 or 解锁角色和溯源 yourself if you want them. Both only list their plan until you change that option.
 - 刷密函 (Letter farming) runs 更新铸造清单, then 购买密函, which by default only lists what it would buy, and finally 挑战委托密函, using letters for characters and weapons below their maximum level first.
-- 更新全部清单 (Refresh all lists) reads every list. It only reads, and takes about 35 minutes.
 
-The 设备状态 (Device status) panel on the right shows whether the game is open, its screen, and recent messages. You can collapse it. 持有清单 (Inventory) shows each character's 溯源 level, and the level and number of copies you hold of each weapon and 魔之楔. Its 概览与建议 (Overview and suggestions) tab says what you can craft now and where to get what you lack, and is rebuilt after every list update. 工具 (Tools) holds 实时辅助, 智能体操作, and 解除反作弊锁定, which are not part of any workflow.
+The 设备状态 (Device status) panel on the right shows whether the game is open, its screen, and recent messages. You can collapse it. 持有清单 (Inventory) shows each character's 溯源 level, and the level and number of copies you hold of each weapon and 魔之楔. Its 概览与建议 (Overview and suggestions) tab says what you can craft now and where to get what you lack, and is rebuilt after every list update. 更新清单 (Update lists) on that page reads all four lists, which takes about 35 minutes, and the arrow next to it reads just one. 工具 (Tools) holds 实时辅助, 智能体操作, and 解除反作弊锁定, which are not part of any workflow.
 
 If the game shows an anti-cheat message, everything stops and stays locked. A red bar appears on every page until you check the game and click 解除锁定 (Unlock).
 
@@ -119,22 +119,22 @@ For 购买密函, the default 自动选择 (Auto-select) scans your inventory fi
 
 The following settings determine how long tasks run and when they stop.
 
-- **挑战委托密函** stops when it reaches 最多局数 (Maximum runs) or runs out of letters. 没有合适的委托时 (When no suitable commission is available) has three choices.
+- **挑战委托密函** stops when it reaches 最多局数 (Maximum runs) or runs out of letters. 无合适委托时 (When no suitable commission is available) has three choices.
   - 结束任务 (End the task) ends the task immediately.
   - 等到下次刷新 (Wait for the next refresh) waits for the next hourly refresh, for up to about an hour.
   - 一直等待 (Keep waiting) checks again after every hourly refresh until a suitable commission appears or you stop the task. Later steps wait until then.
 
-  使用密函 (Letters to use) decides which kind each run starts with when you hold several. When that kind runs out, the game moves on to another by itself. 游戏内顺序 (In-game order) uses the one the game lists first. 未满级优先 (Below maximum level first) goes by your inventory, so run 更新密函清单, or 购买密函 with 自动选择, once beforehand. 指定名称优先 (Named first) follows the names you enter and falls back to the others when none of them is held. 仅使用指定名称 (Named only) never uses any other letter. Each run uses one named kind and leaves when it is used up, so a run can be shorter than 每局轮次, and the task ends when no named letter is held. It checks the first 8 kinds in each column.
+  使用密函 (Letters to use) decides which kind each run starts with when you hold several. When that kind runs out, the game moves on to another by itself. 游戏内顺序 (In-game order) uses the one the game lists first. 未满级优先 (Below maximum level first) goes by your inventory, so run 更新密函清单, or 购买密函 with 自动选择, once beforehand. 指定名称优先 (Named first) follows the names you enter and falls back to the others when none of them is held. 仅指定名称 (Named only) never uses any other letter. Each run uses one named kind and leaves when it is used up, so a run can be shorter than 每局轮次, and the task ends when no named letter is held. It checks the first 8 kinds in each column.
 - **购买密函** counts letters you already have toward 每种补到（张） (Target per letter). 最多使用线索 caps spending per run, and 保留线索 sets the minimum balance. After each purchase, the app reopens the letter and stops if the count differs from the expected total.
-- **铸造武器** makes weapons you do not own by default. With 指定名称 (Specify names), it makes one of each weapon you list, owned or not. 最多铸造 (Maximum) defaults to 5. Every weapon needs 2 爆弹 or 2 利刃药剂. When they run out, the app works down the recipe tree and crafts what is missing, for example 爆弹 from 金砂, 排斥结晶, 固定支架 and 冷却液, and 金砂 or 排斥结晶 before that if needed. It starts only when the materials you hold cover everything the weapon needs, and prepares materials for at most 最多铸造 weapons per run. 爆弹 and 利刃药剂 take 15 minutes each, the others 10 minutes a run. The task does not wait for them: run it again once they are done and it continues from there, which can take several runs. Set 共用材料不足时 (When shared materials run out) to 跳过 (Skip) to craft only weapons that are ready. In 直接铸造 the task claims finished crafts first.
+- **铸造武器** makes weapons you do not own by default. With 指定名称 (Specify names), it makes one of each weapon you list, owned or not. 最多铸造 (Maximum) defaults to 5. Every weapon needs 2 爆弹 or 2 利刃药剂. When they run out, the app works down the recipe tree and crafts what is missing, for example 爆弹 from 金砂, 排斥结晶, 固定支架 and 冷却液, and 金砂 or 排斥结晶 before that if needed. It starts only when the materials you hold cover everything the weapon needs, and prepares materials for at most 最多铸造 weapons per run. 爆弹 and 利刃药剂 take 15 minutes each, the others 10 minutes a run. The task does not wait for them: run it again once they are done and it continues from there, which can take several runs. Set 材料不足时 (When shared materials run out) to 跳过 (Skip) to craft only weapons that are ready. In 直接铸造 the task claims finished crafts first.
 - **解锁角色和溯源** handles 追忆, 溯源, or both. It leaves the seventh level alone.
 - **挑战夜航手册, 刷取魔之楔, and 挑战扼守或探险委托** use 每局轮次 (Rounds per run) to determine how many rounds to complete before extracting. Enemies in Commissions get stronger each round, so choose a round count your team can handle. Enemy strength stays the same across rounds in Night Flight Manual.
-- **刷取魔之楔** reads the 魔之楔 list by itself when there is none or it is incomplete. 关卡等级上限 (Highest stage level), Lv.65 by default, keeps it to stages of that level and below. After a lost run, it leaves that level and everything above it alone for the rest of the task and tries lower ones. Lost runs do not count toward 最多局数. The log lists the 魔之楔 that only drop above the limit. With 刷取目标 (Target) set to 自动选择 (Auto-select), it picks the Night Flight Manual stage that can drop the most kinds of 魔之楔 you lack, leaving out those that crafting can already cover. With 指定名称 (By name), it farms only the ones you enter, and logs how to get any that do not drop there. Before the first run and after each one, it checks how many you hold in 魔之匣. When you get a kind you never collected before, it reads that whole category again, which can take a few minutes. It ends once you have everything, or at 最多局数 (Maximum runs).
-- **挑战夜航手册, 挑战扼守或探险委托, and 挑战狩月人之阶** have 挑战局数 (Runs), which can be 指定局数 (Set number of runs) or 不限局数 (Unlimited runs).
-- **挑战沉浸式戏剧** has 挑战层数 (Floors), which can be 指定层数 (Set number of floors) or 不限层数 (Unlimited floors). You can also set 每层挑战失败后重试次数 (Retries per floor after a failed challenge) and 每层开战失败后重试次数 (Retries per floor after combat fails to start).
+- **刷取魔之楔** reads the 魔之楔 list by itself when there is none or it is incomplete. 等级上限 (Highest stage level), Lv.65 by default, keeps it to stages of that level and below. After a lost run, it leaves that level and everything above it alone for the rest of the task and tries lower ones. Lost runs do not count toward 最多局数. The log lists the 魔之楔 that only drop above the limit. With 目标 (Target) set to 自动选择 (Auto-select), it picks the Night Flight Manual stage that can drop the most kinds of 魔之楔 you lack, leaving out those that crafting can already cover. With 指定名称 (By name), it farms only the ones you enter, and logs how to get any that do not drop there. Before the first run and after each one, it checks how many you hold in 魔之匣. When you get a kind you never collected before, it reads that whole category again, which can take a few minutes. It ends once you have everything, or at 最多局数 (Maximum runs).
+- **挑战夜航手册, 挑战扼守或探险委托, and 挑战狩月人之阶** have 局数 (Runs), which can be 指定 (Set number) or 不限 (Unlimited).
+- **挑战沉浸式戏剧** has 层数 (Floors), which can be 指定 (Set number) or 不限 (Unlimited). You can also set how often to retry each floor: 挑战失败重试 after a failed challenge and 开战失败重试 when combat fails to start.
 - **实时辅助**, under 工具 (Tools), runs until you stop it. Choose what it does with 选择辅助功能 (Choose helpers). 自动释放技能 (Auto-cast skills) uses the skills configured under 战斗 and casts them only when it detects combat in a stage. It does not move the character or turn the camera.
 
-With 不限局数 or 不限层数, a step runs until you stop it, and the steps after it do not run.
+With 不限, a step runs until you stop it, and the steps after it do not run.
 
 ### Unattended dailies
 
@@ -142,7 +142,7 @@ To automate everything from launching the game to closing it, set up a workflow 
 
 1. Click 设置定时 (Set a schedule). Under 运行前打开的程序 (Programs opened before a run), add commands that close programs using the GPU and then launch the game.
 2. Give each step a stop condition.
-3. At the end, add steps from 流程控制 (Flow control) that close the game and start any other programs you need.
+3. At the end, add steps from 等待和系统操作 (Waiting and system actions) that close the game and start any other programs you need.
 4. Under 定时运行 (Schedule), choose the days and times. The computer must be on and MaaDNA open.
 
 Run the following command in the app folder to start a workflow automatically.
@@ -178,17 +178,13 @@ Run these in the app folder. They also work after signing in to the computer ove
 
 MXU's web interface is disabled by default. You can find it under Web 服务 (Web service) in settings. Starting MaaDNA through [remote control](#remote-control) enables it automatically. Unless you turn on 允许局域网访问 (Allow LAN access), the web interface accepts connections only from the computer running MaaDNA.
 
-The web interface has no password protection and can run programs on that computer. MXU built with the patches in this repository rejects requests from other websites, but other programs on the same computer can still use the web interface. With LAN access enabled, every device on the local network can use it as well. **Do not enable LAN access on a network you do not trust.**
+The web interface has no password protection and can run programs on that computer. MXU built with the patches in this repository rejects requests from other websites, but other programs on the same computer can still use the web interface. With LAN access enabled, every device on the local network can use it as well, and can see the run history with its game screenshots. **Do not enable LAN access on a network you do not trust.**
 
 ### Viewing run history
 
-运行记录 (Run history) keeps the last 50 runs of each workflow. When a step fails, its card shows why, and 查看当时画面 (View the screen) shows the game at that moment.
+运行记录 (Run history) keeps the last 50 runs of each workflow. Open a run to see, for each step, the time, the message, and the game screenshot of every action. Click a screenshot to enlarge it. This also works when you control a remote PC. When a step fails, its card in the workflow shows why, and 查看当时画面 (View the screen) shows the game at that moment.
 
-The app saves a trace for each task in the `traces` folder under the app folder. Open `traces/<日期>-<时间>-<任务名>/trace.html` (date, time, and task name) in a browser to see a description of each step, the messages shown in the MXU log, and the corresponding game screenshots.
-
-The app masks account information such as the character ID in that picture. It may still contain other personal information, so check it before sharing.
-
-Traces are stored locally. Only the 30 most recent traces are kept. **Screenshots in traces mask only the UID at the bottom of the screen and may still contain other character information and chat messages. Check them and redact personal information before sharing them publicly.**
+The same content is in the `traces` folder under the app folder. Open `traces/<日期>-<时间>-<任务名>/trace.html` (date, time, and task name) in a browser. Traces are stored only on the computer that runs the game. The 300 most recent are kept, up to 2 GB, and runs whose traces were removed show only the log. **Screenshots in traces mask only the UID at the bottom of the screen and may still contain character names and chat messages. Check them and redact personal information before sharing them publicly.**
 
 导出日志 (Export logs) in MXU packs the logs, configuration, and debug images from the `config` and `debug` folders. They may include text recognized on the game screen, your character ID, agent connection details, and the notification address. **Send the exported archive only to developers you trust. Do not upload it publicly.**
 
@@ -209,7 +205,7 @@ When you select a remote PC from that menu, MaaDNA connects automatically and sh
 
 Until a computer that can run the game is selected, you can still use every page. Only the Run button is unavailable, with the reason below it. If a connection fails, the reason and 重新连接 (Reconnect) appear there too.
 
-Select 本机 (This computer) to disconnect without interrupting tasks on the remote PC. On a Mac, which cannot run the game, the entry is 不连接 (Not connected). 管理远程电脑 (Manage remote computers) at the bottom of the menu lets you add, edit, or remove remote PCs.
+Select 本机 (This computer) to disconnect without interrupting tasks on the remote PC. On a Mac, which cannot run the game, that entry is greyed out, and 断开 (Disconnect) takes its place. 管理远程电脑 (Manage remote computers) at the bottom of the menu lets you add, edit, or remove remote PCs.
 
 Keep the remote PC on and stay signed in to Windows. If the network connection drops, MaaDNA reconnects automatically. Global hotkeys work only on the remote PC.
 

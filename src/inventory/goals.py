@@ -362,15 +362,18 @@ def wedge_goals(data, copies=1):
     for item in section(data, 'wedges').get('items') or []:
         # 颜色没读出来时不知道用不用得上更多，只要一个
         want = copies if item['color'] == '金' else 1
-        # 增幅用掉的不在持有数里
-        want = max(1, want - sum(COSTS[: item.get('rank') or 0]))
-        count = progress(item['held'], want)
+        count = progress(item['held'], still_wanted(want, item.get('rank')))
         if count['short'] == 0:
             continue
         goal = {'kind': 'wedge', **{k: item['kind' if k == 'kind_of' else k] for k in WEDGE_ID}, 'cap': item['cap'], 'seen': item['seen']}
         found.append({**goal, 'owned': holding(item), **count, 'ways': wedge_ways(item)})
     color = lambda g: COLORS.index(g['color']) if g['color'] in COLORS else len(COLORS)
     return sorted(found, key=lambda g: (g['short'] is None, g['owned'] is not False, color(g), g['short'] or 0))
+
+
+def still_wanted(copies, rank):
+    """增幅用掉的不在持有数里，所以增幅越高，要持有的越少。"""
+    return max(1, copies - sum(COSTS[: rank or 0]))
 
 
 def holding(item):

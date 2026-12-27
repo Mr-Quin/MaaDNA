@@ -43,7 +43,7 @@ NOW = Field()
 def wanted(settings):
     names = names_in(settings['名称']) if settings['指定'] else []
     if settings['指定'] and not names:
-        raise Failed('请展开「刷取目标」，在「名称」中填写魔之楔的完整名称')
+        raise Failed('请展开「目标」，在「名称」中填写魔之楔的完整名称')
     return names
 
 

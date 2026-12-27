@@ -28,6 +28,8 @@ from src.inventory.match import near
 BASE = TOP = 5
 # 亮起第一个到第五个菱形各用掉几个同名的。来自攻略，没有在游戏里核对过
 COSTS = (1, 1, 2, 2, 3)
+# 从零到满级一共要几个，包括被增幅的那一个
+FULL = 1 + sum(COSTS)
 GENERAL = '角色'
 ELEMENTS = {'水': 0.218, '火': 0.313, '风': 0.411, '雷': 0.508, '光': 0.604, '暗': 0.702}
 CENTER = (0.5, 0.5)

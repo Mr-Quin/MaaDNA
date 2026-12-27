@@ -3,7 +3,9 @@
 边跑边往页面后面接，所以中途断了也能看。只存在本机。
 """
 
+import contextlib
 import html
+import itertools
 import json
 import os
 import re
@@ -14,10 +16,11 @@ import cv2
 from maa.context import ContextEventSink
 from maa.tasker import TaskerEventSink
 
-from src.run.record import DONE, FAILED, STOPPED, Record
+from src.run.record import DONE, FAILED, STOPPED, Record, write
 from src.session import view
 
-KEEP = 30
+KEEP = 300
+SPACE = 2 * 1024**3
 # 界面自带的任务，资源里没有它们的名称
 BUILT_IN = {
     'MXU_SLEEP': '等待一段时间',
@@ -60,18 +63,51 @@ class Trace:
                 self.names.update({k: v['desc'].split('。')[0] for k, v in nodes.items() if v.get('desc')})
                 self.fails.update(k for k, v in nodes.items() if '"Fail"' in json.dumps(v.get('action')))
 
-    def begin(self, entry):
+    def begin(self, entry, task=None):
         self.entry, self.last, self.waiting = entry, None, ''
         if not self.root:
             return
+        self.folder, self.count = None, 0
+        # 磁盘写满或没有权限时，没有记录也要能运行
+        with contextlib.suppress(OSError):
+            self.open_page(task)
+
+    def open_page(self, task):
         os.makedirs(self.root, exist_ok=True)
-        for old in sorted(os.listdir(self.root))[: -KEEP + 1]:
-            shutil.rmtree(os.path.join(self.root, old), ignore_errors=True)
+        self.make_room()
         # 文件夹名要写进界面日志的图片地址，不能有空格和标点
-        label = re.sub(r'\W', '', self.names.get(entry, entry))
-        self.folder, self.count = os.path.join(self.root, f'{time.strftime("%Y%m%d-%H%M%S")}-{label}'), 0
-        os.makedirs(self.folder, exist_ok=True)
-        self.write(PAGE.format(title=html.escape(self.names.get(entry, entry))))
+        title = self.names.get(self.entry, self.entry)
+        name = f'{time.strftime("%Y%m%d-%H%M%S")}-{re.sub(r"\W", "", title)}'
+        # 一开始就失败的任务，同一秒里会再来一次
+        folder = next(f for n in itertools.count(1) if not os.path.exists(f := os.path.join(self.root, name + (f'-{n}' if n > 1 else ''))))
+        os.mkdir(folder)
+        self.folder = folder
+        self.write(PAGE.format(title=html.escape(title)))
+        self.enlist(task)
+
+    def kept(self):
+        return sorted(name for name in os.listdir(self.root) if os.path.isdir(os.path.join(self.root, name)))
+
+    def make_room(self):
+        """给新的记录腾出位置。逐个查看魔之楔的任务一次就有几百张截图，所以大小也有上限。"""
+        left = SPACE
+        for place, name in enumerate(reversed(self.kept()), 1):
+            folder = os.path.join(self.root, name)
+            left -= sum(file.stat().st_size for file in os.scandir(folder))
+            if place >= KEEP or (left < 0 and place > 1):
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def enlist(self, task):
+        """界面的运行记录按任务编号和开始时间找到这个文件夹。重新打开界面后编号会从头数起，只看编号会找错。
+
+        目录每次都由各个文件夹里的 task.json 重新生成，断电损坏后也能恢复。
+        """
+        write(os.path.join(self.folder, 'task.json'), {'task': task, 'began': time.time()})
+        known = []
+        for name in self.kept():
+            with contextlib.suppress(OSError, ValueError), open(os.path.join(self.root, name, 'task.json'), encoding='utf-8') as f:
+                known.append({'folder': name, **json.load(f)})
+        write(os.path.join(self.root, 'index.json'), known)
 
     def end(self, good):
         page = os.path.join(self.folder, 'trace.html') if self.folder else ''
@@ -131,7 +167,10 @@ class Trace:
             self.picture(image)
 
     def line(self, text, kind=''):
-        self.write(f'<p class="{kind}"><time>{time.strftime("%H:%M:%S")}</time>{html.escape(str(text))}</p>\n')
+        # 从另一台电脑查看时，时区可能不同，所以也写下时间戳
+        now = time.time()
+        clock = f'<time datetime="{now:.3f}">{time.strftime("%H:%M:%S", time.localtime(now))}</time>'
+        self.write(f'<p class="{kind}">{clock}{html.escape(str(text))}</p>\n')
 
     def write(self, text):
         if not self.folder:
@@ -195,7 +234,7 @@ class Tasks(TaskerEventSink):
                 record.end(STOPPED)
             return
         if msg == 'Tasker.Task.Starting':
-            trace.begin(details['entry'])
+            trace.begin(details['entry'], details.get('task_id'))
             name = trace.names.get(trace.entry, trace.entry)
             record.begin(name, os.path.basename(trace.folder or ''), waits=trace.entry in BUILT_IN)
         elif msg in ('Tasker.Task.Succeeded', 'Tasker.Task.Failed'):

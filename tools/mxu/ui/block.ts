@@ -14,7 +14,7 @@ import {
   useRemoteStore,
 } from './remote';
 import { nameOf, unfilled } from './steps';
-import { openPanel, openWorkflow } from './ui';
+import { openPage, openPanel, openWorkflow } from './ui';
 import { isBusy } from './workflows';
 
 /** 检测到反作弊提示后，由 src/ 写入。只有玩家能解除 */
@@ -92,6 +92,11 @@ export function useBlock(id?: string): Block | undefined {
   const other = instances.find((i) => i.id !== id && isBusy(i));
   if (!other) return undefined;
   if (other.origin?.tools) return { text: '正在运行工具' };
+  if (other.origin?.lists)
+    return {
+      text: '正在更新清单',
+      action: { label: '查看', onClick: () => openPage('inventory') },
+    };
   return {
     text: `正在运行「${other.name}」`,
     action: { label: '查看', onClick: () => openWorkflow(other.id) },
@@ -113,8 +118,8 @@ export function unready(instance: Instance): Block | undefined {
     const option = unfilled(step);
     if (option)
       return {
-        text: `「${nameOf(step)}」的「${option}」未填写或格式不正确`,
-        action: { label: '去填写', onClick: () => openPanel({ kind: 'step', id: step.id }) },
+        text: `「${nameOf(step)}」的「${option}」未设置或格式不正确`,
+        action: { label: '去设置', onClick: () => openPanel({ kind: 'step', id: step.id }) },
       };
   }
   return undefined;

@@ -155,7 +155,7 @@ class StartRanks(CustomAction):
     def run(self, context, argv):
         store = Store(self.path)
         if not store.items('wedges'):
-            raise Failed('还没有魔之楔清单。请将「更新范围」设为「全部」后重新运行')
+            raise Failed('还没有魔之楔清单。请将「范围」设为「全部」后重新运行')
         RANKS.start(store, items=store.items('wedges'))
         return True
 

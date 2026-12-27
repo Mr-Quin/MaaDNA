@@ -153,6 +153,19 @@ def check_inputs(options, nodes, problems):
                         problems.append(f'{where} 由 agent 读取，要用 string，默认值要和 {node} 的「{key}」一样')
 
 
+def spending_choices(task, options):
+    """任务的哪些选项会打开消耗物品的节点。"""
+    left, found = list(task.get('option') or []), []
+    while left:
+        name = left.pop()
+        for case in options.get(name, {}).get('cases', []):
+            left += case.get('option', [])
+            changed = case.get('pipeline_override', {})
+            if any(changed.get(node, {}).get('enabled') for node in PAYS):
+                found.append((name, case['name']))
+    return found
+
+
 def check_interface(nodes, problems):
     whole = json.loads((ASSETS / 'interface.json').read_text('utf-8'))
     files = [whole] + [json.loads((ASSETS / f).read_text('utf-8')) for f in whole['import']]
@@ -175,10 +188,16 @@ def check_interface(nodes, problems):
                 problems += [f'引用了不存在的选项 {o}' for o in used if o not in options]
         for override in walk(f, 'pipeline_override'):
             problems += [f'选项覆盖了不存在的节点 {n}' for n in override if n not in nodes]
-    listed = set(re.findall(r'^  (\w+): \{', JOBS.read_text('utf-8').split('JOBS', 1)[1], re.M))
-    listed = {name for name in listed if not name.startswith('__MXU_')}
-    problems += [f'任务 {name} 没有写在 jobs.ts 中' for name in sorted(tasks - listed)]
-    problems += [f'jobs.ts 中的 {name} 不是任务' for name in sorted(listed - tasks)]
+    listed = dict(re.findall(r'^  (\w+): (\{.*?\}),$', JOBS.read_text('utf-8').split('JOBS', 1)[1].split('\n};')[0], re.M | re.S))
+    for task in (t for f in files for t in f.get('task', [])):
+        entry = listed.get(task['name'], '')
+        for option, case in spending_choices(task, options):
+            if f"'{option}'" not in entry or f"'{case}'" not in entry:
+                problems.append(f'{task["name"]} 的「{case}」会消耗物品，要在 jobs.ts 的 uses 中写明')
+    for option, case in re.findall(r"(?:pick|ticked)\('(\w+)'\)(?: === |\.includes\()'(\w+)'", JOBS.read_text('utf-8')):
+        if case not in [c['name'] for c in options.get(option, {}).get('cases', [])]:
+            problems.append(f'jobs.ts 中的选项 {option} 没有「{case}」')
+    problems += [f'jobs.ts 中的 {name} 不是任务' for name in sorted(listed.keys() - tasks)]
     check_inputs(options, nodes, problems)
     for name, option in options.items():
         cases = [c['name'] for c in option.get('cases', [])]

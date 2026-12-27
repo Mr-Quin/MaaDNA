@@ -143,7 +143,7 @@ Seen on every category unless marked otherwise.
 `src/inventory/ranks.py` reads the 增幅 here. All of this was seen in the game unless it says otherwise.
 
 - A gold 魔之楔 has five diamonds. Each 增幅 fills one and raises the highest level by one, so +6 is one diamond and +10 is all five. Purple ones and below have no diamonds and stop at +5.
-- Every copy has its own level: the same one can be held at +10, at +6 and at +0 at once. From guides, not checked: the five steps use up 1, 1, 2, 2 and 3 copies, so ten copies in all.
+- Every copy has its own level: the same one can be held at +10, at +6 and at +0 at once. Up to +5 takes no copies. The five steps after that use up copies, ten in all counting the one being raised. From guides, not checked: 1, 1, 2, 2 and 3 for each step.
 - Main menu → 整备 opens on 角色, with the character of the team. 「魔之楔」 at (.772, .753) opens the equip page. Its title is 魔之楔/NAME.
 - The left strip of the equip page has up to four portraits with LV. under them: the character, the melee weapon, the ranged weapon and the 同律武器. Characters outside the team show only themselves. The 同律武器 page is reachable only here. No character with a 近战同律武器 was seen.
 - The list at the bottom holds every copy this character or weapon can use, also those others wear, but not those it wears itself. Order: rarity, level, cost. Gold weapon ones fit every weapon of their class. Gold character ones fit all characters or one element, so one character per element, a melee, a ranged and a 同律 weapon cover everything.

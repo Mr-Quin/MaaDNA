@@ -7,7 +7,7 @@ import { useBlock } from './block';
 import { PanelHead } from './parts';
 import { lastSaid, reasonOf, stateOf } from './progress';
 import { engine, hideResult, useRun } from './run';
-import { definitionOf, isSpecial, jobOf, nameOf, unfilled } from './steps';
+import { aboutOf, definitionOf, isSpecial, jobOf, nameOf, unfilled, useManual } from './steps';
 import { moment } from './time';
 import { ICON, openSettings } from './ui';
 import { copyStep, moveStep } from './workflows';
@@ -67,6 +67,8 @@ export function StepPanel({
   locked: boolean;
 }) {
   const block = useBlock(instance.id);
+  const manual = useManual();
+  const { fights, manual: takesManual } = jobOf(step.taskName);
   const name = nameOf(step);
   const at = instance.selectedTasks.indexOf(step);
   const description = definitionOf(step.taskName)?.description;
@@ -87,7 +89,7 @@ export function StepPanel({
           {description && !isSpecial(step.taskName) ? (
             <PiDescription source={description} />
           ) : (
-            jobOf(step.taskName).about
+            aboutOf(step.taskName)
           )}
         </div>
         {locked && (
@@ -96,10 +98,12 @@ export function StepPanel({
           </p>
         )}
         <StepOptions key={step.id} instanceId={instance.id} step={step} disabled={locked} />
-        {jobOf(step.taskName).fights && (
+        {fights && (
           <div className="sect">
             <h2>战斗设置</h2>
-            <p className="s dim">所有关卡步骤共用。</p>
+            <p className="s dim">
+              所有关卡步骤共用。{takesManual && `委托手册：${manual || '不使用'}。`}
+            </p>
             <button type="button" className="link s" onClick={() => openSettings('Combat')}>
               查看和修改
             </button>

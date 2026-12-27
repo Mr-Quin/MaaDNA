@@ -12,12 +12,13 @@ import { progressOf, reasonOf, resultText, stateOf, type StepState } from './pro
 import { engine, hideResult, loadRecords, useRun } from './run';
 import { StartPanel } from './StartPanel';
 import { StepPanel } from './StepPanel';
-import { jobOf, nameOf, valuesOf } from './steps';
-import { activePolicy, duration, scheduleText } from './time';
+import { aboutOf, isEndless, jobOf, nameOf, pairsOf, useManual, usesOf } from './steps';
+import { activePolicy, duration, scheduleText, useNow } from './time';
 import { ICON, openPanel, openRecord, useUi } from './ui';
 import {
   isBusy,
   isChanged,
+  labelOf,
   moveStep,
   removeStep,
   removeWorkflow,
@@ -28,17 +29,6 @@ import {
 const SHOWN = 4;
 const LABELS = { done: '已完成', failed: '失败', running: '运行中', waiting: '等待中' };
 const COLOURS = { done: 'ok', failed: 'bad', running: 'accent', waiting: 'dim' };
-
-function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
 
 const lasted = (record: RunHistoryRecord) =>
   duration(new Date(record.endedAt).getTime() - new Date(record.startedAt).getTime());
@@ -76,7 +66,10 @@ function Title({ instance, busy }: { instance: Instance; busy: boolean }) {
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
         ) : (
-          <span className="cut">{instance.name}</span>
+          <>
+            <span className="cut">{labelOf(instance)}</span>
+            <span className="tag">预设</span>
+          </>
         )}
       </h1>
       {isChanged(instance) && (
@@ -129,7 +122,8 @@ function Start({ instance }: { instance: Instance }) {
 
   const steps = instance.selectedTasks.filter((step) => step.enabled);
   const names = steps.slice(0, SHOWN).map(nameOf).join(' → ');
-  const spends = steps.map((step) => jobOf(step.taskName).spends?.(valuesOf(step))).filter(Boolean);
+  const manual = useManual();
+  const uses = [...new Set(steps.flatMap((step) => usesOf(step, manual)))];
   const last = records[id]?.find(
     ({ result, tasks }) =>
       result !== 'stopped' &&
@@ -204,7 +198,7 @@ function Start({ instance }: { instance: Instance }) {
       <p className="s dim" role="status">
         {detail}
       </p>
-      {!running && spends.length > 0 && <p className="s warn">{spends.join('；')}</p>}
+      {!running && uses.length > 0 && <p className="s warn">本次运行会消耗：{uses.join('、')}</p>}
       {!running && !preparing && failed?.id === id && (
         <p className="s bad" role="alert">
           未能开始运行：{failed.text}
@@ -214,7 +208,24 @@ function Start({ instance }: { instance: Instance }) {
   );
 }
 
-function Result({ instance, record }: { instance: Instance; record: RunHistoryRecord }) {
+/** 步骤现在的设置。没有设置的步骤显示说明 */
+function Summary({ step }: { step: SelectedTask }) {
+  if (!step.enabled) return <p className="s dim">已关闭，运行时跳过</p>;
+  const pairs = pairsOf(step);
+  if (!pairs.length) return <p className="s dim">{aboutOf(step.taskName)}</p>;
+  return (
+    <p className="s pairs">
+      {pairs.map(({ label, value, missing }) => (
+        <span key={label} title={`${label} ${value}`}>
+          <span className="dim">{label}</span>
+          {value && <b className={clsx(missing && 'warn')}>{value}</b>}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+export function Result({ instance, record }: { instance: Instance; record: RunHistoryRecord }) {
   const { text, tone } = resultText(record);
   const others =
     record.result === 'failed' && record.tasks.some((task) => task.status === 'succeeded');
@@ -258,13 +269,12 @@ function Step({
   const selected = panel?.kind === 'step' && panel.id === step.id;
   const name = nameOf(step);
   const job = jobOf(step.taskName);
-  const values = valuesOf(step);
-  const tag = job.tag?.(values);
+  const uses = usesOf(step, useManual());
   const reason = state === 'failed' && record ? reasonOf(record, step.id) : undefined;
   const misplaced = job.first && instance.selectedTasks.find((s) => s.enabled) !== step;
+  const endless = isEndless(step) && '此步骤可能一直运行，后面的步骤可能不会运行';
   const warning =
-    step.enabled &&
-    (misplaced ? '此步骤需要提前进入指定界面，请移到第一步' : job.endless?.(values));
+    step.enabled && (misplaced ? '此步骤需要提前进入指定界面，请移到第一步' : endless);
 
   useEffect(() => {
     if (state === 'running') box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -306,8 +316,11 @@ function Step({
           >
             {name}
           </button>
-          {tag && step.enabled && !state && (
-            <span className={clsx('tag', tag.spends && 'warn')}>{tag.text}</span>
+          {uses.length > 0 && step.enabled && !state && (
+            <span className="tag warn">
+              消耗{uses[0]}
+              {uses.length > 1 && '等'}
+            </span>
           )}
           <span className="grow" />
           {state && <span className={clsx('s', COLOURS[state])}>{LABELS[state]}</span>}
@@ -326,11 +339,7 @@ function Step({
             </>
           )}
         </div>
-        {reason?.text ? (
-          <p className="s bad">{reason.text}</p>
-        ) : (
-          <p className="s dim cut">{step.enabled ? job.says(values) : '已关闭，运行时跳过'}</p>
-        )}
+        {reason?.text ? <p className="s bad">{reason.text}</p> : <Summary step={step} />}
         {record && state === 'failed' && (
           <p className="s">
             <button

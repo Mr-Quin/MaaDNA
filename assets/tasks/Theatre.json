@@ -3,23 +3,25 @@
         {
             "name": "Theatre",
             "label": "挑战沉浸式戏剧",
-            "description": "挑战「勇者征程」。\n\n请先打开「勇者征程」的阵容页或结算页，再运行任务。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "挑战「勇者征程」，请先打开其阵容页。\n\n也可以在结算页开始运行。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "TheatreMain",
-            "group": ["Prepared"],
+            "group": ["Mission"],
             "option": ["TheatreLimit", "TheatreCount", "TheatreAfterTrial"]
         }
     ],
     "option": {
         "TheatreLimit": {
             "type": "select",
-            "label": "挑战层数",
+            "label": "层数",
             "cases": [
                 {
                     "name": "指定层数",
+                    "label": "指定",
                     "option": ["TheatreFloors"]
                 },
                 {
                     "name": "不限层数",
+                    "label": "不限",
                     "description": "一直挑战，直到你停止任务。列表中排在后面的任务不会运行。",
                     "pipeline_override": {
                         "TheatreWon": {
@@ -32,7 +34,7 @@
         },
         "TheatreFloors": {
             "type": "input",
-            "label": "指定层数",
+            "label": "指定",
             "inputs": [
                 {
                     "name": "floors",
@@ -51,11 +53,11 @@
         },
         "TheatreCount": {
             "type": "input",
-            "label": "失败后重试",
+            "label": "每层重试",
             "inputs": [
                 {
                     "name": "lost",
-                    "label": "每层挑战失败后重试次数",
+                    "label": "挑战失败重试（次）",
                     "description": "同一层挑战失败后，最多再次挑战这么多次。",
                     "default": "3",
                     "pipeline_type": "int",
@@ -64,7 +66,7 @@
                 },
                 {
                     "name": "restart",
-                    "label": "每层开战失败后重试次数",
+                    "label": "开战失败重试（次）",
                     "description": "同一层未能启动机关或未进入战斗时，最多重新开始这么多次。",
                     "default": "3",
                     "pipeline_type": "int",
@@ -79,7 +81,7 @@
         },
         "TheatreAfterTrial": {
             "type": "select",
-            "label": "进入下一试炼时",
+            "label": "试炼开始时",
             "description": "第二至第五试炼开始时，如何调整角色位置。",
             "cases": [
                 {
@@ -104,7 +106,7 @@
         },
         "TheatreForward": {
             "type": "input",
-            "label": "向前移动",
+            "label": "移动设置",
             "inputs": [
                 {
                     "name": "seconds",

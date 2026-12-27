@@ -3,7 +3,7 @@
         {
             "name": "Claim",
             "label": "领取奖励",
-            "description": "依次打开主菜单中有红点的界面，领取可领的奖励。",
+            "description": "打开主菜单中有红点的界面，领取奖励。",
             "entry": "ClaimMain",
             "group": ["Daily"],
             "option": ["ClaimPages"]
@@ -12,8 +12,8 @@
     "option": {
         "ClaimPages": {
             "type": "checkbox",
-            "label": "领取范围",
-            "description": "活动只领取免费奖励，不参与抽取。",
+            "label": "范围",
+            "description": "「声名」会提交惠赠物品，「魔之匣」只领取收集奖励，「活动」只领取免费奖励，不参与抽取。",
             "cases": [
                 {
                     "name": "ClaimTraining",
@@ -38,7 +38,7 @@
                 },
                 {
                     "name": "ClaimRenown",
-                    "label": "声名（会提交惠赠物品）",
+                    "label": "声名",
                     "pipeline_override": {
                         "ClaimRenown": { "enabled": true }
                     }
@@ -66,7 +66,7 @@
                 },
                 {
                     "name": "ClaimWedges",
-                    "label": "魔之匣（仅收集奖励）",
+                    "label": "魔之匣",
                     "pipeline_override": {
                         "ClaimWedges": { "enabled": true }
                     }

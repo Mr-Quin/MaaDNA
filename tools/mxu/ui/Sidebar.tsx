@@ -9,8 +9,6 @@ import {
   MoreHorizontal,
   Plus,
   Settings,
-  Undo2,
-  Upload,
   Workflow,
   Wrench,
   type LucideIcon,
@@ -34,6 +32,7 @@ import {
   isBusy,
   isChanged,
   isWorkflow,
+  labelOf,
   removeWorkflow,
   reopenWorkflow,
   restorePreset,
@@ -102,6 +101,29 @@ function menuFor(instance: Instance): MenuItem[] {
   ];
 }
 
+/** 新建、导入和恢复工作流 */
+function newMenu(done: () => void): MenuItem[] {
+  const deleted = useAppStore.getState().recentlyClosed.slice(0, 10);
+  const then = (act: () => unknown) => () => {
+    done();
+    void act();
+  };
+  return [
+    { id: 'create', label: '新建空白工作流', onClick: then(createWorkflow) },
+    { id: 'import', label: '从文件导入', onClick: then(importWorkflow) },
+    {
+      id: 'reopen',
+      label: '恢复已删除的',
+      disabled: !deleted.length,
+      children: deleted.map(({ id, name, closedAt }) => ({
+        id,
+        label: `${name}（${moment(new Date(closedAt))} 删除）`,
+        onClick: then(() => reopenWorkflow(id)),
+      })),
+    },
+  ];
+}
+
 function Running() {
   const instances = useAppStore((s) => s.instances);
   const statuses = useAppStore((s) => s.instanceTaskRunStatus);
@@ -111,17 +133,18 @@ function Running() {
   const busy = instances.find(isBusy);
   if (!busy) return null;
   const { at, steps } = progressOf(busy, statuses[busy.id]);
-  const tool = busy.origin?.tools;
-  const title = tool ? (steps[at] ? nameOf(steps[at]) : '工具') : busy.name;
+  const { tools, lists } = busy.origin ?? {};
+  const title = tools && steps[at] ? nameOf(steps[at]) : busy.name;
+  const open = () => {
+    if (tools) openPage('tools');
+    else if (lists) openPage('inventory');
+    else openWorkflow(busy.id);
+  };
   return (
     <div className="now">
-      <button
-        type="button"
-        className="s"
-        onClick={() => (tool ? openPage('tools') : openWorkflow(busy.id))}
-      >
+      <button type="button" className="s" onClick={open}>
         <b>正在运行「{title}」</b>
-        {!tool && (
+        {!tools && (
           <span className="dim xs">
             {busy.isRunning ? `第 ${at + 1} 步，共 ${steps.length} 步` : '正在准备'}
           </span>
@@ -143,12 +166,11 @@ function Running() {
 }
 
 export function Sidebar() {
-  const { instances, activeInstanceId, currentPage, projectInterface, updateInfo, recentlyClosed } =
-    useAppStore();
+  const { instances, activeInstanceId, currentPage, updateInfo } = useAppStore();
   const listOpen = useUi((s) => s.listOpen);
   const narrow = useMediaQuery('(max-width: 1000px)');
   const [flying, setFlying] = useState(false);
-  const { state: menu, show, hide } = useContextMenu();
+  const { state: menu, show, showAt, hide } = useContextMenu();
   const side = useRef<HTMLElement>(null);
   const open = narrow ? flying : listOpen;
 
@@ -168,13 +190,6 @@ export function Sidebar() {
     };
   }, [flying]);
 
-  const order = (projectInterface?.preset ?? []).map((preset) => preset.name);
-  const workflows = instances.filter(isWorkflow);
-  const presets = workflows
-    .filter((i) => i.origin?.preset)
-    .sort((a, b) => order.indexOf(a.origin!.preset!) - order.indexOf(b.origin!.preset!));
-  const own = workflows.filter((i) => !i.origin?.preset);
-
   const row = (instance: Instance) => {
     const on = currentPage === 'main' && instance.id === activeInstanceId;
     const policy = activePolicy(instance.schedulePolicies);
@@ -192,7 +207,8 @@ export function Sidebar() {
           }}
         >
           {isBusy(instance) && <i className="dot acc" aria-label="正在运行" />}
-          <span className="grow cut">{instance.name}</span>
+          <span className="cut">{labelOf(instance)}</span>
+          {instance.origin?.preset && <span className="tag">预设</span>}
         </button>
         {policy && <span className="xs dim num">{policy.times[0]}</span>}
         <button
@@ -208,10 +224,24 @@ export function Sidebar() {
     );
   };
 
-  const create = () => {
-    createWorkflow();
-    setFlying(false);
-  };
+  const add = (
+    <button
+      type="button"
+      className="ib add"
+      title="添加工作流"
+      aria-label="添加工作流"
+      aria-haspopup="menu"
+      onClick={(e) => {
+        const { left, bottom } = e.currentTarget.getBoundingClientRect();
+        showAt(
+          { x: left, y: bottom + 2 },
+          newMenu(() => setFlying(false)),
+        );
+      }}
+    >
+      <Plus {...ICON} />
+    </button>
+  );
 
   return (
     <nav ref={side} className="side" aria-label="导航">
@@ -227,60 +257,17 @@ export function Sidebar() {
           <span className="lab grow">工作流</span>
           <ChevronDown {...ICON} className={clsx('chev', !open && 'shut')} />
         </button>
-        <button
-          type="button"
-          className="ib add"
-          title="新建工作流"
-          aria-label="新建工作流"
-          onClick={create}
-        >
-          <Plus {...ICON} />
-        </button>
+        {!narrow && add}
       </div>
       {open && (
         <div className="kids">
-          {presets.length > 0 && <h3>预设</h3>}
-          {presets.map(row)}
-          <h3>我的工作流</h3>
-          {own.map(row)}
-          <button type="button" className="nav kid dim" onClick={create}>
-            <Plus {...ICON} />
-            新建工作流
-          </button>
-          <button
-            type="button"
-            className="nav kid dim"
-            onClick={() => {
-              setFlying(false);
-              void importWorkflow();
-            }}
-          >
-            <Upload {...ICON} />
-            从文件导入
-          </button>
-          {recentlyClosed.length > 0 && (
-            <button
-              type="button"
-              className="nav kid dim"
-              aria-haspopup="menu"
-              onClick={(e) =>
-                show(
-                  e,
-                  recentlyClosed.slice(0, 10).map(({ id, name, closedAt }) => ({
-                    id,
-                    label: `${name}（${moment(new Date(closedAt))} 删除）`,
-                    onClick: () => {
-                      reopenWorkflow(id);
-                      setFlying(false);
-                    },
-                  })),
-                )
-              }
-            >
-              <Undo2 {...ICON} />
-              恢复已删除的
-            </button>
+          {narrow && (
+            <div className="row">
+              <h2 className="grow">工作流</h2>
+              {add}
+            </div>
           )}
+          {instances.filter(isWorkflow).map(row)}
         </div>
       )}
       {PAGES.map(([page, label, Icon]) => (

@@ -65,7 +65,7 @@ export function whyFailed(id: string) {
 export function missRun(id: string, text: string) {
   useRun.setState({ failed: { id, text } });
   const instance = useAppStore.getState().instances.find((i) => i.id === id);
-  if (!instance?.origin?.tools) void saveMissedRun(id, text);
+  if (!instance?.origin?.tools && !instance?.origin?.lists) void saveMissedRun(id, text);
 }
 
 export async function loadRecords(id: string) {

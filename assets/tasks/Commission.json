@@ -3,7 +3,7 @@
         {
             "name": "Commission",
             "label": "挑战扼守或探险委托",
-            "description": "挑战扼守或探险委托。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "挑战扼守或探险委托，不使用密函。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "CommissionMain",
             "group": ["Mission"],
             "option": ["CommissionMode", "CommissionElement", "CommissionCount", "RunLimit"]
@@ -146,7 +146,7 @@
             "cases": [
                 {
                     "name": "不改",
-                    "label": "保持当前设置",
+                    "label": "不更改",
                     "pipeline_override": {
                         "CommissionPlay": {
                             "attach": { "敌人属性": "不改" }
@@ -206,7 +206,7 @@
         },
         "CommissionCount": {
             "type": "input",
-            "label": "挑战轮次",
+            "label": "挑战次数",
             "description": "委托中的敌人会逐轮增强，请按队伍强度设置每局轮次。",
             "inputs": [
                 {

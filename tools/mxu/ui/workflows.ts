@@ -6,19 +6,35 @@ import {
   generateId,
   sanitizeOptionValues,
 } from '@/stores/helpers';
-import type { Instance, OptionValue, PresetItem, SelectedTask } from '@/types/interface';
+import type { Instance, PresetItem, SelectedTask } from '@/types/interface';
 import { getImportErrorType, importTabConfigFromFile } from '@/utils/tabExportImport';
 import { MXU_LAUNCH_TASK_NAME } from '@/types/specialTasks';
+import { LIST_GROUP } from './jobs';
 import { hideResult } from './run';
-import { definitionOf, newStep, optionsOf } from './steps';
+import { definitionOf, listTasks, newStep, optionsOf, plain } from './steps';
 import { openPanel, openWorkflow, useUi } from './ui';
 
 const store = () => useAppStore.getState();
 const presets = () => store().projectInterface?.preset ?? [];
 export const find = (id: string) => store().instances.find((i) => i.id === id);
 
-/** 工具在自己的实例里运行，不显示在工作流中 */
-export const isWorkflow = (instance: Instance) => !instance.origin?.tools;
+/** 工具和更新清单在自己的实例里运行，不显示在工作流中 */
+export const isWorkflow = ({ origin }: Instance) => !origin?.tools && !origin?.lists;
+
+/** 带「预设」标签时显示的名称，不需要再用括号区分 */
+export function labelOf({ name, origin }: Instance) {
+  const preset = presets().find((p) => p.name === origin?.preset);
+  return preset?.label ?? name;
+}
+
+/** 按名称启动时用。更新清单不在列表中，以前叫「更新全部清单」，已有的计划任务可能还在用这个名称 */
+export function findNamed(name: string) {
+  const { instances } = store();
+  return (
+    instances.find((i) => isWorkflow(i) && i.name === name) ??
+    instances.find((i) => i.origin?.lists && ['更新清单', '更新全部清单'].includes(name))
+  );
+}
 
 export const isBusy = (instance: Instance) => {
   const { instanceStarting, startingElsewhere } = store();
@@ -57,13 +73,6 @@ function presetSteps(preset: PresetItem): SelectedTask[] {
       return { ...step, enabled: item.enabled !== false };
     });
 }
-
-/** 保存过的配置里，字段的顺序会变 */
-const plain = (value: OptionValue) => {
-  if (value.type === 'checkbox') return [...value.caseNames].sort();
-  if (value.type === 'select') return value.caseName;
-  return value.type === 'switch' ? value.value : Object.entries(value.values).sort();
-};
 
 /**
  * 步骤和选项都相同的工作流，结果相同。旧版本保存的步骤可能缺少新的选项，或者还有已经删除的，
@@ -126,11 +135,39 @@ function leftover(step: SelectedTask) {
   return [usual, set].some((known) => contentOf([known]) === contentOf([step]));
 }
 
+/** 更新清单曾经是一个预设。没有改过也没有定时的直接接着用，其他的留给用户 */
+function prepareLists() {
+  const { instances, autoStartInstanceId, updateInstance } = store();
+  const lists =
+    instances.find((i) => i.origin?.lists) ??
+    instances.find(
+      (i) =>
+        i.origin?.preset === LIST_GROUP &&
+        !isChanged(i) &&
+        i.id !== autoStartInstanceId &&
+        !i.preActions?.length &&
+        !i.schedulePolicies?.length,
+    );
+  const fresh = {
+    name: '更新清单',
+    selectedTasks: listTasks().map(newStep),
+    schedulePolicies: undefined,
+    origin: { lists: true as const },
+  };
+  if (!lists) put({ ...blank(fresh.name, []), ...fresh });
+  else if (
+    !isBusy(lists) &&
+    (!lists.origin?.lists || contentOf(lists.selectedTasks) !== contentOf(fresh.selectedTasks))
+  )
+    updateInstance(lists.id, fresh);
+}
+
 /**
  * 让每个预设都有对应的工作流。没有改过的预设跟随新版本，改过的保留。
  * 旧版本的标签页没有记录来自哪个预设，名称和开启的步骤都相同时才算，其他的都是用户自己的。
  */
 export function preparePresets() {
+  prepareLists();
   for (const { id, origin } of store().instances)
     if (origin?.preset && !presets().some((preset) => preset.name === origin.preset))
       store().updateInstance(id, { origin: undefined });

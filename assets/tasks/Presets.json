@@ -32,7 +32,7 @@
         {
             "name": "LetterFarm",
             "label": "刷密函",
-            "description": "读取配方并列出需要购买的密函，再挑战委托密函，优先使用未满级的密函。确认计划后，可将「购买密函」的「购买方式」改为「直接购买」。",
+            "description": "读取配方并列出需要购买的密函，再挑战委托密函，优先使用未满级的密函。确认计划后，可将「购买密函」的「执行方式」改为「直接购买」。",
             "task": [
                 {
                     "name": "ForgeList",
@@ -48,29 +48,6 @@
                     "option": {
                         "LettersUse": "未满级优先"
                     }
-                }
-            ]
-        },
-        {
-            "name": "Lists",
-            "label": "更新全部清单",
-            "description": "更新角色、武器、魔之楔、铸造和密函清单。全程只查看，约需 35 分钟。",
-            "task": [
-                {
-                    "name": "Roster",
-                    "enabled": true
-                },
-                {
-                    "name": "WedgeList",
-                    "enabled": true
-                },
-                {
-                    "name": "ForgeList",
-                    "enabled": true
-                },
-                {
-                    "name": "Inventory",
-                    "enabled": true
                 }
             ]
         }

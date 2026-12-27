@@ -114,7 +114,7 @@ class StartLetters(CustomAction):
             if want['指定']:
                 names = names_in(want['名称'])
                 if not names:
-                    raise Failed('请先展开「购买对象」，在「名称」中填写角色或武器的名称')
+                    raise Failed('请先展开「目标」，在「名称」中填写角色或武器的名称')
         desk.store, desk.errand = Store(self.path), Errand(tabs, limits, names, not want.get('购买'), desk.clock.now)
         return True
 
@@ -198,7 +198,7 @@ class LettersDone(CustomAction):
             say(context, f'「{name}」{why}')
         if errand.rehearsed:
             listed = '、'.join(f'{name} {count} 张' for _, name, count in errand.rehearsed)
-            say(context, f'可以购买：{listed}，共需线索 {errand.spent} 个。当前购买方式为「只列出计划」，未购买')
+            say(context, f'可以购买：{listed}，共需线索 {errand.spent} 个。当前执行方式为「只列出计划」，未购买')
         if errand.limits and errand.bought:
             say(context, f'密函购买完成，共 {sum(b[2] for b in errand.bought)} 张，使用线索 {errand.spent} 个，剩余约 {errand.clues} 个')
         return True

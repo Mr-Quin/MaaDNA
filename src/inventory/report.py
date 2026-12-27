@@ -9,9 +9,9 @@ from html import escape
 
 from src.inventory.catalog import icon
 from src.inventory.craft import lacking, unread
-from src.inventory.goals import arms_of, read_at
+from src.inventory.goals import arms_of, read_at, still_wanted
 from src.inventory.match import alike, exact, near, pair
-from src.inventory.ranks import TOP
+from src.inventory.ranks import FULL, TOP
 
 DAY = 24 * 3600
 MAX_LEVEL = {'角色': 6, '武器': 5}
@@ -53,7 +53,7 @@ def page(data, now, goals=None, picture=lambda name: None):
             wedges,
             [*HELD_STATES, ('unseen', '未收集'), ('dup', '有重复'), ('growing', '增幅未满'), ('craft', '可铸造')],
             [stamp('wedges', '魔之楔'), stamp('wedge_ranks', '增幅')],
-            '「曾收集」表示图鉴中已收集，但背包中没有。「增幅」是金色魔之楔已点亮的菱形数，同名的有多个时，取最高的一个。',
+            '「曾收集」表示图鉴中已收集，但背包中没有。只有金色魔之楔可以升到 +10：+5 之后每级增幅一次，需要消耗同名魔之楔。「增幅」是已增幅的次数，同名的有多个时，取最高的一个。',
         ),
         panel(
             'materials',
@@ -258,6 +258,8 @@ def wedge_rows(data):
         rank = w.get('rank') if ranks else None
         states += ['growing'] if rank is not None and rank < TOP else ['unread'] if ranks and rank is None and scanned else []
         grown = reached_of(rank, TOP) if ranks else UNREAD if color is None and held != 0 else FLAT
+        if rank is not None and held is not None and (short := still_wanted(FULL, rank) - held) > 0:
+            grown += f' <span class="more">满级还缺 {short} 个</span>'
         made = NONE if craft is None and '铸造' not in (w.get('from') or []) else text(craft)
         states += ['unread'] if made == UNREAD else []
         cells = [text(w.get('name')), swatch, text(w.get('kind')), text(w.get('stat')), count, grown, made, sources(w)]

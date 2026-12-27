@@ -3,10 +3,10 @@
         {
             "name": "Teleport",
             "label": "传送到指定地点",
-            "description": "打开地图，传送到选择的传送点。传送点需已解锁。",
+            "description": "打开地图，传送到已解锁的传送点。",
             "entry": "TeleportMain",
             "group": [
-                "Map"
+                "Daily"
             ],
             "option": [
                 "TeleportArea"

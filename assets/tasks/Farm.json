@@ -3,16 +3,16 @@
         {
             "name": "Farm",
             "label": "刷取魔之楔",
-            "description": "程序根据已保存的魔之楔清单选择夜航手册关卡，在首局开始前和每局结束后打开「魔之匣」核对目标魔之楔的持有数。全部获得或达到「最多局数」时结束。不会铸造或购买。\n\n首次运行时会先读取魔之楔清单，约需 10 至 20 分钟。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "挑战夜航手册，刷取缺少的魔之楔。\n\n根据魔之楔清单选择关卡，在首局开始前和每局结束后打开「魔之匣」核对目标魔之楔的持有数。全部获得或达到「最多局数」时结束。不会铸造或购买。\n\n首次运行时会先读取魔之楔清单，约需 10 至 20 分钟。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "FarmMain",
             "group": ["Mission"],
-            "option": ["FarmTarget", "FarmCopies", "FarmLevel", "FarmCount"]
+            "option": ["FarmTarget", "FarmLevel", "FarmCopies", "FarmCount"]
         }
     ],
     "option": {
         "FarmTarget": {
             "type": "select",
-            "label": "刷取目标",
+            "label": "目标",
             "default_case": "自动选择",
             "cases": [
                 {
@@ -54,7 +54,7 @@
         "FarmCopies": {
             "type": "select",
             "label": "金色魔之楔数量",
-            "description": "其他颜色的魔之楔每种持有 1 个即可。",
+            "description": "只有金色魔之楔可以升到 +10，+5 之后需要消耗同名魔之楔。其他颜色每种持有 1 个即可。",
             "default_case": "1 个",
             "cases": [
                 {
@@ -68,7 +68,7 @@
                 },
                 {
                     "name": "10 个",
-                    "description": "强化到 +10 共需 10 个同名魔之楔。",
+                    "description": "升到 +10 共需约 10 个同名魔之楔。",
                     "pipeline_override": {
                         "FarmStart": {
                             "attach": { "金色魔之楔": 10 }
@@ -79,8 +79,8 @@
         },
         "FarmLevel": {
             "type": "select",
-            "label": "关卡等级上限",
-            "description": "只挑战此等级及以下的关卡。挑战失败后，本次任务不再挑战同等级和更高等级的关卡。",
+            "label": "等级上限",
+            "description": "只挑战此等级及以下的关卡，选择 Lv.80 即不限制。挑战失败后，本次任务不再挑战同等级和更高等级的关卡。",
             "default_case": "Lv.65",
             "cases": [
                 {
@@ -157,7 +157,6 @@
                 },
                 {
                     "name": "Lv.80",
-                    "label": "Lv.80（不限制）",
                     "pipeline_override": {
                         "FarmStart": {
                             "attach": { "最高等级": "Lv.80" }

@@ -2,9 +2,15 @@ import i18n from '@/i18n';
 import { createDefaultOptionValue, generateId, initializeAllOptionValues } from '@/stores/helpers';
 import { useAppStore } from '@/stores/appStore';
 import { getMxuSpecialTask, MXU_SPECIAL_TASKS } from '@/types/specialTasks';
-import type { OptionDefinition, OptionValue, SelectedTask, TaskItem } from '@/types/interface';
+import type {
+  InputItem,
+  OptionDefinition,
+  OptionValue,
+  SelectedTask,
+  TaskItem,
+} from '@/types/interface';
 import { getSelectedCasesWithOptions } from '@/utils/optionHelpers';
-import { JOBS, LIST_GROUP, type Job, type Values } from './jobs';
+import { ABOUT, ENDLESS, JOBS, LIST_GROUP, TOOL_GROUP, type Job, type Values } from './jobs';
 
 /** MXU 自带的选项的文字是翻译键，任务里的就是要显示的文字 */
 export const textOf = (text: string | undefined, special: boolean) =>
@@ -25,8 +31,11 @@ export function optionsOf(taskName: string): Record<string, OptionDefinition> {
 
 export const isSpecial = (name: string) => name.startsWith('__MXU_');
 
-/** 没有登记的任务也要能显示和运行 */
-export const jobOf = (taskName: string): Job => JOBS[taskName] ?? { about: '', says: () => '' };
+export const jobOf = (taskName: string): Job => JOBS[taskName] ?? {};
+
+/** 一句话的说明。任务的说明分成几段，第一段最短 */
+export const aboutOf = (taskName: string) =>
+  ABOUT[taskName] ?? definitionOf(taskName)?.description?.split('\n')[0] ?? '';
 
 export function nameOf(task: Pick<SelectedTask, 'taskName' | 'customName'>) {
   const label = definitionOf(task.taskName)?.label;
@@ -37,66 +46,158 @@ export function nameOf(task: Pick<SelectedTask, 'taskName' | 'customName'>) {
 const usual = (option: OptionDefinition | undefined, name: string) =>
   (option?.type === 'input' && option.inputs.find((input) => input.name === name)?.default) || '';
 
+/** 保存过的配置里，字段的顺序会变 */
+export const plain = (value: OptionValue) => {
+  if (value.type === 'checkbox') return [...value.caseNames].sort();
+  if (value.type === 'select') return value.caseName;
+  return value.type === 'switch' ? value.value : Object.entries(value.values).sort();
+};
+
+const savedOf = (task: SelectedTask, key: string, option: OptionDefinition): OptionValue =>
+  task.optionValues[key] ?? createDefaultOptionValue(option);
+
 export function valuesOf(task: SelectedTask): Values {
   const options = optionsOf(task.taskName);
-  const special = isSpecial(task.taskName);
-  const value = (key: string): OptionValue | undefined =>
-    task.optionValues[key] ?? (options[key] && createDefaultOptionValue(options[key]));
-  const cases = (key: string) => {
-    const option = options[key];
-    return option && 'cases' in option ? option.cases : [];
-  };
-  const pick = (key: string) => {
-    const got = value(key);
-    if (got?.type === 'switch') return got.value ? 'Yes' : 'No';
-    return got?.type === 'select' ? got.caseName : '';
-  };
+  const saved = (key: string) => options[key] && savedOf(task, key, options[key]);
   return {
-    pick,
-    label: (key) => {
-      const picked = cases(key).find((item) => item.name === pick(key));
-      return textOf(picked?.label, special) || picked?.name || '';
-    },
-    text: (key, input) => {
-      const got = value(key);
-      return got?.type === 'input' ? (got.values[input] ?? usual(options[key], input)) : '';
+    pick: (key) => {
+      const value = saved(key);
+      return value?.type === 'select' ? value.caseName : '';
     },
     ticked: (key) => {
-      const got = value(key);
-      const names = got?.type === 'checkbox' ? got.caseNames : [];
-      const picked = cases(key).filter((item) => names.includes(item.name));
-      return {
-        names: picked.map((item) => item.name),
-        labels: picked.map((item) => textOf(item.label, special) || item.name),
-        all: picked.length > 0 && picked.length === cases(key).length,
-      };
+      const value = saved(key);
+      return value?.type === 'checkbox' ? value.caseNames : [];
     },
   };
 }
 
-/** 填写的内容不符合要求的第一个选项的名称 */
-export function unfilled(task: SelectedTask): string {
+/** 「战斗设置」中选择的委托手册，所有关卡步骤共用 */
+export const useManual = () =>
+  useAppStore(({ globalOptionValues: { Manual } }) =>
+    Manual?.type === 'select' && Manual.caseName !== '不使用' ? Manual.caseName : '',
+  );
+
+export function usesOf(task: SelectedTask, chosenManual: string): string[] {
+  const { uses, manual } = jobOf(task.taskName);
+  return [...(uses?.(valuesOf(task)) ?? []), ...(manual && chosenManual ? ['委托手册'] : [])];
+}
+
+/** 正在使用的选项，包括选中的选项里面的 */
+function usedOptions(task: SelectedTask) {
   const options = optionsOf(task.taskName);
-  const look = (keys: string[]): string => {
+  const found: { key: string; option: OptionDefinition; value: OptionValue }[] = [];
+  const look = (keys: string[]) => {
     for (const key of keys) {
       const option = options[key];
       if (!option) continue;
-      const value = task.optionValues[key] ?? createDefaultOptionValue(option);
-      if (option.type === 'input' && value.type === 'input') {
-        const wrong = option.inputs.find(
-          ({ name, verify }) =>
-            verify && !new RegExp(verify).test(value.values[name] ?? usual(option, name)),
-        );
-        if (wrong) return wrong.label ?? wrong.name;
-      }
-      const inside = look(
-        getSelectedCasesWithOptions(option, value).flatMap((item) => item.option ?? []),
-      );
-      if (inside) return inside;
+      const value = savedOf(task, key, option);
+      found.push({ key, option, value });
+      look(getSelectedCasesWithOptions(option, value).flatMap((item) => item.option ?? []));
     }
-    return '';
   };
-  return look(definitionOf(task.taskName)?.option ?? []);
+  look(definitionOf(task.taskName)?.option ?? []);
+  return found;
+}
+
+export const isEndless = (task: SelectedTask) =>
+  jobOf(task.taskName).endless ||
+  usedOptions(task).some(
+    ({ value }) => value.type === 'select' && ENDLESS.includes(value.caseName),
+  );
+
+export interface Pair {
+  label: string;
+  value: string;
+  /** 还需要填写或选择 */
+  missing?: boolean;
+}
+
+const UNIT = /（([^（）]{1,2})）$/;
+
+/** 「每种补到（张）」填了 20 时显示为「每种补到 20 张」 */
+const withUnit = (label: string, value: string): Pair => {
+  const unit = UNIT.exec(label)?.[1];
+  return unit ? { label: label.replace(UNIT, ''), value: `${value} ${unit}` } : { label, value };
+};
+
+/** 文件只显示文件名，网址只显示网站，它们可能很长，也可能含有密钥 */
+function shortened({ input_type }: InputItem, text: string) {
+  if (input_type) return text.split(/[\\/]/).pop() ?? text;
+  return /^https?:\/\/([^/?#]+)/.exec(text)?.[1] ?? text.trim();
+}
+
+/** 没有规定格式时，第一项必须填写 */
+const accepts = ({ verify }: InputItem, index: number, text: string) =>
+  verify ? new RegExp(verify).test(text) : index > 0 || Boolean(text.trim());
+
+const isAmount = (option: OptionDefinition, options: Record<string, OptionDefinition>) =>
+  option.type === 'input' ||
+  getSelectedCasesWithOptions(option, createDefaultOptionValue(option)).some((item) =>
+    item.option?.some((key) => options[key]?.type === 'input'),
+  );
+
+/**
+ * 卡片上显示的设置，名称和顺序与设置面板一致。
+ * 排在数量后面的是少用的设置，没有改过时不显示。
+ */
+export function pairsOf(task: SelectedTask): Pair[] {
+  const options = optionsOf(task.taskName);
+  const special = isSpecial(task.taskName);
+  const labelOf = (item: { label?: string; name?: string }) =>
+    textOf(item.label, special) || (item.name ?? '');
+
+  const read = (key: string): Pair[] => {
+    const option = options[key];
+    if (!option) return [];
+    const value = savedOf(task, key, option);
+    const inside = getSelectedCasesWithOptions(option, value).flatMap((item) => item.option ?? []);
+    const label = textOf(option.label, special) || key;
+    if (option.type === 'input' && value.type === 'input')
+      return option.inputs.flatMap((input, i) => {
+        const text = shortened(input, value.values[input.name] ?? usual(option, input.name));
+        if (text && !input.password) return withUnit(labelOf(input), text);
+        const missing = !accepts(input, i, '');
+        return missing ? { label: labelOf(input), value: '未填写', missing } : [];
+      });
+    if (option.type === 'checkbox' && value.type === 'checkbox') {
+      const picked = option.cases.filter((item) => value.caseNames.includes(item.name));
+      const names = picked.length > 3 ? `${picked.length} 项` : picked.map(labelOf).join('、');
+      const all = picked.length === option.cases.length;
+      return [{ label, value: all ? '全部' : names || '未选择', missing: !picked.length }];
+    }
+    if (option.type === 'switch' && value.type === 'switch')
+      return [...(value.value ? [{ label, value: '' }] : []), ...inside.flatMap(read)];
+    if (value.type !== 'select' || !('cases' in option)) return [];
+    const chosen = option.cases.find((item) => item.name === value.caseName);
+    const said = chosen ? labelOf(chosen) : value.caseName;
+    const child = inside.length === 1 ? options[inside[0]] : undefined;
+    if (child?.type === 'input' && child.inputs.length === 1) {
+      const [typed] = read(inside[0]);
+      const same = textOf(child.label, special) === said;
+      if (typed) return [{ ...typed, label, value: same ? typed.value : `${said} ${typed.value}` }];
+    }
+    return [{ label, value: said }, ...inside.flatMap(read)];
+  };
+
+  const keys = (definitionOf(task.taskName)?.option ?? []).filter((key) => options[key]);
+  const amounts = keys.map((key) => isAmount(options[key], options)).lastIndexOf(true);
+  const changed = (key: string) =>
+    JSON.stringify(plain(savedOf(task, key, options[key]))) !==
+    JSON.stringify(plain(createDefaultOptionValue(options[key])));
+  return keys.filter((key, i) => amounts < 0 || i <= amounts || changed(key)).flatMap(read);
+}
+
+/** 没有选择、没有填写或格式不正确的第一个选项的名称 */
+export function unfilled(task: SelectedTask): string {
+  for (const { option, value } of usedOptions(task)) {
+    if (value.type === 'checkbox' && !value.caseNames.length) return option.label ?? '';
+    if (option.type !== 'input' || value.type !== 'input') continue;
+    const wrong = option.inputs.find(
+      (input, i) => !accepts(input, i, value.values[input.name] ?? usual(option, input.name)),
+    );
+    if (wrong) return textOf(wrong.label, isSpecial(task.taskName)) || wrong.name;
+  }
+  return '';
 }
 
 export function newStep(taskName: string): SelectedTask {
@@ -118,17 +219,19 @@ export interface Group {
   tasks: string[];
 }
 
-/** 「添加步骤」中的分组。每个任务属于 interface.json 中的一个分组 */
+/** 「添加步骤」中的分组。分组和顺序来自 interface.json */
 export function groups(): Group[] {
   const pi = useAppStore.getState().projectInterface;
-  const shown = (pi?.task ?? []).filter((task) => !jobOf(task.name).hidden);
+  const shown = (pi?.group ?? []).filter((group) => group.name !== TOOL_GROUP);
   return [
-    ...(pi?.group ?? []).map((group) => ({
+    ...shown.map((group) => ({
       name: group.name,
       label: group.label ?? group.name,
-      tasks: shown.filter((task) => task.group?.includes(group.name)).map((task) => task.name),
+      tasks: (pi?.task ?? [])
+        .filter((task) => task.group?.includes(group.name))
+        .map((task) => task.name),
     })),
-    { name: 'Control', label: '流程控制', tasks: Object.keys(MXU_SPECIAL_TASKS) },
+    { name: 'Control', label: '等待和系统操作', tasks: Object.keys(MXU_SPECIAL_TASKS) },
   ].filter((group) => group.tasks.length);
 }
 

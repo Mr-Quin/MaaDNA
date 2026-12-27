@@ -53,7 +53,7 @@ class WedgeTest(unittest.TestCase):
 
     def test_ranks_of_gold_ones(self):
         found = self.read(wedge(rank=2), wedge(rank=5), wedge(rank=None), wedge(held=0), wedge(color='紫'))
-        self.assertEqual([c[5] for _, c in found], ['2 / 5', '5 / 5', f'{UNREAD} / 5', '无', '无'])
+        self.assertEqual([c[5] for _, c in found], ['2 / 5 满级还缺 7 个', '5 / 5', f'{UNREAD} / 5', '无', '无'])
         self.assertEqual(['growing' in s for s, _ in found], [True, False, False, False, False])
 
     def test_an_unread_count_is_neither_owned_nor_missing(self):

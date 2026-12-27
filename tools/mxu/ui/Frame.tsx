@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
-import { ChevronDown, Copy, Minus, Settings2, Square, X } from 'lucide-react';
+import { ChevronDown, Copy, Minus, Settings2, Square, Unplug, X } from 'lucide-react';
 import { ContextMenu, useContextMenu, type MenuItem } from '@/components/ContextMenu';
 import icon from '../../src-tauri/icons/icon.png';
 import { useAppStore } from '@/stores/appStore';
@@ -39,14 +39,22 @@ function ComputerPicker() {
       checked: name === target,
       onClick: () => selectTarget(name),
     }));
-    if (!remoteOnly || target)
-      items.unshift({
-        id: 'here',
-        label: remoteOnly ? '不连接' : '本机',
-        checked: !target,
+    items.unshift({
+      id: 'here',
+      label: '本机',
+      shortcut: remoteOnly ? '仅支持 Windows' : undefined,
+      disabled: remoteOnly,
+      checked: !target && !remoteOnly,
+      onClick: () => selectTarget(''),
+    });
+    items.push({ id: 'divider', label: '', divider: true });
+    if (remoteOnly && target)
+      items.push({
+        id: 'leave',
+        label: `断开「${target}」`,
+        icon: Unplug,
         onClick: () => selectTarget(''),
       });
-    if (items.length) items.push({ id: 'divider', label: '', divider: true });
     items.push({
       id: 'manage',
       label: names.length ? '管理远程电脑' : '添加远程电脑',
@@ -184,7 +192,7 @@ export function Frame({ children, toaster }: { children: ReactNode; toaster: Rea
         <iframe
           key={link.times}
           id="remote"
-          title={target}
+          aria-label={`「${target}」的界面`}
           src={link.url}
           inert={link.state !== 'connected'}
           onLoad={() => setOpened(link.times)}

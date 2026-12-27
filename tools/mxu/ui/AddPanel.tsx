@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import clsx from 'clsx';
 import type { Instance } from '@/types/interface';
-import { LIST_GROUP } from './jobs';
 import { PanelHead } from './parts';
-import { definitionOf, groups, jobOf, nameOf, newStep, valuesOf } from './steps';
+import { aboutOf, definitionOf, groups, jobOf, nameOf, newStep, useManual, usesOf } from './steps';
 import { addSteps, copyPresetSteps, usablePresets } from './workflows';
+
+interface Item {
+  key: string;
+  label: string;
+  about: string;
+  /** 现在不能添加的原因 */
+  problem?: string;
+  onAdd: () => void;
+}
 
 export function AddPanel({ instance, at }: { instance: Instance; at: number }) {
   const [query, setQuery] = useState('');
+  const [pointedKey, setPointed] = useState('');
+  const manual = useManual();
   const input = useRef<HTMLInputElement>(null);
   const { id, selectedTasks: steps } = instance;
   const wanted = query.trim().toLowerCase();
@@ -18,41 +27,36 @@ export function AddPanel({ instance, at }: { instance: Instance; at: number }) {
       input.current?.focus({ preventScroll: true });
   }, []);
 
-  const found = groups()
-    .map((group) => ({
-      ...group,
-      tasks: group.tasks.filter((name) =>
-        [nameOf({ taskName: name }), jobOf(name).about, definitionOf(name)?.description]
-          .join('\n')
-          .toLowerCase()
-          .includes(wanted),
-      ),
-    }))
-    .filter((group) => group.tasks.length);
-
-  const job = (name: string) => {
-    const { about, first, tag } = jobOf(name);
-    const added = steps.some((step) => step.taskName === name);
-    const shown = tag?.(valuesOf(newStep(name)));
-    const late = first && at > 0;
-    return (
-      <button
-        key={name}
-        type="button"
-        className="job"
-        disabled={late}
-        onClick={() => addSteps(id, at, [name])}
-      >
-        <span>{nameOf({ taskName: name })}</span>
-        {added ? (
-          <span className="tag">已添加</span>
-        ) : (
-          shown && <span className={clsx('tag', shown.spends && 'warn')}>{shown.text}</span>
-        )}
-        <span className="xs dim">{late ? '只能作为第一步' : about}</span>
-      </button>
-    );
+  const job = (name: string): Item => {
+    const uses = usesOf(newStep(name), manual);
+    return {
+      key: name,
+      label: nameOf({ taskName: name }),
+      about: aboutOf(name) + (uses.length ? `会消耗${uses.join('和')}。` : ''),
+      problem: jobOf(name).first && at > 0 ? '只能作为第一步。' : undefined,
+      onAdd: () => addSteps(id, at, [name]),
+    };
   };
+  const matches = (name: string) =>
+    [nameOf({ taskName: name }), aboutOf(name), definitionOf(name)?.description]
+      .join('\n')
+      .toLowerCase()
+      .includes(wanted);
+  const found = groups()
+    .map(({ name, label, tasks }) => ({ name, label, items: tasks.filter(matches).map(job) }))
+    .filter(({ items }) => items.length);
+  if (!steps.length && !wanted)
+    found.unshift({
+      name: 'presets',
+      label: '从预设开始',
+      items: usablePresets().map(({ name, label, description }) => ({
+        key: `preset:${name}`,
+        label: label ?? name,
+        about: `${description?.split('。')[0]}。`,
+        onAdd: () => copyPresetSteps(id, name),
+      })),
+    });
+  const pointed = found.flatMap(({ items }) => items).find(({ key }) => key === pointedKey);
 
   return (
     <aside className="panel p2" aria-label="添加步骤">
@@ -67,40 +71,23 @@ export function AddPanel({ instance, at }: { instance: Instance; at: number }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <p className="xs dim" style={{ paddingTop: 8 }}>
-          {at > 0 ? `添加到「${nameOf(steps[at - 1])}」之后` : '添加为第一步'}
-        </p>
-        {!steps.length && !wanted && (
-          <>
-            <h3>从预设开始</h3>
-            {usablePresets().map(({ name, label, description }) => (
+        {found.map(({ name, label, items }) => (
+          <section key={name}>
+            <h3>{label}</h3>
+            {items.map(({ key, label, about, problem, onAdd }) => (
               <button
-                key={name}
+                key={key}
                 type="button"
                 className="job"
-                onClick={() => copyPresetSteps(id, name)}
+                aria-disabled={Boolean(problem)}
+                aria-description={(problem ?? '') + about}
+                onPointerEnter={() => setPointed(key)}
+                onFocus={() => setPointed(key)}
+                onClick={() => !problem && onAdd()}
               >
-                <span>{label ?? name}</span>
-                <span className="xs dim">{description?.split('。')[0]}。</span>
+                {label}
               </button>
             ))}
-          </>
-        )}
-        {found.map((group) => (
-          <section key={group.name}>
-            <h3>
-              <span>{group.label}</span>
-              {group.name === LIST_GROUP && !wanted && (
-                <button
-                  type="button"
-                  className="link xs"
-                  onClick={() => addSteps(id, at, group.tasks)}
-                >
-                  全部添加
-                </button>
-              )}
-            </h3>
-            {group.tasks.map(job)}
           </section>
         ))}
         {!found.length && (
@@ -109,6 +96,19 @@ export function AddPanel({ instance, at }: { instance: Instance; at: number }) {
           </p>
         )}
       </div>
+      <footer aria-hidden>
+        {pointed ? (
+          <>
+            <b className="s">{pointed.label}</b>
+            <p className="s dim">
+              {pointed.problem && <span className="warn">{pointed.problem}</span>}
+              {pointed.about}
+            </p>
+          </>
+        ) : (
+          <p className="s dim">指向一个步骤可查看说明，点击即可添加。</p>
+        )}
+      </footer>
     </aside>
   );
 }

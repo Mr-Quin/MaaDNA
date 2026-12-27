@@ -1,19 +1,40 @@
 {
     "task": [
         {
-            "name": "Inventory",
-            "label": "更新密函清单",
-            "description": "读取商店中各密函的持有数，以及对应角色的溯源等级和武器的熔炼等级，保存在本机。只查看，不会购买。",
-            "entry": "InventoryMain",
+            "name": "Roster",
+            "label": "更新角色和武器清单",
+            "description": "读取角色和武器的持有情况和等级。\n\n在陈列室读取全部角色和武器的名称、是否拥有、溯源和熔炼等级，在日志中列出未拥有的。只查看。",
+            "entry": "RosterMain",
             "group": [
                 "Lists"
             ]
         },
         {
+            "name": "WedgeList",
+            "label": "更新魔之楔清单",
+            "description": "读取魔之楔的持有数和增幅，约 20 分钟。\n\n在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，再到整备界面读取金色魔之楔的增幅，约需 15 至 25 分钟。只查看，不会铸造、购买或改动装备。",
+            "entry": "WedgeUpdate",
+            "group": [
+                "Lists"
+            ],
+            "option": [
+                "WedgeScope"
+            ]
+        },
+        {
             "name": "ForgeList",
             "label": "更新铸造清单",
-            "description": "读取并保存武器和材料的配方，在日志中列出可铸造的未拥有武器、共用材料够铸造几把及所缺材料。只查看，不会铸造。",
+            "description": "读取武器和材料的配方，以及所缺材料。\n\n读取并保存武器和材料的配方，在日志中列出可铸造的未拥有武器、共用材料够铸造几把及所缺材料。只查看，不会铸造。",
             "entry": "ForgeListMain",
+            "group": [
+                "Lists"
+            ]
+        },
+        {
+            "name": "Inventory",
+            "label": "更新密函清单",
+            "description": "读取商店中各种密函的持有数。\n\n读取商店中各密函的持有数，以及对应角色的溯源等级和武器的熔炼等级，保存在本机。只查看，不会购买。",
+            "entry": "InventoryMain",
             "group": [
                 "Lists"
             ]
@@ -24,81 +45,60 @@
             "description": "根据已保存的清单，列出可以铸造的武器和魔之楔、适合挑战的夜航手册关卡和缺少的材料，并更新持有清单页面。不会操作游戏。",
             "entry": "AdviceMain",
             "group": [
-                "Lists"
+                "Tools"
             ],
             "option": [
                 "AdviceCopies"
             ]
         },
         {
-            "name": "Roster",
-            "label": "更新角色和武器清单",
-            "description": "在陈列室读取全部角色和武器的名称、是否拥有、溯源和熔炼等级，在日志中列出未拥有的。只查看。",
-            "entry": "RosterMain",
-            "group": [
-                "Lists"
-            ]
-        },
-        {
-            "name": "WedgeList",
-            "label": "更新魔之楔清单",
-            "description": "在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，再到整备界面读取金色魔之楔的增幅，约需 15 至 25 分钟。只查看，不会铸造、购买或改动装备。",
-            "entry": "WedgeUpdate",
-            "group": [
-                "Lists"
-            ],
-            "option": [
-                "WedgeScope"
-            ]
-        },
-        {
             "name": "LetterBuy",
             "label": "购买密函",
-            "description": "用「委托密函线索」补充未拥有和未满级的角色、武器的密函，每张 10 个线索。不会使用月石、月石晶胚或付费。",
+            "description": "用委托密函线索购买密函，不使用月石。\n\n补充未拥有和未满级的角色、武器的密函，每张 10 个线索。不会使用月石、月石晶胚或付费。",
             "entry": "LetterBuyMain",
             "group": [
                 "Daily"
             ],
             "option": [
-                "LetterBuyMode",
                 "LetterBuyKinds",
                 "LetterBuyTarget",
+                "LetterBuyMode",
                 "LetterBuyLimits"
             ]
         },
         {
             "name": "ForgeMake",
             "label": "铸造武器",
-            "description": "先领取已完成的铸造，再铸造材料已齐的武器。只缺共用材料时，会按配方逐级铸造所缺的材料，待材料完成后再次运行即可继续，直至铸造武器。会消耗材料和铜币，不会使用加速道具。",
+            "description": "铸造材料已齐的武器，可补齐共用材料。\n\n先领取已完成的铸造，再铸造材料已齐的武器。只缺共用材料时，会按配方逐级铸造所缺的材料，待材料完成后再次运行即可继续，直至铸造武器。会消耗材料和铜币，不会使用加速道具。",
             "entry": "ForgeMakeMain",
             "group": [
                 "Daily"
             ],
             "option": [
-                "ForgeMakeMode",
                 "ForgeMakeTarget",
-                "ForgeMakeMaterials",
-                "ForgeMakeCount"
+                "ForgeMakeMode",
+                "ForgeMakeCount",
+                "ForgeMakeMaterials"
             ]
         },
         {
             "name": "Unlock",
             "label": "解锁角色和溯源",
-            "description": "查找思绪片段已足够的角色，解锁追忆（获得角色）和溯源的第一至第六根源。不会解锁需要共用材料的第七根源。",
+            "description": "思绪片段足够时，解锁角色和溯源。\n\n包括追忆（获得角色）和溯源的第一至第六根源，不会解锁需要共用材料的第七根源。",
             "entry": "UnlockMain",
             "group": [
                 "Daily"
             ],
             "option": [
-                "UnlockMode",
-                "UnlockKinds"
+                "UnlockKinds",
+                "UnlockMode"
             ]
         }
     ],
     "option": {
         "WedgeScope": {
             "type": "select",
-            "label": "更新范围",
+            "label": "范围",
             "default_case": "全部",
             "cases": [
                 {
@@ -134,7 +134,7 @@
                 },
                 {
                     "name": "10 个",
-                    "description": "强化到 +10 共需 10 个同名魔之楔。",
+                    "description": "升到 +10 共需约 10 个同名魔之楔。",
                     "pipeline_override": {
                         "AdviceMake": {
                             "attach": {
@@ -147,7 +147,7 @@
         },
         "LetterBuyMode": {
             "type": "select",
-            "label": "购买方式",
+            "label": "执行方式",
             "default_case": "只列出计划",
             "cases": [
                 {
@@ -172,7 +172,7 @@
         },
         "LetterBuyKinds": {
             "type": "select",
-            "label": "密函种类",
+            "label": "密函类型",
             "default_case": "角色和武器",
             "cases": [
                 {
@@ -216,7 +216,7 @@
         },
         "LetterBuyTarget": {
             "type": "select",
-            "label": "购买对象",
+            "label": "目标",
             "default_case": "自动选择",
             "cases": [
                 {
@@ -329,7 +329,7 @@
         },
         "ForgeMakeMode": {
             "type": "select",
-            "label": "铸造方式",
+            "label": "执行方式",
             "default_case": "只列出计划",
             "cases": [
                 {
@@ -360,7 +360,7 @@
         },
         "ForgeMakeTarget": {
             "type": "select",
-            "label": "铸造对象",
+            "label": "目标",
             "default_case": "未拥有的武器",
             "cases": [
                 {
@@ -385,7 +385,7 @@
         },
         "ForgeMakeMaterials": {
             "type": "select",
-            "label": "共用材料不足时",
+            "label": "材料不足时",
             "default_case": "铸造所缺材料",
             "cases": [
                 {
@@ -403,7 +403,8 @@
                         }
                     }
                 }
-            ]
+            ],
+            "description": "仅指共用材料，如「爆弹」和「利刃药剂」。"
         },
         "ForgeMakeNames": {
             "type": "input",
@@ -451,7 +452,7 @@
         },
         "UnlockMode": {
             "type": "select",
-            "label": "解锁方式",
+            "label": "执行方式",
             "default_case": "只列出计划",
             "cases": [
                 {
@@ -479,7 +480,7 @@
         },
         "UnlockKinds": {
             "type": "checkbox",
-            "label": "解锁内容",
+            "label": "范围",
             "min_count": 1,
             "default_case": [
                 "追忆",
@@ -488,7 +489,6 @@
             "cases": [
                 {
                     "name": "追忆",
-                    "label": "追忆（获得新角色）",
                     "pipeline_override": {
                         "UnlockStart": {
                             "attach": {
@@ -499,7 +499,6 @@
                 },
                 {
                     "name": "溯源",
-                    "label": "溯源（第一至第六根源）",
                     "pipeline_override": {
                         "UnlockStart": {
                             "attach": {
@@ -508,7 +507,8 @@
                         }
                     }
                 }
-            ]
+            ],
+            "description": "「追忆」解锁未拥有的角色，「溯源」解锁第一至第六根源。"
         }
     }
 }

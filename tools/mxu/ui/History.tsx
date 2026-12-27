@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { RunHistoryDetail } from '@/components/RunHistoryView';
 import { useAppStore } from '@/stores/appStore';
 import { PageHead } from './parts';
 import { resultText } from './progress';
+import { RecordPage } from './Record';
 import { loadRecords, useRun } from './run';
 import { duration, moment } from './time';
 import { useUi } from './ui';
@@ -19,18 +19,7 @@ export function HistoryPage() {
   const opened = chosen && records[chosen.instanceId]?.find((r) => r.id === chosen.id);
   if (opened) {
     const name = instances.find((i) => i.id === chosen.instanceId)?.name;
-    return (
-      <main className="main tall">
-        <PageHead title={name ? `「${name}」的运行记录` : '运行记录'} />
-        <div className="fill" style={{ padding: 16 }}>
-          <RunHistoryDetail
-            key={opened.id}
-            record={opened}
-            onBack={() => useUi.setState({ record: undefined })}
-          />
-        </div>
-      </main>
-    );
+    return <RecordPage key={opened.id} name={name ?? '运行记录'} record={opened} />;
   }
 
   const list = instances
@@ -38,7 +27,10 @@ export function HistoryPage() {
     .sort((a, b) => b.record.startedAt.localeCompare(a.record.startedAt));
   return (
     <main className="main">
-      <PageHead title="运行记录" about="每个工作流保留最近 50 次运行。" />
+      <PageHead
+        title="运行记录"
+        about="每个工作流保留最近 50 次运行。点击一条记录，查看每个步骤的过程和截图。"
+      />
       <div className="pg">
         {list.length ? (
           <div className="list">

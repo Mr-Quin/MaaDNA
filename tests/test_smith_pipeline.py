@@ -54,7 +54,7 @@ class SmithPipelineTest(SpendCase):
         page = Smithy(shelf(三角缪斯={'owned': 0}, 未来之鸽={'owned': 0}))
         self.assertTrue(self.forge(page, ('ForgeMakeMaterials', '跳过')), self.said)
         self.assertEqual((page.making, page.cancelled), ([], 2))
-        self.assertIn('可以铸造：三角缪斯、未来之鸽。当前铸造方式为「只列出计划」，未铸造', self.said)
+        self.assertIn('可以铸造：三角缪斯、未来之鸽。当前执行方式为「只列出计划」，未铸造', self.said)
         self.assertIn('无法判断能否同时铸造', self.said)
 
     def test_named_weapons(self):

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { SchedulePolicy } from '@/types/interface';
 
 export const DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -38,4 +39,16 @@ export function duration(ms: number) {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} 分`;
   return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
+}
+
+/** 运行时每秒更新一次的时间 */
+export function useNow(active: boolean) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
 }

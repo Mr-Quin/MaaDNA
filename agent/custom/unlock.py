@@ -70,7 +70,7 @@ def outcome(job):
     if levels:
         yield f'{verb}溯源 {len(job.grown)} 个：{"、".join(levels)}'
     if job.rehearse and (people or levels):
-        yield '当前解锁方式为「只列出计划」，未解锁'
+        yield '当前执行方式为「只列出计划」，未解锁'
     for name in job.unread:
         yield f'未能读取「{name}」的思绪片段数量，已跳过'
     if not people and not levels and not job.unread and not job.problem:

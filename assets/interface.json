@@ -38,23 +38,15 @@
     "group": [
         {
             "name": "Mission",
-            "label": "关卡"
+            "label": "挑战关卡"
         },
         {
             "name": "Daily",
-            "label": "收取和购买"
+            "label": "日常和养成"
         },
         {
             "name": "Lists",
             "label": "更新清单"
-        },
-        {
-            "name": "Map",
-            "label": "地图"
-        },
-        {
-            "name": "Prepared",
-            "label": "需提前进入指定界面"
         },
         {
             "name": "Tools",
@@ -65,15 +57,15 @@
         "tasks/Settings.json",
         "tasks/Runs.json",
         "tasks/Letters.json",
-        "tasks/Nightbook.json",
         "tasks/Farm.json",
+        "tasks/Nightbook.json",
         "tasks/Commission.json",
         "tasks/Theatre.json",
         "tasks/MoonHunter.json",
-        "tasks/Inventory.json",
         "tasks/Claim.json",
-        "tasks/Teleport.json",
+        "tasks/Inventory.json",
         "tasks/Fishing.json",
+        "tasks/Teleport.json",
         "tasks/Assist.json",
         "tasks/Session.json",
         "tasks/LiftStop.json",

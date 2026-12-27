@@ -291,10 +291,6 @@ body {
     .side > .grow {
       flex: 1;
     }
-    .side h3 {
-      padding: 8px 8px 4px 32px;
-      font-weight: 400;
-    }
     .nav {
       display: flex;
       align-items: center;
@@ -404,6 +400,7 @@ body {
       padding-bottom: 0;
     }
     .head h1 {
+      gap: 8px;
       min-height: 32px;
       display: flex;
       align-items: center;
@@ -451,6 +448,78 @@ body {
       background: var(--acc);
       color: var(--onacc);
       font-weight: 600;
+    }
+    .split {
+      display: inline-flex;
+      gap: 1px;
+    }
+    .split .go:first-child {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+    .split .go:last-child {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+      padding-inline: 8px;
+    }
+    .parts {
+      display: grid;
+      gap: 10px;
+    }
+    .part {
+      padding: 0 16px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+
+      > button {
+        width: 100%;
+        min-height: 44px;
+      }
+      > p {
+        padding-bottom: 12px;
+      }
+    }
+    .lines {
+      margin: 0 -16px;
+
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        padding: 8px 16px;
+        border-top: 1px solid var(--line);
+      }
+    }
+    .shot {
+      width: 160px;
+      aspect-ratio: 16 / 9;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border-radius: 6px;
+      background: var(--fill);
+      color: var(--dim);
+      cursor: zoom-in;
+
+      &:disabled {
+        cursor: default;
+      }
+      &.large {
+        width: 100%;
+        cursor: zoom-out;
+      }
+      img {
+        width: 100%;
+      }
+    }
+    .note {
+      padding: 10px 24px;
+      border-bottom: 1px solid var(--line);
+    }
+    .note .result {
+      padding: 0;
+      justify-content: flex-start;
     }
     .go:hover:not(:disabled) {
       filter: brightness(1.07);
@@ -735,22 +804,46 @@ body {
       color: var(--dim);
     }
     .job {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0 8px;
       width: calc(100% + 20px);
       margin-inline: -10px;
-      padding: 8px 10px;
-      border-radius: 8px;
+      padding: 6px 10px;
+      border-radius: 6px;
     }
-    .job:hover:not(:disabled) {
+    .job:is(:hover, :focus-visible) {
       background: var(--fill);
     }
-    .job:disabled {
-      opacity: 0.6;
+    .job[aria-disabled='true'] {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
-    .job .xs {
-      grid-column: 1/-1;
+    .panel > footer {
+      display: grid;
+      align-content: start;
+      gap: 2px;
+      min-height: 84px;
+      padding: 10px 16px 12px;
+      border-top: 1px solid var(--line);
+      background: var(--card);
+    }
+    .pairs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 16px;
+      max-height: 60px;
+      overflow: hidden;
+
+      > span {
+        display: inline-flex;
+        gap: 6px;
+        max-width: 100%;
+        white-space: nowrap;
+      }
+      b {
+        max-width: 14em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 400;
+      }
     }
     .in {
       height: 32px;
@@ -974,7 +1067,10 @@ body {
         justify-content: flex-start;
         padding: 0 2px 0 8px;
       }
-      .side .kids h3 {
+      .side .kids .add {
+        display: grid;
+      }
+      .side .kids h2 {
         padding-inline-start: 8px;
       }
       .head,
@@ -1003,9 +1099,6 @@ body {
   }
   @media (max-width: 480px) {
     .dna {
-      .card .tag {
-        display: none;
-      }
       .p2 {
         width: calc(100vw - 100px);
       }
