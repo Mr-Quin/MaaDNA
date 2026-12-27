@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { toast } from 'sonner';
 import { create } from 'zustand';
 import { useAppStore } from '@/stores/appStore';
 import {
@@ -7,8 +9,13 @@ import {
 } from '@/services/runHistoryService';
 import type { RunHistoryRecord } from '@/services/runHistoryService';
 import type { AutoConnectPhase, TaskStartOptions } from '@/services/taskStartService';
+import { maaService } from '@/services/maaService';
+import type { InstanceRun, StepRun } from '@/stores/types';
 import type { Instance } from '@/types/interface';
 import { loggers } from '@/utils/logger';
+import { hostNow } from './time';
+
+export type { InstanceRun, StepRun } from '@/stores/types';
 
 interface RunState {
   starting: boolean;
@@ -22,7 +29,7 @@ interface RunState {
   records: Record<string, RunHistoryRecord[]>;
   /** 要在步骤上显示结果的记录。再次运行、修改步骤或关闭后不再显示 */
   shown: Record<string, string | undefined>;
-  /** 开始运行的时间。网页在运行途中打开时不知道 */
+  /** 开始运行的时间 */
   since: Record<string, number | undefined>;
 }
 
@@ -43,6 +50,55 @@ interface Engine {
 
 /** 由 Toolbar 提供，运行的过程都在那里 */
 export const engine: Engine = { start: async () => {}, stop: async () => {} };
+
+/** 正在进行的，或最近一次运行的各个步骤 */
+export function useStepRuns(id: string): Record<string, StepRun> {
+  const steps = useAppStore((s) => s.instanceRun[id]?.steps);
+  return useMemo(() => Object.fromEntries((steps ?? []).map((step) => [step.id, step])), [steps]);
+}
+
+const changeRun = (id: string, change: (run: InstanceRun) => InstanceRun) =>
+  useAppStore.setState(({ instanceRun }) =>
+    instanceRun[id] ? { instanceRun: { ...instanceRun, [id]: change(instanceRun[id]) } } : {},
+  );
+
+/** 按下后马上显示，后端的状态稍后才会刷新 */
+async function ask(request: Promise<boolean>, accept: () => void, late: string) {
+  try {
+    const done = await request;
+    if (done) accept();
+    else toast.info(late);
+    return done;
+  } catch (e) {
+    loggers.ui.error('跳过或中止步骤失败:', e);
+    toast.error('操作失败，请重试');
+    return false;
+  }
+}
+
+/** 跳过还没有开始的步骤，skip 为 false 时取消跳过。失败时已经提示用户 */
+export const skipStep = (id: string, stepId: string, skip: boolean) =>
+  ask(
+    maaService.skipStep(id, stepId, skip),
+    () =>
+      changeRun(id, (run) => ({
+        ...run,
+        steps: run.steps.map((step) => (step.id === stepId ? { ...step, skip } : step)),
+      })),
+    '步骤已开始或已结束，无法更改',
+  );
+
+/** 中止正在运行的步骤，后面的步骤继续运行。失败时已经提示用户 */
+export const abortStep = (id: string, stepId: string) =>
+  ask(
+    maaService.abortStep(id, stepId),
+    () =>
+      changeRun(id, (run) => {
+        const going = run.steps.some(({ id: at, status }) => at === stepId && status === 'running');
+        return going ? { ...run, aborting: stepId } : run;
+      }),
+    '步骤已结束或正在停止，无法中止',
+  );
 
 export const hideResult = (id: string) =>
   useRun.setState(({ shown, failed }) => ({
@@ -100,7 +156,9 @@ export function watchRuns() {
       if (isRunning) {
         finished.delete(id);
         hideResult(id);
-        useRun.setState(({ since }) => ({ since: { ...since, [id]: Date.now() } }));
+        // 网页在运行途中打开时，后端知道开始的时间
+        const began = state.instanceRun[id]?.began ?? hostNow();
+        useRun.setState(({ since }) => ({ since: { ...since, [id]: began } }));
       } else {
         finished.add(id);
         // 网页收不到保存记录的事件

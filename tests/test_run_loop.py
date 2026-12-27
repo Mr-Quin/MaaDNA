@@ -229,16 +229,18 @@ class TestChosenLetter(unittest.TestCase):
 
 class TestGivenSinks(unittest.TestCase):
     def test_checkpoints_and_progress_go_to_the_given_places(self):
-        sunk, info = [], {}
+        sunk, told = [], []
         _, _, loop, _, _ = run(
             [O.START, O.IN_RUN, O.ROUND_DIALOG, O.RESULT],
             L.Job('target', rounds=1, runs=1),
             checkpoint=lambda slug, text: sunk.append(slug),
-            info=info,
+            progress=lambda *now: told.append(now),
+            before=2,
         )
         loop.kit.checkpoint('note', '说明')
         self.assertEqual(sunk, ['run1-start', 'run1-round1', 'run1-leave', 'run1-done', 'run2-note'])
-        self.assertEqual(info, {'当前轮次': 1})
+        # 前面已经打完 2 局
+        self.assertEqual(told, [(2, 0, 1), (2, 1, 1), (3, 0, 1)])
 
     def test_a_stop_from_the_caller_is_raised_without_retrying(self):
         class Stopped(Exception):

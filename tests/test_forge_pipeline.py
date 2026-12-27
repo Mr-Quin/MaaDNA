@@ -20,6 +20,7 @@ from custom import screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 from tests.test_forge import Forge, forge, materials, weapons  # noqa: E402
 from tests.test_inventory_pipeline import Counter  # noqa: E402
 
@@ -72,7 +73,9 @@ class ForgePipelineTest(unittest.TestCase):
         return job.succeeded
 
     def test_the_whole_list(self):
+        told = Reports(self)
         self.assertTrue(self.run_task(forge()), self.said)
+        self.assertEqual((told.parts[0], told.parts[-1]), ([(0, 2, '类')], [(2, 2, '类')]))
         self.assertEqual(len(self.saved['weapon_recipes']['items']), len(weapons()))
         self.assertEqual(len(self.saved['material_recipes']['items']), len(materials()))
         text = '\n'.join(self.said)

@@ -10,7 +10,17 @@ import type {
   TaskItem,
 } from '@/types/interface';
 import { getSelectedCasesWithOptions } from '@/utils/optionHelpers';
-import { ABOUT, ENDLESS, JOBS, LIST_GROUP, TOOL_GROUP, type Job, type Values } from './jobs';
+import {
+  ABOUT,
+  ENDLESS,
+  JOBS,
+  LIST_GROUP,
+  RESULTS,
+  TOOL_GROUP,
+  WAITS,
+  type Job,
+  type Values,
+} from './jobs';
 
 /** MXU 自带的选项的文字是翻译键，任务里的就是要显示的文字 */
 export const textOf = (text: string | undefined, special: boolean) =>
@@ -104,6 +114,90 @@ export const isEndless = (task: SelectedTask) =>
   usedOptions(task).some(
     ({ value }) => value.type === 'select' && ENDLESS.includes(value.caseName),
   );
+
+export function canAbort(task: SelectedTask) {
+  if (isSpecial(task.taskName)) return WAITS.includes(task.taskName);
+  return jobOf(task.taskName).abortable?.(valuesOf(task)) ?? true;
+}
+
+/** 可以作为条件的结果和它们的名称，任务自己的结果在前 */
+export const resultsOf = (taskName: string): Record<string, string> => ({
+  ...jobOf(taskName).results,
+  ...RESULTS,
+});
+
+/** 正在使用的设置的摘要。设置相同时摘要相同，不含设置的内容 */
+export function settingsOf(task: SelectedTask) {
+  const text = JSON.stringify(
+    usedOptions(task)
+      .map(({ key, option, value }) => {
+        if (value.type !== 'input' || option.type !== 'input') return [key, plain(value)];
+        const typed = option.inputs.filter((input) => !input.password);
+        return [key, typed.map(({ name }) => value.values[name] ?? usual(option, name))];
+      })
+      .sort(([a], [b]) => (a! < b! ? -1 : 1)),
+  );
+  let hash = 0xcbf29ce484222325n;
+  for (const char of text)
+    hash = BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0)!)) * 0x100000001b3n);
+  return hash.toString(36);
+}
+
+/** 说明一个步骤的运行条件，没有时是空的 */
+export function needsText(step: SelectedTask, steps: SelectedTask[]) {
+  const called = (at: number) => {
+    const name = `「${nameOf(steps[at])}」`;
+    const same = steps.filter((other) => nameOf(other) === nameOf(steps[at])).length > 1;
+    return same ? `${name}（第 ${at + 1} 个步骤）` : name;
+  };
+  const known = (step.needs ?? [])
+    .map(({ step: id, on }) => ({ at: steps.findIndex((other) => other.id === id), on }))
+    .filter(({ at }) => at >= 0);
+  const ended = known.filter(({ on }) => !on?.length).map(({ at }) => called(at));
+  const ruled = known.flatMap(({ at, on }) => {
+    if (!on?.length) return [];
+    const names = resultsOf(steps[at].taskName);
+    const wanted = on.map((result) => `「${names[result] ?? result}」`).join('或');
+    return [`${called(at)}的结果为${wanted}`];
+  });
+  const after = ended.length ? `在${ended.join('、')}结束后` : '';
+  const only = ruled.length ? `仅当${ruled.join('，且')}时` : '';
+  return after || only ? `${[after, only].filter(Boolean).join('，')}运行` : '';
+}
+
+/** 不能运行的条件：引用自身，或者互相等待。没有问题时是空的 */
+export function badNeeds(steps: SelectedTask[]): { id: string; text: string } | undefined {
+  const at = new Map(steps.map((step, i) => [step.id, i]));
+  // 已关闭的步骤直接得到结果，不等待其他步骤
+  const waits = steps.map(({ enabled, needs }, i) => {
+    if (!enabled) return [];
+    if (needs?.length) return needs.flatMap(({ step }) => at.get(step) ?? []);
+    return i ? [i - 1] : [];
+  });
+  const clear = new Set<number>();
+  const loop = (i: number, path: number[]): number[] | undefined => {
+    if (path.includes(i)) return path.slice(path.indexOf(i));
+    if (clear.has(i)) return undefined;
+    for (const next of waits[i]) {
+      const found = loop(next, [...path, i]);
+      if (found) return found;
+    }
+    clear.add(i);
+    return undefined;
+  };
+  for (let i = 0; i < steps.length; i++) {
+    const found = loop(i, []);
+    if (!found) continue;
+    const named = [...found].sort((a, b) => a - b).map((n) => `「${nameOf(steps[n])}」`);
+    // 按列表顺序运行的步骤没有条件可以修改
+    const id = steps[found.find((n) => steps[n].needs?.length) ?? found[0]].id;
+    if (named.length === 1) return { id, text: `${named[0]}的运行条件不能是它自己` };
+    return { id, text: `${named.join('、')}互相等待，无法运行` };
+  }
+  return undefined;
+}
+
+export const problem = (steps: SelectedTask[]) => badNeeds(steps)?.text;
 
 export interface Pair {
   label: string;

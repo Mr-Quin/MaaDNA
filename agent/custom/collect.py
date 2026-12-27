@@ -10,7 +10,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from steps import trace
 
-from custom.message import say
+from custom.message import progress, say
 from custom.mission import reported
 from custom.report import publish
 from custom.screen import FrameClock, look
@@ -79,6 +79,8 @@ class ScanStep(CustomRecognition):
         step, (x, y) = found
         clock.acting()
         job.take(step, page)
+        if hasattr(job, 'progress') and not self.desk.brief:
+            progress(context, job.progress())
         return self.AnalyzeResult(box=(round(x * w) - 3, round(y * h) - 3, 6, 6), detail={'step': step})
 
 
@@ -157,6 +159,7 @@ class StartRanks(CustomAction):
         if not store.items('wedges'):
             raise Failed('还没有魔之楔清单。请将「范围」设为「全部」后重新运行')
         RANKS.start(store, items=store.items('wedges'))
+        RANKS.brief = False
         return True
 
 

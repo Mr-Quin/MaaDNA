@@ -8,7 +8,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from steps import trace
 
-from custom.message import say
+from custom.message import progress, result, say
 from custom.mission import reported
 from custom.report import publish
 from custom.screen import FrameClock, look
@@ -68,6 +68,8 @@ class ForgeStep(CustomRecognition):
             return None
         clock.acting()
         survey.take(step, (x, y), page)
+        if parts := survey.progress():
+            progress(context, parts)
         if step == 'tip':
             trace.line(f'{page.tip.name}：持有 {page.tip.held} 个，获取途径：{"、".join(page.tip.sources) or "未读出"}')
         return self.AnalyzeResult(box=(round(x * w) - 3, round(y * h) - 3, 6, 6), detail={'step': step})
@@ -169,6 +171,14 @@ class MakingDone(CustomAction):
             say(context, line)
         if smith.problem:
             raise Failed(f'{smith.problem}。任务已停止，请在游戏中确认')
+        if smith.rehearse and (smith.made or smith.batches):
+            result(context, 'plan')
+        elif not smith.made and not smith.batches and not smith.starts:
+            # 数字没有读出或铜币不足时，不能说没有可铸造的
+            if smith.waiting:
+                result(context, 'waiting')
+            elif not smith.poor and not any(map(smith.unclear, smith.weapon_rows)):
+                result(context, 'nothing')
         return True
 
 

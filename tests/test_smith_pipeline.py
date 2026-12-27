@@ -10,6 +10,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 
 from src.device.base import Screen  # noqa: E402
 from tests.spending import SpendCase  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 from tests.test_inventory import item  # noqa: E402
 from tests.test_smith import Smithy, shelf  # noqa: E402
 from tests.test_tree import WEAPONS, Workshop  # noqa: E402
@@ -40,6 +41,25 @@ class Rewarding(Workshop):
 class SmithPipelineTest(SpendCase):
     def forge(self, page, *cases, **options):
         return self.run_task(page, 'ForgeMakeMain', 'ForgeMakeStart', *cases, **options)
+
+    def setUp(self):
+        self.told = Reports(self)
+
+    def test_forging_nothing_is_told_apart(self):
+        real = ('ForgeMakeMode', '直接铸造')
+        self.assertTrue(self.forge(Smithy(shelf(三角缪斯={'owned': 0})), real), self.said)
+        self.assertEqual((self.told.clear(), self.told.parts), ([], []))
+        self.assertTrue(self.forge(Smithy(shelf(三角缪斯={'owned': 0})), ('ForgeMakeMaterials', '跳过')), self.said)
+        self.assertEqual(self.told.clear(), ['plan'])
+        self.assertTrue(self.forge(Smithy(shelf()), real), self.said)
+        self.assertEqual(self.told.clear(), ['nothing'])
+        page = Workshop({'金砂': 0, '排斥结晶': 0}, weapons=WEAPONS[:2])
+        self.assertTrue(self.forge(page, real), self.said)
+        self.assertEqual((self.told.parts[0], self.told.parts[-1]), ([(0, 40, '个')], [(40, 40, '个')]))
+        self.assertEqual(self.told.clear(), [])
+        # 刚才开始的材料还没有铸造完
+        self.assertTrue(self.forge(page, real), self.said)
+        self.assertEqual(self.told.clear(), ['waiting'])
 
     def test_forging(self):
         page = Smithy(shelf(三角缪斯={'owned': 0}, 未来之鸽={'owned': 0}), bombs=9)

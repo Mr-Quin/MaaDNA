@@ -99,6 +99,7 @@ Open the game, choose a workflow under 工作流 (Workflows) on the left, check 
 - Click + between two steps, or 添加步骤 (Add step) at the end, to add a step from the panel on the right. The panel has a search box, and describes the step you point at.
 - Each step shows its current settings. A chip such as 消耗密函 (uses letters) marks steps that consume items, and the line below the Run button lists everything the workflow will consume.
 - Click a step to change its options, run only that step, copy it, or move it. You can also drag steps.
+- During a run, each step shows its progress, elapsed time and an estimate based on recent runs. 跳过 (Skip) leaves out a step that has not started. 中止并继续下一步 (Abort and continue) ends the current step early and goes on with the next one; inside a mission it asks first, then leaves the mission, and unsettled rewards are lost. Steps set to buy, craft or unlock cannot be aborted.
 - The + next to 工作流 creates an empty workflow, imports one from a file, or restores one you deleted. Right-click a workflow to copy, export, rename, or delete it.
 - 设置定时 (Set a schedule), next to the Run button, opens 运行方式, where you set when the workflow runs and which programs open before it.
 

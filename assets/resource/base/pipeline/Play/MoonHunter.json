@@ -6,7 +6,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "CheckSettings",
-                "custom_action_param": { "nodes": ["MoonHunterFinished", "AgentSettings"] }
+                "custom_action_param": { "nodes": ["MoonHunterFinished", "AgentSettings"], "goal": { "MoonHunterFinished": "局" } }
             }
         },
         "post_delay": 0,

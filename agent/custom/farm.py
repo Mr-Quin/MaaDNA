@@ -7,7 +7,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
 from custom.collect import WEDGES
-from custom.message import say
+from custom.message import result, say
 from custom.mission import CheckSettings, PlayMission, reported
 from custom.settings import attach, names_in
 from src.device import anticheat
@@ -128,7 +128,7 @@ class PlayFarm(PlayMission):
         tell_news(context, data)
         farm.start(data)
         say(context, f'第 {farm.runs + 1}/{farm.most} 局：夜航手册 {advice.stage(stage)}')
-        session.quiet = ('run1-done',)
+        session.quiet, session.most = ('run1-done',), farm.most
         chosen = {'等级': stage['level'], '关卡': stage['enemy'], '第几个': farm.row, '刷几次': 1}
         try:
             session.call({**settings, **chosen}, before=farm.runs)
@@ -167,11 +167,12 @@ class FarmDone(CustomAction):
             if farm.refused:
                 raise Failed('等级上限内可掉落目标魔之楔的关卡均无法挑战')
             say(context, f'{"等级上限内" if beyond else "夜航手册中"}无可刷取的目标魔之楔，任务结束')
+            result(context, 'nothing')
             return True
         gained = [f'{name}（{color}）' for name, color, _ in farm.gained(data)]
-        result = f'获得{"、".join(gained)}' if gained else '未获得目标魔之楔'
+        news = f'获得{"、".join(gained)}' if gained else '未获得目标魔之楔'
         lost = f'，另有 {farm.losses} 局挑战失败' if farm.losses else ''
-        say(context, f'任务结束，共挑战 {farm.runs} 局{lost}，{result}')
+        say(context, f'任务结束，共挑战 {farm.runs} 局{lost}，{news}')
         return True
 
 

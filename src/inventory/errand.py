@@ -111,15 +111,23 @@ class Errand:
         self.rehearsed, self.unfound = [], list(names)
         # 找到了但是不用买的，和原因
         self.skipped = []
+        # 有想买但是线索不够的；有没能弄清要不要买的
+        self.short = self.unsure = False
         # 最近一次看到购买窗口的时间
         self.seen = 0
         self.last, self.repeats = None, 0
+        # 计划买几张，读完清单才知道
+        self.wanted = 0
 
     def buy(self, orders):
-        self.planned = True
+        self.planned, self.wanted = True, sum(o.count for o in orders)
         for tab, section in SECTIONS.items():
             if mine := [o for o in orders if o.section == section]:
                 self.passes.append(Pass(tab, True, orders=mine))
+
+    def progress(self):
+        done = sum(count for _, _, count, _ in self.bought) + sum(count for _, _, count in self.rehearsed)
+        return [(done, self.wanted, '张')] if self.wanted else []
 
     def step(self, page, offer):
         """(步骤, 点的位置)。这一帧还不能判断时返回 None，等下一帧。同一帧可以问很多次。"""
@@ -143,6 +151,7 @@ class Errand:
             self.waiting = False
         elif self.order and not self.paid_from:
             self.skipped.append((self.order.name, '未购买：购买窗口意外关闭'))
+            self.unsure = True
             self.order = None
         if self.repeats >= TRIES:
             self.problem = '多次点击后画面没有变化'
@@ -267,9 +276,11 @@ class Errand:
 
     def why_not(self, offer):
         if None in (offer.held, offer.most):
+            self.unsure = True
             return '的数量未读出，已跳过'
         if offer.held >= self.limits.stock:
             return f'已有 {offer.held} 张，不需要购买'
+        self.short = True
         return '未购买：线索不足，或已达到使用上限'
 
     def verified(self, offer):

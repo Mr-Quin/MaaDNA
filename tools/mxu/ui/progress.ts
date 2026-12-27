@@ -6,7 +6,11 @@ type Statuses = Record<string, TaskRunStatus>;
 
 /** 正在运行哪些步骤，以及运行到第几个 */
 export function progressOf(instance: Instance, statuses: Statuses = {}) {
-  const steps = instance.selectedTasks.filter((step) => (statuses[step.id] ?? 'idle') !== 'idle');
+  // 已关闭的步骤也有结果，不计入步数
+  const steps = instance.selectedTasks.filter(({ id, enabled }) => {
+    const status = statuses[id] ?? 'idle';
+    return status !== 'idle' && (enabled || status !== 'skipped');
+  });
   const running = steps.findIndex((step) => statuses[step.id] === 'running');
   const next = steps.findIndex((step) => statuses[step.id] === 'pending');
   const at = [running, next, steps.length - 1].find((i) => i >= 0) ?? 0;
@@ -42,7 +46,8 @@ export const firstLine = (message: string) =>
 
 const logsOf = (record: RunHistoryRecord, stepId: string) => {
   const task = record.tasks.find((t) => t.stepId === stepId);
-  return record.logs.filter((entry) => entry.taskId === task?.maaTaskId).reverse();
+  if (task?.maaTaskId === undefined) return [];
+  return record.logs.filter((entry) => entry.taskId === task.maaTaskId).reverse();
 };
 
 /** 失败的步骤最后一条说明原因的日志。MXU 自己写的「任务失败：X」不说明原因，没有别的时才用 */
@@ -62,8 +67,18 @@ export const lastSaid = (record: RunHistoryRecord, stepId: string) =>
 
 export function resultText(record: RunHistoryRecord) {
   const failed = record.tasks.filter((task) => task.status === 'failed').length;
-  if (record.result === 'stopped') return { text: '已由你停止', tone: '' };
-  if (record.result === 'succeeded') return { text: '全部完成', tone: 'ok' };
+  if (record.result === 'stopped') return { text: '已停止', tone: '' };
+  if (record.result === 'succeeded') {
+    const count = (status: string) => record.tasks.filter((task) => task.status === status).length;
+    const [aborted, skipped, blocked] = ['aborted', 'skipped', 'blocked'].map(count);
+    const others = [
+      ...(aborted ? [`中止 ${aborted} 个步骤`] : []),
+      ...(skipped ? [`跳过 ${skipped} 个步骤`] : []),
+      ...(blocked ? [`${blocked} 个步骤不满足运行条件`] : []),
+    ];
+    if (others.length && !count('succeeded')) return { text: others.join('，'), tone: '' };
+    return { text: others.length ? `已完成，${others.join('，')}` : '全部完成', tone: 'ok' };
+  }
   if (!record.tasks.length) return { text: '没有开始运行', tone: 'bad' };
   return { text: `${failed} 个步骤失败`, tone: 'bad' };
 }

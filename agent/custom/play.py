@@ -7,7 +7,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from steps import trace
 
-from custom.message import say
+from custom.message import progress, say
 from custom.mission import Session, reported
 from custom.screen import look
 from custom.settings import attach
@@ -75,6 +75,7 @@ class CountRun(CustomAction):
             # 没按上时会再来一次，同一条鱼只减一次
             if not score.taken_back:
                 score.done, score.taken_back = max(0, score.done - 1), True
+                progress(context, [(score.done, score.goal or None, want['unit'])])
             return True
         score.taken_back = False
         score.done, score.goal = score.done + 1, attach(context, argv.node_name)[want['unit'] + '数']
@@ -82,6 +83,7 @@ class CountRun(CustomAction):
             context.clear_hit_count(name)
         whole = f'{score.done}/{score.goal}' if score.goal else score.done
         say(context, f'{want["name"]}：已完成 {whole} {want["unit"]}')
+        progress(context, [(score.done, score.goal or None, want['unit'])])
         return True
 
 

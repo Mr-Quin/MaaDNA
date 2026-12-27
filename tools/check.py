@@ -4,6 +4,7 @@
 不给路径时只检查引用。
 """
 
+import ast
 import json
 import re
 import sys
@@ -12,6 +13,10 @@ from pathlib import Path
 ASSETS = Path(__file__).resolve().parent.parent / 'assets'
 BASE = ASSETS / 'resource' / 'base'
 REGISTER = ASSETS.parent / 'agent' / 'custom' / '__init__.py'
+# agent 里报告结果的文件各属于哪个任务，见 agent/custom/message.py 的 result()
+REPORTERS = {'mission': 'Letters', 'farm': 'Farm', 'inventory': 'LetterBuy', 'forge': 'ForgeMake', 'unlock': 'Unlock'}
+# 每个任务都有的结果，不能用作某个任务自己的
+OUTCOMES = {'done', 'failed', 'skipped', 'aborted', 'blocked', 'stopped'}
 JOBS = ASSETS.parent / 'tools' / 'mxu' / 'ui' / 'jobs.ts'
 # 预设会带到每台电脑上，不能运行某个人的程序，也不能有本机路径和网址
 PERSONAL = re.compile(r'__MXU_|[A-Za-z]:[\\/]|\.exe\b|https?:', re.I)
@@ -188,7 +193,7 @@ def check_interface(nodes, problems):
                 problems += [f'引用了不存在的选项 {o}' for o in used if o not in options]
         for override in walk(f, 'pipeline_override'):
             problems += [f'选项覆盖了不存在的节点 {n}' for n in override if n not in nodes]
-    listed = dict(re.findall(r'^  (\w+): (\{.*?\}),$', JOBS.read_text('utf-8').split('JOBS', 1)[1].split('\n};')[0], re.M | re.S))
+    listed = job_entries(JOBS.read_text('utf-8'))
     for task in (t for f in files for t in f.get('task', [])):
         entry = listed.get(task['name'], '')
         for option, case in spending_choices(task, options):
@@ -203,6 +208,48 @@ def check_interface(nodes, problems):
         cases = [c['name'] for c in option.get('cases', [])]
         default = option.get('default_case', [])
         problems += [f'选项 {name} 的默认值 {d} 不存在' for d in ([default] if isinstance(default, str) else default) if d not in cases]
+
+
+def job_entries(text):
+    """jobs.ts 里每个任务的那一段，写成一行或几行都可以。"""
+    return dict(re.findall(r'^  (\w+): (\{[^\n]*\}|\{.*?\n  \}),$', text.split('JOBS', 1)[1].split('\n};')[0], re.M | re.S))
+
+
+def reported_results(code):
+    """代码里 result(context, 名称) 用到的名称，条件表达式的每一支都算。名称不是直接写出来的算作 None。"""
+
+    def strings(value):
+        if isinstance(value, ast.IfExp):
+            return strings(value.body) | strings(value.orelse)
+        return {value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None}
+
+    calls = [n for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'result']
+    return set().union(*(strings(call.args[1]) for call in calls if len(call.args) == 2))
+
+
+def check_results(sources, jobs, problems):
+    """agent 报告的结果和 jobs.ts 声明的要一样，否则步骤的条件永远不成立，或者界面显示不出中文。sources 是 {文件名: 代码}。"""
+    told = {}
+    for name, code in sources.items():
+        # 不从 message.py 引入的同名函数不算
+        if not re.search(r'^from custom\.message import .*\bresult\b', code, re.M):
+            continue
+        found = reported_results(code)
+        if name not in REPORTERS:
+            problems.append(f'{name}.py 报告了结果，要在 check.py 的 REPORTERS 中写明属于哪个任务')
+        elif None in found:
+            problems.append(f'{name}.py 报告的结果要直接写出名称')
+        else:
+            told[REPORTERS[name]] = found
+    declared = {}
+    for task, entry in job_entries(jobs).items():
+        if listed := re.search(r'\bresults: \{(.*?)\}', entry, re.S):
+            declared[task] = set(re.findall(r"(\w+): '", listed[1]))
+    for task in sorted(told.keys() | declared.keys()):
+        agent, front = told.get(task, set()), declared.get(task, set())
+        problems += [f'{task} 的结果 {name} 没有写在 jobs.ts 的 results 中' for name in sorted(agent - front)]
+        problems += [f'jobs.ts 中 {task} 的结果 {name}，agent 不会报告' for name in sorted(front - agent)]
+        problems += [f'{task} 的结果不能叫 {name}' for name in sorted((agent | front) & OUTCOMES)]
 
 
 def check_schema(tools, problems):
@@ -226,6 +273,7 @@ def main():
     check_guard(nodes, where, problems)
     check_spending(nodes, where, problems)
     check_interface(nodes, problems)
+    check_results({f.stem: f.read_text('utf-8') for f in REGISTER.parent.glob('*.py')}, JOBS.read_text('utf-8'), problems)
     if len(sys.argv) > 1:
         check_schema(Path(sys.argv[1]), problems)
     print('\n'.join(problems) or f'{len(nodes)} 个节点，没有问题')

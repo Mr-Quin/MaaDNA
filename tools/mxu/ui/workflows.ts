@@ -7,6 +7,7 @@ import {
   sanitizeOptionValues,
 } from '@/stores/helpers';
 import type { Instance, PresetItem, SelectedTask } from '@/types/interface';
+import { mapNeeds, renewIds, tidyNeeds } from '@/utils/stepNeeds';
 import { getImportErrorType, importTabConfigFromFile } from '@/utils/tabExportImport';
 import { MXU_LAUNCH_TASK_NAME } from '@/types/specialTasks';
 import { LIST_GROUP } from './jobs';
@@ -62,36 +63,46 @@ const put = (instance: Instance) =>
   useAppStore.setState((state) => ({ instances: [...state.instances, instance] }));
 
 function presetSteps(preset: PresetItem): SelectedTask[] {
-  return (preset.task ?? [])
-    .filter((item) => definitionOf(item.name))
-    .map((item) => {
-      const step = newStep(item.name);
-      for (const [key, given] of Object.entries(item.option ?? {})) {
-        const value = convertPresetOptionValue(key, given, optionsOf(item.name));
-        if (value) step.optionValues[key] = value;
-      }
-      return { ...step, enabled: item.enabled !== false };
-    });
+  const steps = (preset.task ?? []).map((item) => {
+    if (!definitionOf(item.name)) return undefined;
+    const step = newStep(item.name);
+    for (const [key, given] of Object.entries(item.option ?? {})) {
+      const value = convertPresetOptionValue(key, given, optionsOf(item.name));
+      if (value) step.optionValues[key] = value;
+    }
+    return { ...step, enabled: item.enabled !== false };
+  });
+  return steps.flatMap((step, i) => {
+    if (!step) return [];
+    const needs = mapNeeds(preset.task![i].needs, (at) => steps[Number(at)]?.id);
+    return [needs ? { ...step, needs } : step];
+  });
 }
 
 /**
  * 步骤和选项都相同的工作流，结果相同。旧版本保存的步骤可能缺少新的选项，或者还有已经删除的，
  * 所以都按现在的定义比较。与默认值相同的选项不计。
  */
-function contentOf(steps: SelectedTask[]) {
+function contentOf(all: SelectedTask[]) {
+  const steps = all.filter((step) => definitionOf(step.taskName));
+  const needsOf = ({ needs }: SelectedTask) =>
+    needs
+      ?.map(({ step, on }) => [steps.findIndex(({ id }) => id === step), ...[...(on ?? [])].sort()])
+      .filter(([at]) => at !== -1)
+      .sort();
   return JSON.stringify(
-    steps
-      .filter((step) => definitionOf(step.taskName))
-      .map((step) => {
-        const options = optionsOf(step.taskName);
-        const changed = Object.entries(sanitizeOptionValues(step.optionValues, options))
-          .filter(([key]) => options[key])
-          .map(([key, value]) => [key, plain(value), plain(createDefaultOptionValue(options[key]))])
-          .filter(([, value, usual]) => JSON.stringify(value) !== JSON.stringify(usual))
-          .map(([key, value]) => [key, value])
-          .sort();
-        return [step.taskName, step.customName ?? '', step.enabled, changed];
-      }),
+    steps.map((step) => {
+      const options = optionsOf(step.taskName);
+      const changed = Object.entries(sanitizeOptionValues(step.optionValues, options))
+        .filter(([key]) => options[key])
+        .map(([key, value]) => [key, plain(value), plain(createDefaultOptionValue(options[key]))])
+        .filter(([, value, usual]) => JSON.stringify(value) !== JSON.stringify(usual))
+        .map(([key, value]) => [key, value])
+        .sort();
+      const needs = needsOf(step);
+      const own = needs?.length ? [needs] : [];
+      return [step.taskName, step.customName ?? '', step.enabled, changed, ...own];
+    }),
   );
 }
 
@@ -247,12 +258,21 @@ export function removeStep(id: string, stepId: string) {
   const steps = find(id)?.selectedTasks ?? [];
   const at = steps.findIndex((step) => step.id === stepId);
   if (at < 0) return;
-  editSteps(id, () => splice(steps, at, 1));
+  const left = tidyNeeds(splice(steps, at, 1));
+  // 以它为条件的步骤失去了条件，撤销时一起恢复，之后又改过的除外
+  const restore = (step: SelectedTask) => {
+    const before = steps.find((other) => other.id === step.id)?.needs;
+    const after = left.find((other) => other.id === step.id)?.needs;
+    return step.needs === after && after !== before ? { ...step, needs: before } : step;
+  };
+  editSteps(id, () => left);
   openPanel(undefined);
   undoable('步骤已删除', () =>
     whileIdle(id, () =>
       editSteps(id, (now) =>
-        now.some((step) => step.id === stepId) ? now : splice(now, at, 0, steps[at]),
+        now.some((step) => step.id === stepId)
+          ? now
+          : tidyNeeds(splice(now.map(restore), at, 0, steps[at])),
       ),
     ),
   );
@@ -281,6 +301,7 @@ export function moveStep(id: string, stepId: string, gap: number) {
 export function copyStep(id: string, stepId: string) {
   editSteps(id, (steps) => {
     const at = steps.findIndex((step) => step.id === stepId);
+    // 条件指向的仍是原来的步骤
     const copy = { ...structuredClone(steps[at]), id: generateId() };
     openPanel({ kind: 'step', id: copy.id });
     return splice(steps, at + 1, 0, copy);
@@ -305,10 +326,7 @@ export function createWorkflow() {
 /** 复制为自己的工作流。定时不复制，否则会在同一时间运行两次 */
 export function copyWorkflow(source: Instance) {
   const instance: Instance = {
-    ...blank(
-      unusedName(source.name),
-      source.selectedTasks.map((step) => ({ ...structuredClone(step), id: generateId() })),
-    ),
+    ...blank(unusedName(source.name), renewIds(structuredClone(source.selectedTasks))),
     preActions: structuredClone(source.preActions),
   };
   put(instance);
@@ -334,12 +352,14 @@ export async function importWorkflow() {
       const values = sanitizeOptionValues(task.optionValues, optionsOf(task.taskName));
       return {
         ...step,
+        id: task.id,
         customName: task.customName,
         enabled: task.enabled,
         optionValues: { ...step.optionValues, ...values },
+        needs: task.needs,
       };
     });
-    const instance = { ...blank(unusedName(got.tabName), steps), preActions };
+    const instance = { ...blank(unusedName(got.tabName), renewIds(steps)), preActions };
     put(instance);
     openWorkflow(instance.id);
     useUi.setState({ listOpen: true });

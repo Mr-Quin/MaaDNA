@@ -30,13 +30,18 @@ class Collection:
         self.tabs, self.now, self.known = list(tabs), now, dict(known or {})
         # 看完的分类：分类 -> (总数, 内容)。只看了几个的在 partly 里：分类 -> {第几个: 内容}
         self.done, self.partly, self.problem = {}, {}, None
-        self.last, self.doubts = None, []
+        self.last, self.doubts, self.whole = None, [], len(self.tabs)
         self.fresh()
 
     def fresh(self):
         self.list, self.found = Browse(W.GRID, self.now), {}
         self.asking, self.opens, self.opened = None, 0, 0
         self.total, self.since = None, 0
+
+    def progress(self):
+        """从外到内：(看完了几个, 一共几个, 单位)。"""
+        parts = [(self.whole - len(self.tabs), self.whole, '类')]
+        return parts + [(len(self.found), self.list.walk.total, '个')] if self.list.walk else parts
 
     def step(self, page):
         """(步骤, 点的位置)。这一帧还不能判断时返回 None。同一帧可以问很多次。"""

@@ -28,6 +28,7 @@ export async function loadIndex(): Promise<TraceEntry[]> {
 
 /** 重新打开界面后，任务编号会从头数起，所以还要看开始时间 */
 export function folderOf(index: TraceEntry[], record: RunHistoryRecord, task: RunHistoryTask) {
+  if (task.maaTaskId === undefined) return undefined;
   const [from, to] = [record.startedAt, record.endedAt].map((at) => Date.parse(at) / 1000);
   return index
     .filter(({ task: id, began }) => id === task.maaTaskId && began >= from - 2 && began <= to + 5)

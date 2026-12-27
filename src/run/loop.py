@@ -76,18 +76,19 @@ class RunLoop:
         stops=(),
         settings=None,
         checkpoint=None,
-        info=None,
+        progress=None,
         before=0,
     ):
         """mission 管开局、弹窗和撤离的按钮（见 mission.py），skills 按技能槽放技能（见 skills.py），keys 是各种按键。
         stops 是表示有人叫停的异常，碰到时不重试、直接往外抛。
-        settings 是这次跑用的设置；checkpoint(slug, text) 和 info 字典是记检查点、记进度的去处。
+        settings 是这次跑用的设置；checkpoint(slug, text) 是记检查点的去处。
+        progress(打完的局数, 这一局打完的轮次, 这一局要打的轮次) 在它们变化时调用。
         before 是在这之前已经打完的局数，记录里的「第几局」接着它数。
         """
         self.nav, self.job, self.observer, self.mission, self.skills = nav, job, observer, mission, skills
         self.dev = observer.dev
         self.record = checkpoint or (lambda slug, text: self.dev.log(text))
-        self.info = {} if info is None else info
+        self.progress = progress or (lambda runs, rounds, whole: None)
         self.behaviours = behaviours
         self.kit = Kit(
             self.dev,
@@ -125,6 +126,7 @@ class RunLoop:
             # 出错或卡住后重新进关卡，这一局等于中途放弃
             self.runs.append(('放弃', self.rounds_seen))
             self.live = False
+        self.tell_progress()
         self.nav.go(self.job.target)
         self.mode = self.nav.where().info.get('mode') or ''
         kind = next((b for b in self.behaviours if any(n in self.mode for n in b.names)), None)
@@ -184,6 +186,9 @@ class RunLoop:
         """正在打的是第几局。"""
         return self.before + self.runs_done + 1
 
+    def tell_progress(self):
+        self.progress(self.before + self.runs_done, self.rounds_seen if self.live else 0, self.job.rounds)
+
     def done(self):
         return bool(self.job.runs) and self.runs_done >= self.job.runs
 
@@ -240,7 +245,7 @@ class RunLoop:
         else:
             self.failures = 0
         self.rounds_seen += 1
-        self.info["当前轮次"] = self.rounds_seen
+        self.tell_progress()
         self.behaviour.next_round()
         self.record(f'run{self.runs_done + 1}-round{self.rounds_seen}', f"第 {self.number} 局第 {self.rounds_seen} 轮已完成")
 
@@ -328,6 +333,7 @@ class RunLoop:
         self.failures = 0
         self.give_ups = 0
         self.give_ups_since_result = 0
+        self.tell_progress()
         self.record(
             f'run{self.runs_done}-done',
             f"第 {self.number - 1} 局已完成，共 {self.rounds_seen} 轮",

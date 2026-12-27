@@ -6,7 +6,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "CheckSettings",
-                "custom_action_param": { "nodes": ["TheatreWon", "TheatreRun", "AgentSettings"] }
+                "custom_action_param": { "nodes": ["TheatreWon", "TheatreRun", "AgentSettings"], "goal": { "TheatreWon": "层" } }
             }
         },
         "post_delay": 0,

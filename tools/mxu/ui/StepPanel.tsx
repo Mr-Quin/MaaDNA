@@ -4,11 +4,12 @@ import { OptionEditor } from '@/components/OptionEditor';
 import { PiDescription } from '@/components/PiContent';
 import type { Instance, SelectedTask } from '@/types/interface';
 import { useBlock } from './block';
+import { resultLabel } from './look';
 import { PanelHead } from './parts';
 import { lastSaid, reasonOf, stateOf } from './progress';
 import { engine, hideResult, useRun } from './run';
 import { aboutOf, definitionOf, isSpecial, jobOf, nameOf, unfilled, useManual } from './steps';
-import { moment } from './time';
+import { duration, moment } from './time';
 import { ICON, openSettings } from './ui';
 import { copyStep, moveStep } from './workflows';
 
@@ -42,15 +43,21 @@ export function StepOptions({
 function LastRun({ instance, step }: { instance: Instance; step: SelectedTask }) {
   const records = useRun((s) => s.records[instance.id]);
   const record = records?.find((r) => stateOf(step, false, undefined, r));
-  if (!record) return null;
+  const task = record?.tasks.find((t) => t.stepId === step.id);
+  if (!record || !task) return null;
   const good = stateOf(step, false, undefined, record) === 'done';
   const said = good ? lastSaid(record, step.id) : reasonOf(record, step.id).text;
+  const took =
+    task.startedAt && task.endedAt && Date.parse(task.endedAt) - Date.parse(task.startedAt);
   return (
     <div className="sect">
       <h2>上次运行</h2>
       <p className="s dim">
         {moment(new Date(record.startedAt))}，
-        <span className={good ? 'ok' : 'bad'}>{good ? '已完成' : '失败'}</span>
+        <span className={good ? 'ok' : 'bad'}>
+          {resultLabel(step.taskName, task.result, good ? 'done' : 'failed')}
+        </span>
+        {took ? `，用时 ${duration(took)}` : ''}
         {said && `。${said}`}
       </p>
     </div>

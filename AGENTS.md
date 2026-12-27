@@ -26,6 +26,15 @@ Automation for 二重螺旋 (Duet Night Abyss) on MaaFramework. Players run it i
 
 An option the agent reads gets an entry in `NUMBERS` or `WORDS` in `agent/custom/settings.py`.
 
+## Steps are a graph
+
+A run is a graph of steps, drawn as a list. `needs` on a step names the steps it waits for and, with `on`, the results it requires; without `needs` it follows the step above however that ended. The interface shows conditions but cannot edit them yet. `run_plan.rs` picks the next step, `steps.rs` posts it to MaaFramework one at a time.
+
+- Every step ends with one result: `done`, `failed`, `skipped`, `aborted`, `blocked`, `stopped`, or one the job reports with `result()` in `agent/custom/message.py`. Declare those in `results` in `jobs.ts`; `tools/check.py` compares both sides.
+- A job that spends is not `abortable`. A job that can be aborted inside a mission has `leaves`, and `AbortCleanup` then returns to the world before the next step.
+- Report `progress()` from outer to inner, such as 局 then 轮, with `None` for an unknown total. Estimates come from past runs with the same settings.
+- After an abort, post the next task when our own stop marker ends. Any other stop ends the whole run.
+
 ## Turning something you did by hand into a job
 
 1. **Explore** through the MCP server (`agent/mcp.py`, while the 智能体操作 task runs). It records every action with the screens before and after, and refuses clicks near spending buttons. Done when every state on the route has been seen, including the empty, full and failed ones, and each is written in `docs/game-knowledge.md` as seen or guessed.

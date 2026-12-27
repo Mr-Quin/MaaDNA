@@ -23,7 +23,7 @@ import { exportFileWithToast } from '@/utils/tabExportImport';
 import { engine, useRun } from './run';
 import { nameOf } from './steps';
 import { progressOf } from './progress';
-import { activePolicy, moment } from './time';
+import { activePolicy, moment, ticking, useNow } from './time';
 import { ICON, openPage, openSettings, openWorkflow, useUi } from './ui';
 import {
   copyWorkflow,
@@ -130,9 +130,13 @@ function Running() {
   useAppStore((s) => s.instanceStarting);
   useAppStore((s) => s.startingElsewhere);
   const { stopping } = useRun();
+  const runs = useAppStore((s) => s.instanceRun);
   const busy = instances.find(isBusy);
+  const now = useNow(Boolean(busy));
   if (!busy) return null;
   const { at, steps } = progressOf(busy, statuses[busy.id]);
+  const cleaning = runs[busy.id]?.cleaning;
+  const began = busy.isRunning && runs[busy.id]?.began;
   const { tools, lists } = busy.origin ?? {};
   const title = tools && steps[at] ? nameOf(steps[at]) : busy.name;
   const open = () => {
@@ -145,8 +149,13 @@ function Running() {
       <button type="button" className="s" onClick={open}>
         <b>正在运行「{title}」</b>
         {!tools && (
-          <span className="dim xs">
-            {busy.isRunning ? `第 ${at + 1} 步，共 ${steps.length} 步` : '正在准备'}
+          <span className="dim xs num">
+            {!busy.isRunning
+              ? '正在准备'
+              : cleaning
+                ? '正在返回大世界'
+                : `第 ${at + 1} 步，共 ${steps.length} 步`}
+            {began && `，${ticking(now - began)}`}
           </span>
         )}
       </button>

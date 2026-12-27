@@ -8,7 +8,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from steps import trace
 
-from custom.message import say
+from custom.message import progress, result, say
 from custom.mission import reported
 from custom.report import publish
 from custom.screen import FrameClock, look
@@ -65,6 +65,8 @@ class LetterStep(CustomRecognition):
             return None
         clock.acting()
         errand.take(*found, page, offer)
+        if parts := errand.progress():
+            progress(context, parts)
         if found[0] == 'read':
             trace.line(described(offer))
         x, y = found[1]
@@ -146,13 +148,26 @@ class LettersRead(CustomAction):
             errand.buy(orders)
             if orders:
                 say(context, '计划购买：' + '、'.join(f'{o.name} {o.count} 张' for o in orders))
+                progress(context, errand.progress())
             elif plan(errand.found, Limits(errand.limits.stock, 10**9), 10**9, **rules):
+                errand.short = True
                 say(context, '有需要购买的密函，但线索不足，或受「最多使用线索」「保留线索」限制，未购买')
+            elif plan(unread(errand.found), Limits(errand.limits.stock, 10**9), 10**9, **rules):
+                errand.unsure = True
+                say(context, '部分密函的持有数未能读取，无法确定是否需要购买，未购买')
             else:
                 say(context, '没有需要购买的密函')
         else:
             publish(store)
         return True
+
+
+def unread(found):
+    """没有读出持有数的，当作一张都没有。"""
+    return {
+        section: {name: item | {'letters': 0} for name, item in items.items() if item['letters'] is None}
+        for section, items in found.items()
+    }
 
 
 def summary(errand):
@@ -201,4 +216,6 @@ class LettersDone(CustomAction):
             say(context, f'可以购买：{listed}，共需线索 {errand.spent} 个。当前执行方式为「只列出计划」，未购买')
         if errand.limits and errand.bought:
             say(context, f'密函购买完成，共 {sum(b[2] for b in errand.bought)} 张，使用线索 {errand.spent} 个，剩余约 {errand.clues} 个')
+        elif errand.limits and (errand.rehearsed or errand.short or not errand.unsure):
+            result(context, 'plan' if errand.rehearsed else 'short' if errand.short else 'nothing')
         return True

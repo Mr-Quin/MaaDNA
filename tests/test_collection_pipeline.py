@@ -23,6 +23,7 @@ from src.device import anticheat  # noqa: E402
 from src.device.base import Screen  # noqa: E402
 from src.inventory import wedges as W  # noqa: E402
 from src.inventory.store import VERSION  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 from tests.test_collection import Book, book, hall, item, wedge  # noqa: E402
 from tests.test_inventory_pipeline import Counter  # noqa: E402
 from tests.test_ranks import Loadout, example, gem, held  # noqa: E402
@@ -106,6 +107,27 @@ class CollectionPipelineTest(unittest.TestCase):
                     self.saved = json.load(f)
         self.said, self.game = said, game
         return job.succeeded
+
+    def setUp(self):
+        self.told = Reports(self)
+
+    def test_progress(self):
+        self.assertTrue(self.run_task('WedgeListMain', whole(book(33))), self.said)
+        parts = self.told.parts
+        self.assertEqual(parts[-1], [(5, 5, '类')])
+        self.assertEqual({p[0][:2] for p in parts}, {(n, 5) for n in range(6)})
+        first = [p[1] for p in parts if p[0][0] == 0 and len(p) > 1]
+        self.assertEqual((first, {t for _, t, _ in first}), (sorted(first), {33}))
+        self.told.clear()
+        self.assertTrue(self.run_task('RosterMain', hall()), self.said)
+        self.assertEqual(self.told.parts[-1], [(3, 3, '类')])
+        self.assertTrue(all(done <= total for p in self.told.parts for done, total, _ in p))
+        self.told.clear()
+        page, items, _ = example()
+        self.assertTrue(self.run_task('RankMain', page, saved={'wedges': {'read_at': 1, 'items': items}}), self.said)
+        done, total, unit = self.told.parts[-1][0]
+        self.assertEqual((done, unit), (total, '类'))
+        self.assertEqual(self.told.results, [])
 
     def test_a_menu_without_the_entry_ends_with_a_message(self):
         """主菜单打开了，但是里面找不到入口。"""

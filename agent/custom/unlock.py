@@ -5,7 +5,7 @@ import os
 from maa.custom_action import CustomAction
 
 from custom.collect import Desk
-from custom.message import say
+from custom.message import result, say
 from custom.mission import reported
 from custom.settings import attach
 from src.inventory import unlock
@@ -55,6 +55,10 @@ class UnlockDone(CustomAction):
             say(context, line)
         if job.problem:
             raise Failed(f'{job.problem}。任务已停止，请在游戏中确认')
+        if job.rehearse and (job.recalled or job.grown):
+            result(context, 'plan')
+        elif not job.recalled and not job.grown and not job.unread:
+            result(context, 'nothing')
         return True
 
 

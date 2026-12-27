@@ -22,6 +22,7 @@ import custom  # noqa: E402
 from custom import mission, play, screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 
 ESC, SPACE, E = 27, 32, 69
 SHEET = cv2.imread(os.path.join(ROOT, 'src', 'device', 'templates', 'images', '5.png'))
@@ -116,7 +117,7 @@ class PipelineTest(unittest.TestCase):
 
     def setUp(self):
         anticheat.tripped.clear()
-        self.said = []
+        self.said, self.told = [], Reports(self)
         screen.look.key = None
         for target, name, value in (
             (screen, 'Reader', lambda context: NS(read=lambda *_: self.words())),
@@ -214,6 +215,7 @@ class TheatreTest(PipelineTest):
         self.assertEqual(self.game.path, ['lineup', 'ask', 'level', 'won', 'level', 'won'])
         self.assertEqual(self.said, ['沉浸式戏剧：已完成 1/2 层', '沉浸式戏剧：已完成 2/2 层'])
         self.assertEqual(self.levels, [('theatre', '重置角色位置', 3)] * 2)
+        self.assertEqual(self.told.parts, [[(n, 2, '层')] for n in range(3)])
 
     def test_the_result_it_starts_on_is_not_counted(self):
         self.assertTrue(self.play('won', ['won']))
@@ -286,6 +288,7 @@ class MoonHunterTest(PipelineTest):
     def test_runs_until_the_target(self):
         self.assertTrue(self.play('lineup', ['result', 'result'], runs=2))
         self.assertEqual(self.game.path, ['lineup', 'level', 'result', 'level', 'result'])
+        self.assertEqual(self.told.parts, [[(n, 2, '局')] for n in range(3)])
 
     def test_leaving_without_a_fight_is_not_counted(self):
         for exits in ('result', 'lineup'):
@@ -338,6 +341,7 @@ class FishingTest(PipelineTest):
         self.assertTrue(self.play('idle', ['bait', 'idle']))
         self.assertEqual(self.game.sent, [SPACE, SPACE, E, SPACE])
         self.assertEqual(self.said, ['自动钓鱼：已完成 1/1 次'] * 2)
+        self.assertEqual(self.told.parts, [[(n, 1, '次')] for n in (0, 1, 0, 1)])
 
     def test_gives_up_after_repeated_failures(self):
         self.assertFalse(self.play('idle', [], idle=(fishing('cast'), {SPACE: 'prize'})))

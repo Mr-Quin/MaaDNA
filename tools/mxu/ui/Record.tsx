@@ -4,6 +4,7 @@ import { ArrowLeft, Check, ChevronDown, ChevronRight, ImageOff, Minus, X } from 
 import { readLocalFileBase64 } from '@/services/contentResolver';
 import type { RunHistoryRecord, RunHistoryTask } from '@/services/runHistoryService';
 import { IconButton } from './parts';
+import { LOOKS, pastResult, resultLabel } from './look';
 import { resultText } from './progress';
 import { clock, duration, moment } from './time';
 import {
@@ -17,11 +18,19 @@ import {
 } from './traces';
 import { ICON, useUi } from './ui';
 
-const STATUS: Partial<Record<RunHistoryTask['status'], string>> = {
-  failed: '失败',
-  cancelled: '已停止',
-  pending: '未运行',
-};
+/** 「没有合适的委托，用时 1 分」 */
+function noteOf(task: RunHistoryTask) {
+  const { status, taskName = '', startedAt, endedAt } = task;
+  const result = pastResult(task);
+  const look = LOOKS[status] ?? 'passed';
+  const took = startedAt && endedAt && Date.parse(endedAt) - Date.parse(startedAt);
+  return [
+    look === 'done' && (!result || result === 'done') ? '' : resultLabel(taskName, result, look),
+    took ? `用时 ${duration(took)}` : '',
+  ]
+    .filter(Boolean)
+    .join('，');
+}
 
 /** 滚动到附近时才读取，一个任务可能有几百张截图 */
 function Picture({ path, text }: { path: string; text: string }) {
@@ -180,13 +189,15 @@ export function RecordPage({ name, record }: { name: string; record: RunHistoryR
         {index &&
           record.tasks.map((task) => (
             <Section
-              key={task.maaTaskId}
+              key={task.stepId ?? task.maaTaskId}
               title={task.name}
               icon={ICONS[task.status as keyof typeof ICONS] ?? <Minus {...ICON} className="dim" />}
-              note={STATUS[task.status]}
+              note={noteOf(task)}
               initial={task.status === 'failed' || record.tasks.length === 1}
             >
-              {task.status !== 'pending' && <StepLines record={record} task={task} index={index} />}
+              {task.maaTaskId !== undefined && task.status !== 'pending' && (
+                <StepLines record={record} task={task} index={index} />
+              )}
             </Section>
           ))}
         {others.length > 0 && (

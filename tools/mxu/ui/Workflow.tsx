@@ -1,38 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { AlertCircle, Check, Play, Plus, Square, Trash2 } from 'lucide-react';
+import { Play, Plus, Square, Trash2 } from 'lucide-react';
 import type { RunHistoryRecord } from '@/services/runHistoryService';
 import { useAppStore } from '@/stores/appStore';
-import type { Instance, SelectedTask } from '@/types/interface';
+import type { Instance } from '@/types/interface';
 import { AddPanel } from './AddPanel';
 import { unready, useBlock, useGame, type Block } from './block';
 import { DevicePanel } from './DevicePanel';
-import { IconButton, Switch } from './parts';
-import { progressOf, reasonOf, resultText, stateOf, type StepState } from './progress';
-import { engine, hideResult, loadRecords, useRun } from './run';
+import { runRemaining, usual } from './estimate';
+import { lookOf } from './look';
+import { IconButton } from './parts';
+import { progressOf, resultText } from './progress';
+import { engine, hideResult, loadRecords, useRun, useStepRuns } from './run';
 import { StartPanel } from './StartPanel';
+import { StepCard } from './StepCard';
 import { StepPanel } from './StepPanel';
-import { aboutOf, isEndless, jobOf, nameOf, pairsOf, useManual, usesOf } from './steps';
-import { activePolicy, duration, scheduleText, useNow } from './time';
+import { isEndless, nameOf, needsText, useManual, usesOf } from './steps';
+import { about, activePolicy, clock, scheduleText, ticking, toLocal, useNow } from './time';
 import { ICON, openPanel, openRecord, useUi } from './ui';
-import {
-  isBusy,
-  isChanged,
-  labelOf,
-  moveStep,
-  removeStep,
-  removeWorkflow,
-  restorePreset,
-  toggleStep,
-} from './workflows';
+import { isBusy, isChanged, labelOf, moveStep, removeWorkflow, restorePreset } from './workflows';
 
 const SHOWN = 4;
-const LABELS = { done: '已完成', failed: '失败', running: '运行中', waiting: '等待中' };
-const COLOURS = { done: 'ok', failed: 'bad', running: 'accent', waiting: 'dim' };
-
-const lasted = (record: RunHistoryRecord) =>
-  duration(new Date(record.endedAt).getTime() - new Date(record.startedAt).getTime());
-
 function Title({ instance, busy }: { instance: Instance; busy: boolean }) {
   const naming = useUi((s) => s.naming);
   const input = useRef<HTMLInputElement>(null);
@@ -107,10 +95,28 @@ function Status({ block }: { block: Block }) {
   );
 }
 
+/** 每个步骤一格，不用滚动就能看到全部步骤的情况 */
+function Strip({ instance }: { instance: Instance }) {
+  const runs = useStepRuns(instance.id);
+  const steps = instance.selectedTasks.filter(({ id }) => runs[id] && !runs[id].off);
+  return (
+    <ol className="strip-steps" aria-hidden>
+      {steps.map((step) => (
+        <li
+          key={step.id}
+          className={clsx(lookOf(runs[step.id], undefined), runs[step.id].skip && 'passed')}
+          title={nameOf(step)}
+        />
+      ))}
+    </ol>
+  );
+}
+
 /** 链条的开头：运行按钮，以及它会运行什么 */
 function Start({ instance }: { instance: Instance }) {
   const { id, name } = instance;
-  const { starting, stopping, phase, waiting, failed, since, records } = useRun();
+  const { starting, stopping, phase, waiting, failed, records } = useRun();
+  const run = useAppStore((s) => s.instanceRun[id]);
   const statuses = useAppStore((s) => s.instanceTaskRunStatus[id]);
   const elsewhere = useAppStore((s) => s.startingElsewhere.includes(id));
   const preparing = useAppStore((s) => Boolean(s.instanceStarting[id])) || elsewhere;
@@ -124,25 +130,27 @@ function Start({ instance }: { instance: Instance }) {
   const names = steps.slice(0, SHOWN).map(nameOf).join(' → ');
   const manual = useManual();
   const uses = [...new Set(steps.flatMap((step) => usesOf(step, manual)))];
-  const last = records[id]?.find(
-    ({ result, tasks }) =>
-      result !== 'stopped' &&
-      steps.every((step) =>
-        tasks.some(
-          ({ stepId, status }) =>
-            stepId === step.id && (status === 'succeeded' || status === 'failed'),
-        ),
-      ),
-  );
+  const known = steps.map((step) => (isEndless(step) ? undefined : usual(records[id] ?? [], step)));
+  const total = known.every((ms) => ms !== undefined)
+    ? known.reduce<number>((sum, ms) => sum + (ms ?? 0), 0)
+    : undefined;
 
   let plan = names ? names + (steps.length > SHOWN ? ` 等 ${steps.length} 步` : '') : '还没有步骤';
   let detail;
   if (running) {
     const { steps: going, at } = progressOf(instance, statuses);
-    plan = going[at]
-      ? `第 ${at + 1} 步，共 ${going.length} 步：${nameOf(going[at])}`
-      : '正在开始第一步';
-    detail = since[id] ? `已用时 ${duration(now - since[id])}` : '正在运行';
+    plan = run?.cleaning
+      ? '正在返回大世界'
+      : going[at]
+        ? `第 ${at + 1} 步，共 ${going.length} 步：${nameOf(going[at])}`
+        : '正在开始第一步';
+    const left = runRemaining(instance, run, records[id] ?? [], now);
+    detail = (
+      <span className="num">
+        {run?.began ? `已用时 ${ticking(now - run.began)}` : '正在运行'}
+        {left !== undefined && `，剩余${about(left)}，预计 ${clock(toLocal(now + left))} 完成`}
+      </span>
+    );
   } else if (preparing) {
     detail =
       waiting === id && instance.preActions?.some((a) => a.enabled && a.program.trim())
@@ -158,7 +166,7 @@ function Start({ instance }: { instance: Instance }) {
   } else {
     detail = (
       <>
-        {steps.length} 个步骤，{last ? `上次用时 ${lasted(last)}` : '还没有运行过'}
+        {steps.length} 个步骤{total !== undefined && `，用时${about(total)}`}
         {gameOpen === false && <span className="warn">。未检测到游戏，请先打开并登录</span>}
       </>
     );
@@ -194,8 +202,11 @@ function Start({ instance }: { instance: Instance }) {
           {policy ? `${scheduleText(policy)} 自动运行` : '设置定时'}
         </button>
       </div>
-      <p className="s">{plan}</p>
-      <p className="s dim" role="status">
+      {running && <Strip instance={instance} />}
+      <p className="s" role={running ? 'status' : undefined}>
+        {plan}
+      </p>
+      <p className="s dim" role={running ? undefined : 'status'}>
         {detail}
       </p>
       {!running && uses.length > 0 && <p className="s warn">本次运行会消耗：{uses.join('、')}</p>}
@@ -208,27 +219,13 @@ function Start({ instance }: { instance: Instance }) {
   );
 }
 
-/** 步骤现在的设置。没有设置的步骤显示说明 */
-function Summary({ step }: { step: SelectedTask }) {
-  if (!step.enabled) return <p className="s dim">已关闭，运行时跳过</p>;
-  const pairs = pairsOf(step);
-  if (!pairs.length) return <p className="s dim">{aboutOf(step.taskName)}</p>;
-  return (
-    <p className="s pairs">
-      {pairs.map(({ label, value, missing }) => (
-        <span key={label} title={`${label} ${value}`}>
-          <span className="dim">{label}</span>
-          {value && <b className={clsx(missing && 'warn')}>{value}</b>}
-        </span>
-      ))}
-    </p>
-  );
-}
-
 export function Result({ instance, record }: { instance: Instance; record: RunHistoryRecord }) {
   const { text, tone } = resultText(record);
+  const rest = record.tasks.filter((task) => task.status !== 'failed');
   const others =
-    record.result === 'failed' && record.tasks.some((task) => task.status === 'succeeded');
+    record.result === 'failed' &&
+    rest.length > 0 &&
+    rest.every((task) => task.status === 'succeeded');
   return (
     <div className="result" role="status">
       <span>
@@ -245,125 +242,10 @@ export function Result({ instance, record }: { instance: Instance; record: RunHi
   );
 }
 
-function Step({
-  instance,
-  step,
-  number,
-  state,
-  record,
-  locked,
-  onDrag,
-  dragged,
-}: {
-  instance: Instance;
-  step: SelectedTask;
-  number: number;
-  state: StepState;
-  record?: RunHistoryRecord;
-  locked: boolean;
-  onDrag: (id?: string) => void;
-  dragged: boolean;
-}) {
-  const panel = useUi((s) => s.panel);
-  const box = useRef<HTMLDivElement>(null);
-  const selected = panel?.kind === 'step' && panel.id === step.id;
-  const name = nameOf(step);
-  const job = jobOf(step.taskName);
-  const uses = usesOf(step, useManual());
-  const reason = state === 'failed' && record ? reasonOf(record, step.id) : undefined;
-  const misplaced = job.first && instance.selectedTasks.find((s) => s.enabled) !== step;
-  const endless = isEndless(step) && '此步骤可能一直运行，后面的步骤可能不会运行';
-  const warning =
-    step.enabled && (misplaced ? '此步骤需要提前进入指定界面，请移到第一步' : endless);
-
-  useEffect(() => {
-    if (state === 'running') box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [state]);
-
-  const pick = () => openPanel(selected ? undefined : { kind: 'step', id: step.id });
-  return (
-    <div
-      ref={box}
-      data-step={step.id}
-      className={clsx('st', state, !step.enabled && 'off', selected && 'sel', dragged && 'dragged')}
-      draggable={!locked}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', '');
-        onDrag(step.id);
-      }}
-      onDragEnd={() => onDrag()}
-    >
-      <span className="n num">
-        {state === 'done' ? (
-          <Check {...ICON} />
-        ) : state === 'failed' ? (
-          <AlertCircle {...ICON} />
-        ) : step.enabled ? (
-          number
-        ) : null}
-      </span>
-      <div className="card" onClick={pick}>
-        <div className="row">
-          <button
-            type="button"
-            className="t cut"
-            aria-pressed={selected}
-            onClick={(e) => {
-              e.stopPropagation();
-              pick();
-            }}
-          >
-            {name}
-          </button>
-          {uses.length > 0 && step.enabled && !state && (
-            <span className="tag warn">
-              消耗{uses[0]}
-              {uses.length > 1 && '等'}
-            </span>
-          )}
-          <span className="grow" />
-          {state && <span className={clsx('s', COLOURS[state])}>{LABELS[state]}</span>}
-          {!locked && (
-            <>
-              <Switch
-                on={step.enabled}
-                label={`${step.enabled ? '关闭' : '开启'}${name}`}
-                onChange={() => toggleStep(instance.id, step.id)}
-              />
-              <IconButton
-                icon={Trash2}
-                label={`删除${name}`}
-                onClick={() => removeStep(instance.id, step.id)}
-              />
-            </>
-          )}
-        </div>
-        {reason?.text ? <p className="s bad">{reason.text}</p> : <Summary step={step} />}
-        {record && state === 'failed' && (
-          <p className="s">
-            <button
-              type="button"
-              className="link"
-              onClick={(e) => {
-                e.stopPropagation();
-                openRecord(instance.id, record.id);
-              }}
-            >
-              {reason?.pictured ? '查看当时画面' : '查看记录'}
-            </button>
-          </p>
-        )}
-        {warning && <p className="s warn">{warning}</p>}
-      </div>
-    </div>
-  );
-}
-
 export function WorkflowPage({ instance }: { instance: Instance }) {
   const { id, selectedTasks: steps } = instance;
   const { records, shown } = useRun();
-  const statuses = useAppStore((s) => s.instanceTaskRunStatus[id]);
+  const runs = useStepRuns(id);
   // 准备启动时 isRunning 还没有变
   useAppStore((s) => s.instanceStarting);
   useAppStore((s) => s.startingElsewhere);
@@ -386,7 +268,9 @@ export function WorkflowPage({ instance }: { instance: Instance }) {
   }, []);
 
   const record = locked ? undefined : records[id]?.find((r) => r.id === shown[id]);
-  const states = steps.map((step) => stateOf(step, instance.isRunning, statuses, record));
+  const runOf = (stepId: string) => (instance.isRunning ? runs[stepId] : undefined);
+  const left = steps.filter(({ id }) => runOf(id)?.status === 'pending' && !runOf(id)?.skip);
+  const next = left[0] && !left[0].needs ? nameOf(left[0]) : undefined;
 
   // 拖到卡片的上半部分时放在它前面，下半部分时放在它后面
   const gapAt = (e: React.DragEvent) => {
@@ -411,9 +295,10 @@ export function WorkflowPage({ instance }: { instance: Instance }) {
         className={clsx(
           'gap',
           (adding || moving) && 'here',
-          instance.isRunning && at > 0 && states[at - 1] === 'done' && 'done',
+          at > 0 && runOf(steps[at - 1].id)?.status === 'succeeded' && 'done',
         )}
       >
+        {steps[at]?.needs && <span className="cond">{needsText(steps[at], steps)}</span>}
         <button
           type="button"
           className="plus"
@@ -456,13 +341,15 @@ export function WorkflowPage({ instance }: { instance: Instance }) {
         >
           {steps.map((step, i) => [
             gap(i),
-            <Step
+            <StepCard
               key={step.id}
               instance={instance}
               step={step}
               number={step.enabled ? ++number : 0}
-              state={states[i]}
+              run={runOf(step.id)}
               record={record}
+              next={next}
+              more={left.length > 0}
               locked={locked}
               dragged={drag === step.id}
               onDrag={(moved) => {

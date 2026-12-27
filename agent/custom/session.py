@@ -22,7 +22,7 @@ from src.session.session import Session
 from src.session.tools import Tools
 
 START_WAIT = 20
-NO_PAYING = {name: {'enabled': False} for name in ('LetterPay', 'ForgePay', 'RecallPay', 'SourcePay')}
+NO_PAYING = {name: {'enabled': False} for name in ('LetterPay', 'ForgePay', 'BatchPay', 'RecallPay', 'SourcePay')}
 
 
 class Scanner(ContextEventSink):
@@ -64,8 +64,8 @@ class Scanner(ContextEventSink):
         if msg == 'Context.Task.Starting' and details.get('entry') == self.entry:
             self.task = details['task_id']
         told = (details.get('focus') or {}).get(msg)
-        if told:
-            text = told['content'] if isinstance(told, dict) else told
+        text = told.get('content') if isinstance(told, dict) else told
+        if text:
             # 空行后面是 say 附加的截图和记录位置
             line = html.unescape(text.split('\n\n')[0])
             # 冒号结尾的是那张截图的标题，原因在前一条消息里

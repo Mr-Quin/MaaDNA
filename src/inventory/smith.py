@@ -101,6 +101,11 @@ class Smith(Survey):
             return None
         return found
 
+    def progress(self):
+        """要铸造几个材料算出来以后才有总数。武器能铸造几把，看完列表才知道，所以没有。"""
+        pieces = lambda batches: sum(times * recipe(name).batch for name, times in batches.items())
+        return [(pieces(self.batches), pieces(self.starts), '个')] if self.starts else []
+
     @property
     def full(self):
         return len(self.made) >= self.most

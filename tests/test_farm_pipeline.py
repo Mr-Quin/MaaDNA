@@ -23,6 +23,7 @@ from src.inventory import collection  # noqa: E402
 from src.inventory import wedges as W  # noqa: E402
 from src.inventory.store import Store  # noqa: E402
 from src.run.job import Failed, Lost, Played, Unplayable, job_from  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 from tests.test_collection import Book, wedge  # noqa: E402
 from tests.test_collection_pipeline import Hands  # noqa: E402
 
@@ -109,6 +110,9 @@ class FarmPipelineTest(unittest.TestCase):
         self.said, self.runs, self.page = said, runs, page
         self.assertEqual(page.bought, 0)
         return job.succeeded
+
+    def setUp(self):
+        self.told = Reports(self)
 
     def test_it_farms_until_nothing_is_missing(self):
         self.assertTrue(self.farm(shelf(), [None, '甲之丁', '甲之乙', '甲之丙'], 最多局数='9'), self.said)
@@ -214,7 +218,11 @@ class FarmPipelineTest(unittest.TestCase):
         page = shelf()
         page.tabs['角色'] = (3, [wedge(n, held=1) for n in range(3)])
         self.assertTrue(self.farm(page), self.said)
-        self.assertEqual(self.runs, [])
+        self.assertEqual((self.runs, self.told.clear()), ([], ['nothing']))
+        self.assertTrue(self.farm(shelf(), 最高等级='Lv.65'), self.said)
+        self.assertEqual(self.told.clear(), ['nothing'])
+        self.assertTrue(self.farm(shelf(), ['甲之丙'], 最多局数='1'), self.said)
+        self.assertEqual(self.told.results, [])
 
     def test_a_dead_click_ends_with_a_message(self):
         page = shelf()

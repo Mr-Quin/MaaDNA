@@ -10,7 +10,7 @@ import subprocess
 import time
 
 GAME = 'EM-Win64-Shipping.exe'
-RUNNING, DONE, FAILED, STOPPED, BROKEN = '运行中', '完成', '未完成', '已停止', '意外中断'
+RUNNING, DONE, FAILED, STOPPED, ABORTED, BROKEN = '运行中', '完成', '未完成', '已停止', '已中止', '意外中断'
 # 这么久没有新记录时提醒一句。等密函刷新时也会这么久没有记录，所以不能说是卡住了
 QUIET = 600
 # 读写时文件正好被另一边或杀毒软件占用，过一会就好
@@ -48,13 +48,22 @@ class Record:
             self.run['stopped'] = True
             self.save()
 
-    def begin(self, name, folder, waits=False):
-        """folder 是这个任务的运行记录在哪个文件夹。waits 是界面自带的任务，结束以前收不到停止请求。"""
+    def aborted(self):
+        """停止后又开始了别的任务：刚才只是中止了一个步骤，运行还在继续。"""
+        if self.run:
+            self.run['stopped'] = False
+        if self.last and self.last['result'] == STOPPED:
+            self.last['result'] = ABORTED
+
+    def begin(self, name, folder, waits=False, cleanup=False):
+        """folder 是这个任务的运行记录在哪个文件夹。waits 是界面自带的任务，结束以前收不到停止请求。
+
+        cleanup 是中止一个步骤后返回大世界，不是列表里的步骤，不计入结果。
+        """
         if self.path:
             self.settings_read = False
-            self.run['tasks'].append(
-                {'name': name, 'began': time.time(), 'ended': None, 'result': RUNNING, 'said': '', 'trace': folder, 'waits': waits}
-            )
+            task = {'name': name, 'began': time.time(), 'ended': None, 'result': RUNNING, 'said': '', 'trace': folder, 'waits': waits}
+            self.run['tasks'].append(task | ({'cleanup': True} if cleanup else {}))
             self.save()
 
     def said(self, text):
@@ -211,6 +220,7 @@ def lines(found):
 
 def summary(run):
     """(标题, 内容)，运行结束时发送的通知。"""
-    results = [task['result'] for task in run['tasks']]
-    counts = '，'.join(f'{results.count(r)} 项{r}' for r in (DONE, FAILED, STOPPED) if r in results)
-    return f'MaaDNA：{counts}', '\n'.join(map(told, run['tasks']))
+    steps = [task for task in run['tasks'] if not task.get('cleanup')]
+    results = [task['result'] for task in steps]
+    counts = '，'.join(f'{results.count(r)} 项{r}' for r in (DONE, FAILED, ABORTED, STOPPED) if r in results)
+    return f'MaaDNA：{counts}', '\n'.join(map(told, steps))

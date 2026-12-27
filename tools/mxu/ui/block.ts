@@ -13,7 +13,7 @@ import {
   useStartBlocked,
   useRemoteStore,
 } from './remote';
-import { nameOf, unfilled } from './steps';
+import { badNeeds, nameOf, unfilled } from './steps';
 import { openPage, openPanel, openWorkflow } from './ui';
 import { isBusy } from './workflows';
 
@@ -122,5 +122,11 @@ export function unready(instance: Instance): Block | undefined {
         action: { label: '去设置', onClick: () => openPanel({ kind: 'step', id: step.id }) },
       };
   }
+  const bad = badNeeds(instance.selectedTasks);
+  if (bad)
+    return {
+      text: bad.text,
+      action: { label: '去设置', onClick: () => openPanel({ kind: 'step', id: bad.id }) },
+    };
   return undefined;
 }

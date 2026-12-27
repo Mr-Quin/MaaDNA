@@ -1,0 +1,225 @@
+{
+    "$comment": "中止一个步骤后，不论游戏停在哪里都返回大世界。沉浸式戏剧和狩月人的关卡和大世界认起来一样，所以看着像大世界时也先按 Esc：打开的是主菜单才算出来了。",
+    "AbortCleanup": {
+        "desc": "中止步骤后返回大世界",
+        "post_delay": 0,
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]AbortReward",
+            "[JumpBack]AbortQuitRun",
+            "[JumpBack]AbortMenuExit",
+            "[JumpBack]AbortTheatreLeave",
+            "[JumpBack]AbortMoonHunterLeave",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupSplash",
+            "[JumpBack]PopupLettersRefreshed",
+            "__SceneNeedsRestart",
+            "__SceneBootDialog",
+            "[JumpBack]AbortCancel",
+            "AbortCloseMainMenu",
+            "[JumpBack]AbortOpenMenu",
+            "AbortNoMenu",
+            "[JumpBack]__SceneTitle",
+            "[JumpBack]__SceneLogin",
+            "__SceneLoginNeeded",
+            "[JumpBack]__SceneCloseMenu",
+            "[JumpBack]__SceneBoot",
+            "[JumpBack]__SceneLoading",
+            "[JumpBack]__SceneCloseWindow",
+            "[JumpBack]__SceneStuck"
+        ],
+        "on_error": ["AbortLost"]
+    },
+    "AbortReward": {
+        "desc": "选择密函奖励并退出关卡",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Mark",
+                "custom_recognition_param": { "is": ["letter_reward_confirm"] }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "QuitRun" }
+        },
+        "max_hit": 3
+    },
+    "AbortQuitRun": {
+        "desc": "立即退出当前关卡",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": [
+                        "dungeon_menu",
+                        "round_dialog",
+                        "exit_confirm",
+                        "result",
+                        "manual_popup",
+                        "letter_popup"
+                    ]
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "QuitRun" }
+        },
+        "max_hit": 4
+    },
+    "AbortMenuExit": {
+        "desc": "在局内菜单中点击「退出」。右下角是「退出」或「退出并结算」",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["继续游戏"], "roi": [742, 660, 180, 38] }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1183, 650] }
+        },
+        "post_delay": 1500,
+        "next": ["[JumpBack]PopupAntiCheat", "AbortExitConfirm", "AbortNoConfirm"],
+        "max_hit": 5
+    },
+    "AbortExitConfirm": {
+        "desc": "确认退出",
+        "recognition": {
+            "type": "OCR",
+            "param": { "expected": ["确定$"], "roi": [650, 395, 245, 45] }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 3000
+    },
+    "AbortNoConfirm": { "desc": "没有出现确认弹窗" },
+    "AbortTheatreLeave": {
+        "desc": "在沉浸式戏剧的结算页点击「返回」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": ["^挑战完成$"],
+                        "roi": [820, 25, 150, 50]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": ["^返回$"],
+                        "roi": [880, 650, 390, 50]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "max_hit": 5
+    },
+    "AbortMoonHunterLeave": {
+        "desc": "在狩月人的结算页点击「退出」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "Custom",
+                        "custom_recognition": "Mark",
+                        "custom_recognition_param": { "is": ["syr_hud_restart"] }
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": ["^退出$"],
+                        "roi": [650, 612, 190, 44]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "max_hit": 5
+    },
+    "AbortCancel": {
+        "desc": "取消中止时留下的确认弹窗",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": ["确定$"],
+                        "roi": [650, 395, 245, 45]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": ["取消$"],
+                        "roi": [390, 395, 245, 45]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 1000,
+        "max_hit": 5
+    },
+    "AbortOpenMenu": {
+        "desc": "按 Esc 打开菜单，确认是否仍在关卡中",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["world", "dungeon"] }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1500,
+        "max_hit": 8
+    },
+    "AbortNoMenu": {
+        "desc": "按 Esc 后菜单没有打开",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["world", "dungeon"] }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "无法打开游戏菜单，未能返回大世界。请检查游戏画面" }
+    },
+    "AbortCloseMainMenu": {
+        "desc": "已离开关卡，按 Esc 关闭主菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMainMenu"] }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": { "key": 27 }
+        },
+        "post_delay": 1000,
+        "timeout": 10000,
+        "next": ["[JumpBack]PopupAntiCheat", "__SceneInWorld", "AbortCloseMainMenu"],
+        "max_hit": 5,
+        "on_error": ["AbortLost"]
+    },
+    "AbortLost": {
+        "desc": "未能返回大世界",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        },
+        "focus": { "Node.Action.Starting": "未能返回大世界。请手动退出当前界面" }
+    }
+}

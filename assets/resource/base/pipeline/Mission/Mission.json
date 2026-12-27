@@ -36,6 +36,11 @@
         "desc": "agent 往界面日志里写一行时用",
         "post_delay": 0
     },
+    "AgentReport": {
+        "desc": "agent 告诉界面进度和结果时用",
+        "pre_delay": 0,
+        "post_delay": 0
+    },
     "NightbookMain": {
         "desc": "挑战夜航手册",
         "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "NightbookPlay"]

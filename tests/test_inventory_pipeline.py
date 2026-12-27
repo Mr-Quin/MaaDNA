@@ -21,6 +21,7 @@ from custom import inventory, screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
 from src.inventory import letters as L  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 from tests.test_inventory import Shop  # noqa: E402
 
 BUY, CANCEL = (0.6, 0.726), (0.397, 0.726)
@@ -165,6 +166,32 @@ def shop():
 
 
 class LettersTest(BuyPipelineTest):
+    def setUp(self):
+        self.told = Reports(self)
+
+    def test_buying_nothing_is_told_apart(self):
+        self.assertTrue(self.run_task(shop()))
+        self.assertEqual((self.told.parts[0], self.told.parts[-1]), ([(0, 15, '张')], [(15, 15, '张')]))
+        self.assertEqual(self.told.clear(), [])
+        self.assertTrue(self.run_task(shop(), buying=False))
+        self.assertEqual(self.told.clear(), ['plan'])
+        plenty = Shop({L.CHARACTERS: [['甲甲', 5, 12, False]], L.WEAPONS: [['丙丙', 6, 12, False]]}, 999)
+        self.assertTrue(self.run_task(plenty))
+        self.assertEqual((self.told.parts, self.told.clear()), ([], ['nothing']))
+        poor = shop()
+        poor.clues = 1
+        self.assertTrue(self.run_task(poor))
+        self.assertEqual((poor.paid, self.told.clear()), ([], ['short']))
+        # 持有数没有读出来，不能说不用买
+        unread = Shop({L.CHARACTERS: [['甲甲', 5, 3, False]], L.WEAPONS: [['丙丙', 6, 12, False]]}, 999)
+        unread.misread['held'] = '？'
+        self.assertTrue(self.run_task(unread))
+        self.assertEqual((unread.paid, self.told.clear()), ([], []))
+        self.assertIn('无法确定是否需要购买', ''.join(self.said))
+        # 还没有持有清单时买指定的，没有总数
+        self.assertTrue(self.run_task(shop(), ('LetterBuyTarget', '指定名称'), names='乙乙'))
+        self.assertEqual((self.told.parts, self.told.results), ([], []))
+
     def test_buys_once_for_each_letter(self):
         s = shop()
         self.assertTrue(self.run_task(s))

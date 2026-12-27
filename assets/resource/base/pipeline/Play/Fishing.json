@@ -6,7 +6,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "CheckSettings",
-                "custom_action_param": { "nodes": ["FishingCaught"] }
+                "custom_action_param": { "nodes": ["FishingCaught"], "goal": { "FishingCaught": "次" } }
             }
         },
         "post_delay": 0,
@@ -83,7 +83,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "CountRun",
-                "custom_action_param": { "back": true }
+                "custom_action_param": { "back": true, "unit": "次" }
             }
         },
         "post_delay": 0,

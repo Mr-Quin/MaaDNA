@@ -14,9 +14,10 @@ import time
 
 import cv2
 from maa.context import ContextEventSink
+from maa.define import MaaStatusEnum
 from maa.tasker import TaskerEventSink
 
-from src.run.record import DONE, FAILED, STOPPED, Record, write
+from src.run.record import ABORTED, DONE, FAILED, STOPPED, Record, write
 from src.session import view
 
 KEEP = 300
@@ -34,6 +35,8 @@ BUILT_IN = {
 WIDTH = 800
 # 界面把日志里的图片存进运行历史，所以要小
 EVIDENCE_WIDTH = 480
+ENDINGS = {DONE: '任务完成', FAILED: '任务未完成', STOPPED: '任务已停止', ABORTED: '任务已中止'}
+CLEANUP = 'AbortCleanup'
 # 通知发到哪里，写在这个节点的 attach 里
 SETTINGS, ADDRESS = 'AgentSettings', '通知地址'
 # 日志行很密，隔几秒才配一张图
@@ -109,11 +112,11 @@ class Trace:
                 known.append({'folder': name, **json.load(f)})
         write(os.path.join(self.root, 'index.json'), known)
 
-    def end(self, good):
+    def end(self, result):
         page = os.path.join(self.folder, 'trace.html') if self.folder else ''
         if os.path.exists(page):
             self.last = page, os.path.getsize(page)
-        self.line('任务完成' if good else '任务未完成', '' if good else 'bad')
+        self.line(ENDINGS[result], 'bad' if result == FAILED else '')
         for _ in range(10):
             if not self.waiting:
                 break
@@ -121,13 +124,14 @@ class Trace:
             self.write('')
         self.folder = None
 
-    def stopped(self):
-        """停止的通知在任务结束以后才来，回头改掉最后一行。"""
+    def aborted(self):
+        """开始下一个任务时才知道刚才只是中止了一个步骤，回头改掉最后一行。"""
         if self.last:
             page, size = self.last
-            os.truncate(page, size)
-            self.folder, self.last = os.path.dirname(page), None
-            self.line('任务已停止')
+            with contextlib.suppress(OSError):
+                os.truncate(page, size)
+                self.folder, self.last = os.path.dirname(page), None
+                self.line(ENDINGS[ABORTED])
             self.folder = None
 
     def step(self, name, image=None, good=True, text=None):
@@ -195,8 +199,8 @@ class Steps(ContextEventSink):
         if not record.settings_read:
             self.read_address(context)
         name, said = details.get('name'), (details.get('focus') or {}).get(msg)
-        # say 自己已经写过
-        if name == 'AgentSay':
+        # say 自己已经写过，进度和结果不用写
+        if name in ('AgentSay', 'AgentReport'):
             return
         if isinstance(said, dict):
             said = said.get('content')
@@ -225,18 +229,28 @@ class Steps(ContextEventSink):
 
 
 class Tasks(TaskerEventSink):
+    def __init__(self):
+        super().__init__()
+        self.task, self.cancelled = None, False
+
     def on_raw_notification(self, tasker, msg, details):
-        # 点停止时框架自己也会排一个任务
+        # 停止时框架自己也会排一个任务
         if details.get('entry') == 'MaaTaskerPostStop':
             if msg == 'Tasker.Task.Starting':
-                trace.stopped()
                 record.stop()
-                record.end(STOPPED)
-            return
-        if msg == 'Tasker.Task.Starting':
-            trace.begin(details['entry'], details.get('task_id'))
+        elif msg == 'Tasker.Task.Starting':
+            if record.run.get('stopped'):
+                if self.cancelled:
+                    trace.aborted()
+                record.aborted()
+            self.task, self.cancelled = details.get('task_id'), False
+            trace.begin(details['entry'], self.task)
             name = trace.names.get(trace.entry, trace.entry)
-            record.begin(name, os.path.basename(trace.folder or ''), waits=trace.entry in BUILT_IN)
-        elif msg in ('Tasker.Task.Succeeded', 'Tasker.Task.Failed'):
-            trace.end(msg.endswith('Succeeded'))
-            record.end(DONE if msg.endswith('Succeeded') else FAILED)
+            where = os.path.basename(trace.folder or '')
+            record.begin(name, where, waits=trace.entry in BUILT_IN, cleanup=trace.entry == CLEANUP)
+        elif msg in ('Tasker.Task.Succeeded', 'Tasker.Task.Failed') and details.get('task_id') == self.task:
+            # 还在排队就被停止的任务没有开始过，也会收到结束的通知
+            self.task, self.cancelled = None, details.get('status') == MaaStatusEnum.cancelled
+            result = STOPPED if self.cancelled else DONE if msg.endswith('Succeeded') else FAILED
+            trace.end(result)
+            record.end(result)

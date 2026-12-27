@@ -1,5 +1,5 @@
 {
-    "$comment": "SceneAny 开头的可以从任何界面开始。__Scene 开头的只在本文件里用。",
+    "$comment": "SceneAny 开头的可以从任何界面开始。__Scene 开头的只在返回大世界和主菜单的流程里用。",
     "SceneAnyEnterWorld": {
         "desc": "返回大世界。可以从任意界面开始",
         "timeout": 60000,

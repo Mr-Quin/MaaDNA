@@ -19,7 +19,7 @@ from maa.resource import Resource
 from maa.tasker import Tasker
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 
 import check  # noqa: E402
 import mcp  # noqa: E402
@@ -33,6 +33,7 @@ from src.device.base import Device  # noqa: E402
 from src.inventory.store import Store  # noqa: E402
 from src.run import record  # noqa: E402
 from src.run.job import Failed, Played  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 
 BLACK = np.zeros((720, 1280, 3), np.uint8)
 
@@ -368,9 +369,11 @@ class LettersTest(Case):
         self.asked, self.before = [], []
         session = NS(context=self.context, nav=Mock(), dev=NS(sleep=Mock()))
         session.call = lambda settings, before: self.before.append(before) or self.asked.append(settings) or next(calls)
+        told = Reports(self)
         with patch.object(mission, 'say') as say:
             wanted = {'密函': column, '最多局数': most, '没有委托时': patience, '每局轮次': 9, '使用密函': use, '名称': names}
             good = mission.PlayLetters(data).play(session, wanted)
+        self.told = told
         self.session, self.said = session, [c.args[1] for c in say.call_args_list]
         return good
 
@@ -424,6 +427,7 @@ class LettersTest(Case):
         for patience in (mission.END, mission.ONCE, '一直等待'):
             self.assertTrue(self.play([Played(rounds=10), gone], patience=patience))
             self.assertEqual(self.said, ['委托密函：已挑战 1/5 局，本局 10 轮', '「角色」密函已用完。任务结束，共挑战 1 局'])
+            self.assertEqual((self.told.parts, self.told.results), ([[(1, 5, '局')]], ['no_letters']))
 
     def test_waits_for_the_next_hour_as_chosen(self):
         nothing = Played('没有找到无尽委托', skipped=True)
@@ -437,6 +441,10 @@ class LettersTest(Case):
                 self.assertTrue(self.play(results, most=1 if patience == '一直等待' else 5, patience=patience))
                 self.assertEqual((self.session.dev.sleep.call_count, len(self.asked)), (waits, len(results)))
                 self.assertEqual(sum('没有找到无尽委托。将在 ' in text for text in self.said), waits)
+                # 等待时告诉界面等到什么时候，等完就清掉
+                self.assertEqual(sum(until is not None for until in self.told.until), waits)
+                self.assertIsNone([None, *self.told.until][-1])
+                self.assertEqual(self.told.results, [] if patience == '一直等待' else ['no_mission'])
 
     def test_until_refresh_is_a_minute_after_the_hour(self):
         self.assertEqual(mission.until_refresh(now=7200), 3660)
@@ -505,6 +513,99 @@ class SayTest(Case):
 
     def test_where_it_shows_and_what_is_added(self):
         self.assertEqual(self.content('a', display=['log', 'dialog'], extra='<b>'), {'content': '&#97;<b>', 'display': ['log', 'dialog']})
+
+
+class RunProgressTest(Case):
+    def tell(self, runs, most=None):
+        told, player = Reports(self), object.__new__(mission.Session)
+        vars(player).update(context=self.context, most=most, dev=NS(log=Mock()), nav=None, common={}, keys={})
+        vars(player).update(quiet=(), letter_rank=None, letters=[], letter_only=None)
+        with patch.object(mission, 'RunLoop') as loop, patch.object(mission, 'MissionControl'), patch.object(mission, 'Observer'):
+            with patch.object(mission, 'Skills', create=True):
+                player.loop(NS(runs=runs, rounds=20, element=None), {}, 0)
+        tell = loop.call_args.kwargs['progress']
+        for now in ((0, 0, 20), (0, 1, 20), (1, 0, 20)):
+            tell(*now)
+        return told.parts
+
+    def test_runs_and_rounds(self):
+        rounds = lambda n: (n, 20, '轮')
+        self.assertEqual(self.tell(1), [[(0, 1, '局'), rounds(0)], [(0, 1, '局'), rounds(1)], [(1, 1, '局')]])
+        self.assertEqual(self.tell(0)[-1], [(1, None, '局'), rounds(0)])
+        self.assertEqual(self.tell(1, most=5)[-1], [(1, 5, '局'), rounds(0)])
+
+
+class ReportTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.context.tasker.stopping = False
+        patcher = patch.object(message, 'sent', message.Sent())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def sent(self):
+        calls = [c.args for c in self.context.run_task.call_args_list]
+        self.context.run_task.reset_mock()
+        self.assertEqual({name for name, _ in calls} - {'AgentReport'}, set())
+        return [change['AgentReport']['focus']['Node.Action.Succeeded']['maadna'] for _, change in calls]
+
+    def test_only_what_changed_is_sent(self):
+        for done in (0, 0, 1):
+            message.progress(self.context, [(done, None, '局')])
+        message.result(self.context, 'plan')
+        message.result(self.context, 'plan')
+        parts = lambda done: {'progress': {'parts': [{'done': done, 'total': None, 'unit': '局'}], 'until': None}}
+        self.assertEqual(self.sent(), [parts(0), parts(1), {'result': 'plan'}])
+        self.context.get_task_job.return_value.job_id = 'next'
+        message.progress(self.context, [(1, None, '局')])
+        self.assertEqual(self.sent(), [parts(1)])
+
+    def test_the_total_is_never_passed_and_times_are_in_milliseconds(self):
+        message.progress(self.context, [(7, 5, '局')], until=1.5)
+        self.assertEqual(self.sent(), [{'progress': {'parts': [{'done': 5, 'total': 5, 'unit': '局'}], 'until': 1500}}])
+
+    def test_nothing_is_sent_after_a_stop_or_from_an_agent_session(self):
+        with patch.object(message.trace, 'entry', message.SESSION):
+            message.result(self.context, 'plan')
+        self.context.tasker.stopping = True
+        message.result(self.context, 'plan')
+        self.assertEqual(self.sent(), [])
+
+    def test_a_report_that_cannot_be_sent_does_not_break_the_task(self):
+        self.context.run_task.side_effect = RuntimeError('x')
+        message.progress(self.context, [(1, 2, '局')])
+        self.context.run_task.side_effect = None
+        # 没有发出去的下次再发
+        message.progress(self.context, [(1, 2, '局')])
+        self.assertEqual(len(self.sent()), 2)
+
+
+class ResultsTest(unittest.TestCase):
+    """tools/check.py 核对 agent 报告的结果和 jobs.ts 声明的一致。"""
+
+    AGENT = "from custom.message import result, say\n\nresult(context, 'plan' if a else 'short' if b else 'nothing')\n"
+    JOBS = "export const JOBS = {\n  Farm: { icon: 'x'%s },\n  Unlock: {\n    icon: 'y',\n  },\n};\n"
+
+    def problems(self, declared, agent=AGENT, file='farm'):
+        found = []
+        check.check_results({file: agent}, self.JOBS % declared, found)
+        return found
+
+    def test_both_sides_agree(self):
+        self.assertEqual(self.problems(", results: { nothing: '无', plan: '计划', short: '少' }"), [])
+        self.assertEqual(self.problems('', agent="result(context, 'x')"), [])
+
+    def test_differences_are_found(self):
+        self.assertEqual(len(self.problems('')), 3)
+        self.assertIn('agent 不会报告', self.problems(", results: { nothing: '无', plan: '计划', short: '少', more: '多' }")[0])
+
+    def test_names_that_cannot_be_checked(self):
+        self.assertIn('直接写出名称', self.problems('', agent='from custom.message import result\nresult(context, name)\n')[0])
+        self.assertIn('REPORTERS', self.problems('', file='claim')[0])
+        self.assertIn(
+            '不能叫 done',
+            self.problems(", results: { done: '完成' }", agent="from custom.message import result\nresult(context, 'done')\n")[0],
+        )
 
 
 class FailedTest(Case):
@@ -750,7 +851,7 @@ class TaskEndTest(unittest.TestCase):
             for stop in (False, True):
                 sink.on_raw_notification(None, 'Tasker.Task.Starting', {'entry': f'Claim{stop}'})
                 page = os.path.join(trace.folder, 'trace.html')
-                sink.on_raw_notification(None, 'Tasker.Task.Succeeded', {'entry': f'Claim{stop}'})
+                sink.on_raw_notification(None, 'Tasker.Task.Succeeded', {'entry': f'Claim{stop}', 'status': 6000 if stop else 3000})
                 if stop:
                     sink.on_raw_notification(None, 'Tasker.Task.Starting', {'entry': 'MaaTaskerPostStop'})
                 with open(page, encoding='utf-8') as f:
@@ -846,7 +947,7 @@ class TraceTest(unittest.TestCase):
             folder = trace.folder
             trace.step('ClaimSpace', BLACK)
             trace.log('<b>')
-            trace.end(True)
+            trace.end(record.DONE)
             with open(os.path.join(folder, 'trace.html'), encoding='utf-8') as f:
                 page = f.read()
             self.assertIn('全部领取', page)

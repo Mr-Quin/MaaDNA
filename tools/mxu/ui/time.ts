@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAppStore } from '@/stores/appStore';
 import type { SchedulePolicy } from '@/types/interface';
 
 export const DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -41,13 +42,30 @@ export function duration(ms: number) {
   return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
 }
 
-/** 运行时每秒更新一次的时间 */
+/** 每秒变化的已用时间，「6:05」 */
+export function ticking(ms: number) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
+/** 估计的时间不精确到秒 */
+export const about = (ms: number) =>
+  ms < 60_000 ? '不到 1 分' : `约 ${duration(Math.round(ms / 60_000) * 60_000)}`;
+
+/** 运行游戏的电脑现在的时间。步骤的时间都由那台电脑记录 */
+export const hostNow = () => Date.now() + useAppStore.getState().clockOffset;
+
+/** 那台电脑的时间换成这台电脑的 */
+export const toLocal = (ms: number) => new Date(ms - useAppStore.getState().clockOffset);
+
+/** 运行时每秒更新一次的 hostNow */
 export function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(hostNow);
   useEffect(() => {
     if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    setNow(hostNow());
+    const timer = setInterval(() => setNow(hostNow()), 1000);
     return () => clearInterval(timer);
   }, [active]);
   return now;

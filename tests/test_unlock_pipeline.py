@@ -9,12 +9,24 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 import check  # noqa: E402
 
 from tests.spending import SpendCase  # noqa: E402
+from tests.telling import Reports  # noqa: E402
 from tests.test_unlock import Loadout, people  # noqa: E402
 
 
 class UnlockPipelineTest(SpendCase):
     def unlock(self, page, *cases, kinds=('追忆', '溯源'), **options):
         return self.run_task(page, 'UnlockMain', 'UnlockStart', *cases, *(('UnlockKinds', k) for k in kinds), **options)
+
+    def setUp(self):
+        self.told = Reports(self)
+
+    def test_unlocking_nothing_is_told_apart(self):
+        page = Loadout(*people())
+        self.assertTrue(self.unlock(page), self.said)
+        self.assertEqual(self.told.clear(), ['plan'])
+        for expected in ([], ['nothing']):
+            self.assertTrue(self.unlock(page, ('UnlockMode', '直接解锁')), self.said)
+            self.assertEqual(self.told.clear(), expected)
 
     def test_unlocking(self):
         page = Loadout(*people())

@@ -17,29 +17,67 @@ export interface Job {
   manual?: true;
   /** 一直运行到玩家停止 */
   endless?: true;
+  /** 按现在的选项能否中途中止。没有写的都可以 */
+  abortable?: (v: Values) => boolean;
+  /** 中止后留在关卡中，要先运行 AbortCleanup 退出 */
+  leaves?: true;
+  /** agent 用 message.result 报告的结果，都属于正常结束 */
+  results?: Record<string, string>;
 }
 
 /** 任务选项以外的特点。名称、说明和选项都在 assets/tasks 中，任务名由 tools/check.py 检查 */
 export const JOBS: Record<string, Job> = {
-  Letters: { fights: true, manual: true, uses: () => ['密函'] },
-  Farm: { fights: true, manual: true },
-  Nightbook: { fights: true, manual: true },
-  Commission: { fights: true, manual: true },
-  Theatre: { first: true, fights: true },
-  MoonHunter: { first: true, fights: true, uses: () => ['门票'] },
-  Fishing: { first: true, uses: () => ['鱼饵'] },
+  Letters: {
+    fights: true,
+    manual: true,
+    leaves: true,
+    uses: () => ['密函'],
+    results: { no_mission: '没有合适的委托', no_letters: '密函已用完' },
+  },
+  Farm: {
+    fights: true,
+    manual: true,
+    leaves: true,
+    results: { nothing: '没有需要刷取的魔之楔' },
+  },
+  Nightbook: { fights: true, manual: true, leaves: true },
+  Commission: { fights: true, manual: true, leaves: true },
+  Theatre: { first: true, fights: true, leaves: true },
+  MoonHunter: { first: true, fights: true, leaves: true, uses: () => ['门票'] },
+  Fishing: { first: true, leaves: true, uses: () => ['鱼饵'] },
   Claim: { uses: (v) => (v.ticked('ClaimPages').includes('ClaimRenown') ? ['惠赠物品'] : []) },
-  LetterBuy: { uses: (v) => (v.pick('LetterBuyMode') === '直接购买' ? ['线索'] : []) },
+  LetterBuy: {
+    uses: (v) => (v.pick('LetterBuyMode') === '直接购买' ? ['线索'] : []),
+    abortable: (v) => v.pick('LetterBuyMode') === '只列出计划',
+    results: { nothing: '无需购买', short: '线索不足或已限购', plan: '已列出计划' },
+  },
   ForgeMake: {
     uses: (v) => (v.pick('ForgeMakeMode') === '直接铸造' ? ['材料', '设计稿', '铜币'] : []),
+    abortable: (v) => v.pick('ForgeMakeMode') === '只列出计划',
+    results: { nothing: '没有可铸造的武器', waiting: '材料制作中', plan: '已列出计划' },
   },
   Unlock: {
     uses: (v) =>
       v.pick('UnlockMode') === '直接解锁' && v.ticked('UnlockKinds').length ? ['思绪片段'] : [],
+    abortable: (v) => v.pick('UnlockMode') === '只列出计划',
+    results: { nothing: '没有可解锁的内容', plan: '已列出计划' },
   },
   Assist: { endless: true },
   Session: { endless: true },
 };
+
+/** 不写在 jobs 中的结果。完成时任务可以报告自己的结果，其他的由运行器决定 */
+export const RESULTS: Record<string, string> = {
+  done: '已完成',
+  failed: '失败',
+  skipped: '已跳过',
+  aborted: '已中止',
+  blocked: '不满足运行条件',
+  stopped: '已停止',
+};
+
+/** 界面自带的步骤中，只有等待的会检查是否要停止，其他的不能中止 */
+export const WAITS = ['__MXU_SLEEP__', '__MXU_WAITUNTIL__'];
 
 /** 选中后可能一直运行的选项 */
 export const ENDLESS = ['不限局数', '不限层数', '一直等待'];

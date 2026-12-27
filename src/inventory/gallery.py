@@ -16,11 +16,16 @@ class Gallery:
     def __init__(self, kinds=tuple(R.KINDS), now=time.monotonic):
         self.kinds, self.now = list(kinds), now
         # 看完的种类：种类 -> (总数, 内容)
-        self.done, self.problem = {}, None
+        self.done, self.problem, self.whole = {}, None, len(self.kinds)
         self.fresh()
 
     def fresh(self):
         self.list, self.levels = Browse(R.GRID, self.now), {}
+
+    def progress(self):
+        """从外到内：(看完了几个, 一共几个, 单位)。"""
+        parts, walk = [(len(self.done), self.whole, '类')], self.list.walk
+        return parts + [(min(len(self.levels) * R.GRID.columns, walk.total), walk.total, '个')] if walk else parts
 
     def step(self, page):
         """(步骤, 点的位置)。这一帧还不能判断时返回 None。同一帧可以问很多次。"""

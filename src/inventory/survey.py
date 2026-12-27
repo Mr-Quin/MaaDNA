@@ -79,7 +79,7 @@ class Survey:
     def __init__(self, tabs=tuple(F.TABS), known=lambda *_: None, now=time.monotonic):
         self.tabs, self.known, self.now = list(tabs), known, now
         self.found, self.problem = {tab: [] for tab in tabs}, None
-        self.last, self.repeats = None, 0
+        self.last, self.repeats, self.whole = None, 0, len(self.tabs)
         # 现在的画面和它第一次出现的时间
         self.view, self.since = None, 0
         self.fresh()
@@ -93,6 +93,10 @@ class Survey:
         self.adrift = None
         # 上一页的第一行是第几个，有几行
         self.at, self.span = 0, 0
+
+    def progress(self):
+        # 一个分类有多少配方，看完才知道
+        return [(self.whole - len(self.tabs), self.whole, '类')]
 
     @property
     def entries(self):

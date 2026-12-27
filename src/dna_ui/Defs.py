@@ -101,6 +101,7 @@ class COORD:
     START_SCREEN_BTN = (1291, 820)
 
     # ---- 委托手册弹窗 ----
+    MANUAL_NOT_USE = (544, 394)
     MANUAL_ITEM = {
         '100%': (674, 394),
         '200%': (804, 394),

@@ -18,6 +18,7 @@ def register(server, data):
     server.register_custom_action('TapDot', claim.TapDot())
     server.register_custom_action('CheckSettings', mission.CheckSettings())
     server.register_custom_action('LeaveRun', mission.LeaveRun(data))
+    server.register_custom_action('QuitRun', mission.QuitRun(data))
     server.register_custom_action('PlayMission', mission.PlayMission(data))
     server.register_custom_action('PlayLetters', mission.PlayLetters(data))
     server.register_custom_action('CheckFarm', farm.CheckFarm())

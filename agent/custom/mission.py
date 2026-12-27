@@ -9,7 +9,7 @@ import traceback
 from maa.custom_action import CustomAction
 from steps import trace
 
-from custom.message import say
+from custom.message import progress, result, say
 from custom.screen import failed, halt
 from custom.settings import attach, names_in
 from device import ContextDevice, Stopped
@@ -22,6 +22,7 @@ from src.nav import Nav, NavError, World
 from src.nav import text_zh as T
 from src.run.bindings import keys_from_game
 from src.run.job import ANY_COLUMN, Failed, Played, job_from, play
+from src.run.leave import REWARD, quit_run
 from src.run.loop import RunLoop
 from src.run.mission import MissionControl
 from src.run.observe import Observer
@@ -58,12 +59,17 @@ def reported(run):
 
 
 class CheckSettings(CustomAction):
-    """开始前检查 nodes 里各节点的设置，免得进了关卡、用掉门票才发现填错。"""
+    """开始前检查 nodes 里各节点的设置，免得进了关卡、用掉门票才发现填错。
+
+    goal 是 {节点: 单位}，目标写在哪个节点里，用来显示进度。
+    """
 
     @reported
     def run(self, context, argv):
-        for node in json.loads(argv.custom_action_param)['nodes']:
-            attach(context, node)
+        want = json.loads(argv.custom_action_param)
+        checked = {node: attach(context, node) for node in want['nodes']}
+        for node, unit in want.get('goal', {}).items():
+            progress(context, [(0, checked[node][unit + '数'] or None, unit)])
         return True
 
 
@@ -77,6 +83,19 @@ class LeaveRun(CustomAction):
     @reported
     def run(self, context, argv):
         navigator(context, ContextDevice(context, trace.log), self.data).go(World())
+        return True
+
+
+class QuitRun(LeaveRun):
+    """立即离开当前关卡，回到大世界。用在中止步骤以后。"""
+
+    @reported
+    def run(self, context, argv):
+        dev = ContextDevice(context, trace.log)
+        settings = {REWARD: attach(context, SETTINGS).get(REWARD)}
+        # 不允许使用任何密函，这样关闭窗口前会确认选中的是「不使用」
+        control = MissionControl(dev, settings, only=lambda name: False, log=dev.log)
+        quit_run(navigator(context, dev, self.data), control)
         return True
 
 
@@ -130,6 +149,7 @@ class PlayLetters(PlayMission):
 
     def play(self, session, settings):
         most, patience = settings.pop('最多局数'), settings.pop('没有委托时')
+        session.most = most
         use, names = settings.pop('使用密函'), names_in(settings.pop('名称'))
         session.letter_rank = self.order(session, use, names)
         columns = [settings.get('密函')]
@@ -141,18 +161,22 @@ class PlayLetters(PlayMission):
         # 下面每局都会报一次总数
         session.quiet = ('run1-done',)
         while done < most:
-            result = self.first(session, settings, columns, done)
-            if not result.skipped:
-                done, waited = done + max(1, result.spent), False
-                say(session.context, f'委托密函：已挑战 {done}/{most} 局，本局 {result.rounds} 轮')
+            played = self.first(session, settings, columns, done)
+            if not played.skipped:
+                done, waited = done + max(1, played.spent), False
+                say(session.context, f'委托密函：已挑战 {done}/{most} 局，本局 {played.rounds} 轮')
+                progress(session.context, [(done, most, '局')])
                 continue
-            if not result.letters_left or patience == END or (patience == ONCE and waited):
-                say(session.context, f'{result.note}。任务结束，共挑战 {done} 局')
+            if not played.letters_left or patience == END or (patience == ONCE and waited):
+                say(session.context, f'{played.note}。任务结束，共挑战 {done} 局')
+                result(session.context, 'no_mission' if played.letters_left else 'no_letters')
                 return True
-            seconds = until_refresh()
-            say(session.context, f'{result.note}。将在 {time.strftime("%H:%M", time.localtime(time.time() + seconds))} 再次检查')
+            until = time.time() + until_refresh()
+            say(session.context, f'{played.note}。将在 {time.strftime("%H:%M", time.localtime(until))} 再次检查')
             session.nav.go(World())
-            session.dev.sleep(seconds)
+            progress(session.context, [(done, most, '局')], until)
+            session.dev.sleep(until - time.time())
+            progress(session.context, [(done, most, '局')])
             waited = True
         return True
 
@@ -160,10 +184,10 @@ class PlayLetters(PlayMission):
         """依次在各栏里打一局，打成一局就停。没有密函可用的栏从 columns 里去掉，以后不再看。"""
         tried = []
         for column in list(columns):
-            tried.append(result := session.call({**settings, '密函': column, '刷几次': 1}, before=done))
-            if not result.skipped:
-                return result
-            if not result.letters_left:
+            tried.append(played := session.call({**settings, '密函': column, '刷几次': 1}, before=done))
+            if not played.skipped:
+                return played
+            if not played.letters_left:
                 columns.remove(column)
         return Played('。'.join(r.note for r in tried), skipped=True, letters_left=any(r.letters_left for r in tried))
 
@@ -200,6 +224,8 @@ class Session:
         # 这些检查点只写进运行记录
         self.quiet = ()
         self.letter_rank, self.letters, self.letter_only = None, [], None
+        # 分几次打时，一共要打几局
+        self.most = None
         self.dev = ContextDevice(context, trace.log)
         self.nav = navigator(context, self.dev, data)
         self.keys = keys_from_game(self.dev.window.exe_path())
@@ -228,6 +254,12 @@ class Session:
         self.context.tasker.clear_cache()
 
     def loop(self, job, chosen, before=0):
+        most = self.most or job.runs or None
+
+        def tell(runs, rounds, whole):
+            now = [] if runs == most else [(rounds, whole, '轮')]
+            progress(self.context, [(runs, most, '局'), *now])
+
         dev, common, keys = self.dev, self.common, self.keys
         return RunLoop(
             self.nav,
@@ -248,5 +280,6 @@ class Session:
             stops=(Stopped,),
             settings=chosen,
             checkpoint=self.checkpoint,
+            progress=tell,
             before=before,
         )

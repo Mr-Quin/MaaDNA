@@ -227,10 +227,12 @@ Route: 历练 → 歧路足音 → tile 沉浸式戏剧 → 前往 → 经典剧
 - The task bar calls the fifth trial 「最终试炼」 and shows a red bird there instead of the red diamond.
 - The result page says 「挑战完成」 for a win and for a loss. Only the stars differ. The button to the next floor appears after a win that has one; otherwise the buttons are 再次挑战 and 返回, as after a loss.
 - The Esc menu has 继续游戏, 设置, 重新开始 and 退出并结算, and no 放弃挑战. 重新开始 asks 「重启当前试炼」 with 取消 and 确定.
+- Guessed: 退出并结算 either asks for 确定 in the same place or leaves at once, and leads to the result page or the lineup page. `AbortCleanup` handles all of these; none was seen.
+- Seen in screenshots: inside a trial, and inside a 狩月人 run, the screen reads as 大世界 (`world`), because a level with neither 「当前轮次」 nor a countdown looks the same. Only Esc tells them apart: it opens the menu above here and the main menu in the world.
 
 ## 狩月人之阶
 
-A limited event with its own shop and ranking, not listed under 活动 on 2026-12-23. Everything known about it comes from screenshots of October 2026: a lineup page with difficulties I to IV (each run costs 5 tickets), a gold marker 45 m up the stairs, and a result page with 重新开始 and 退出. Check the task against the real screens when it returns.
+A limited event with its own shop and ranking, not listed under 活动 on 2026-12-23. Everything known about it comes from screenshots of October 2026: a lineup page with difficulties I to IV (each run costs 5 tickets), a gold marker 45 m up the stairs, and a result page with 重新开始 and 退出. Check the task against the real screens when it returns. Guessed: its Esc menu has the exit button in the same corner as 退出并结算, and leaving asks for 确定.
 
 ## 钓鱼 (fishing)
 

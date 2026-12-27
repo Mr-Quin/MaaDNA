@@ -183,6 +183,10 @@ class Ranks:
         self.opening, self.opens, self.opened, self.last = None, 0, 0, None
         self.frame, self.frames, self.aside = None, 0, None
 
+    def progress(self):
+        """没有读全的组也不再看，所以按剩下的算。"""
+        return [(len(self.wanted) - len(self.left), len(self.wanted), '类')]
+
     def step(self, page):
         """(步骤, 点的位置)。这一帧还不能判断时返回 None。同一帧可以问很多次。"""
         if self.problem:
