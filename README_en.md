@@ -17,20 +17,20 @@ MaaDNA is still in development. For installation instructions, see [Installation
 
 | Task | Description |
 | --- | --- |
-| 委托密函 (Commission Letters) | Spend letters on 无尽委托 (Endless Commissions). When no suitable commission is available, the task can end or wait for the hourly refresh |
-| 更新持有清单 (Update Inventory) | Open 商店 → 委托密函 (Shop → Commission Letters) and save letter counts, character 溯源 levels, weapon 熔炼 levels, and which characters and weapons you own to `inventory/inventory.json` on this computer. A full scan takes a few minutes and makes no purchases |
+| 挑战委托密函 (Commission Letters) | Spend letters on 无尽委托 (Endless Commissions). When no suitable commission is available, the task can end or wait for the hourly refresh |
+| 更新密函清单 (Update Letter Counts) | Open 商店 → 委托密函 (Shop → Commission Letters) and save letter counts, character 溯源 levels, weapon 熔炼 levels, and which characters and weapons you own to `inventory/inventory.json` on this computer. A full scan takes a few minutes and makes no purchases |
 | 更新铸造清单 (Update Crafting List) | Open 铸造 (Forging) and read the 武器 (weapon) and 材料 (material) recipes: 设计稿 (blueprints) held, copies owned, and materials held and needed. The result goes to the same `inventory/inventory.json`. The log lists weapons you do not own but can craft now, how many of them the shared materials are enough for, and what the other recipes still need. The first run also looks up material names, so it takes longer. It only reads and never crafts |
 | 更新角色和武器清单 (Update Characters and Weapons) | Open 陈列室 (Showroom) and read every character and weapon: name, whether you own it, and its 溯源 or 熔炼 level. The log lists the ones you do not own. Takes about a minute and only reads |
 | 更新魔之楔清单 (Update Demon Wedges) | Open 魔之匣 and look at every 魔之楔 (Demon Wedge), about 600 including the ones you never collected. Saves how many you hold, how many you can craft, and where each one comes from, then reads in 整备 how far each gold one has been raised past +5 (增幅, 0 to 5). Takes 15 to 25 minutes, or about 5 when 更新范围 is set to 仅增幅. It never crafts, buys or changes equipment |
-| 生成获取建议 (Suggest What to Get) | From the saved lists, log which weapons and 魔之楔 you can craft now, which 夜航手册 stages drop the most kinds you lack, what materials unowned weapons still need, and which letters to get. Also updates the 持有清单 (Inventory) page, shown in MXU or by opening `inventory/inventory.html` in a browser, where you can search and filter what you hold, lack, and have spare. Does not touch the game |
 | 购买密函 (Buy Letters) | Buy letters for 10 委托密函线索 (Commission Letter Clues) each. By default, 购买方式 (Purchase mode) is set to 只列出计划 (Preview only). The app opens each planned letter, sets the quantity, cancels, and logs the plan |
 | 铸造武器 (Craft Weapons) | Go through the 武器 tab of 铸造 and start crafting each weapon whose 设计稿 (blueprint), parts and shared materials are all held. When only shared materials (爆弹 or 利刃药剂) are missing, craft those first, down the whole recipe tree. By default, 铸造方式 (Crafting mode) is set to 只列出计划 (Preview only): the app opens each confirmation window, checks it, cancels, and logs the list. Crafting takes a few hours; 领取奖励 collects the result. It never uses speed-up items |
 | 解锁角色和溯源 (Unlock Characters and 溯源) | Look in 整备 for characters with a ! and enough 思绪片段 (character pieces), then unlock the character (追忆) or its next 溯源 level, up to the sixth. By default, 解锁方式 (Unlock mode) is set to 只列出计划 (Preview only). An unlock cannot be undone, and the game asks for no confirmation |
-| 夜航手册 (Night Flight Manual) | Run a stage by level and row number |
+| 挑战夜航手册 (Night Flight Manual) | Run a stage by level and row number |
 | 刷取魔之楔 (Farm Demon Wedges) | Use the 魔之楔 list to run the Night Flight Manual stages that drop the ones you lack, or the ones you name, and check how many you hold after each run. Without a complete list, it reads one first, which takes 10 to 20 minutes |
-| 委托 (Commissions) | Run 扼守 (Defense) or 探险 (Exploration) commissions. You can specify the enemy element |
-| 沉浸式戏剧 (Immersive Theater) | Progress through 勇者征程 (Hero's Journey) one floor at a time. Open its team setup or results screen first |
-| 自动狩月人 (Auto Moon Hunter) | Run 狩月人之阶 (Moon Hunter's Steps). Each run costs a ticket. Open its team setup or results screen first |
+| 挑战扼守或探险委托 (Commissions) | Run 扼守 (Defense) or 探险 (Exploration) commissions. You can specify the enemy element |
+| 挑战沉浸式戏剧 (Immersive Theater) | Progress through 勇者征程 (Hero's Journey) one floor at a time. Open its team setup or results screen first |
+| 挑战狩月人之阶 (Moon Hunter's Steps) | Run 狩月人之阶 (Moon Hunter's Steps). Each run costs a ticket. Open its team setup or results screen first |
+| 传送到指定地点 (Teleport) | Open the map and teleport to the point you choose, 冰湖城外围广场 (the Icelake city square) by default. The point must be unlocked |
 | 自动钓鱼 (Auto Fishing) | Cast, reel in, and play the fish automatically without 悠闲 (Leisure). Walk to a fishing spot first |
 | 领取奖励 (Claim Rewards) | Claim rewards from 历练 (Trials), 协会 (Guild), 吟游诗集 (Songbook), 声名 (Reputation), 铸造 (Forging), 成就 (Achievements), 陈列室 (Showroom), 魔之匣 (Demon Wedge collection), and events |
 | 实时辅助 (Live Helpers) | Automatically pick up items, skip roguelike dialogue, unlock mechanisms, and cast skills while you play |
@@ -47,13 +47,13 @@ Three tasks spend things earned in the game: 购买密函 spends clues within th
 
 The game window can stay in the background during menu navigation. The app brings it to the foreground when moving the character or turning the camera. For each click, the app moves the mouse pointer to the target and immediately returns it to its original position. **Do not use the mouse for other tasks while automation is running.**
 
-Press F11 to stop tasks and F10 to start them. In new installations these are global hotkeys, so they also work while the game window is in the foreground. You can change the keys or turn 全局快捷键 (Global hotkeys) on or off under 设置 → 快捷键 (Settings → Hotkeys) in MXU. If you reuse an app folder from an earlier build, its hotkey settings are kept and you need to turn on 全局快捷键 yourself.
+Press F11 to stop tasks and F10 to start them. In new installations these are global hotkeys, so they also work while the game window is in the foreground. You can change the keys or turn 全局快捷键 (Global hotkeys) on or off under 设置 → 快捷键 (Settings → Hotkeys). If you reuse an app folder from an earlier build, its hotkey settings are kept and you need to turn on 全局快捷键 yourself.
 
 If another program already uses a key, it cannot be a global hotkey, and 设置 → 快捷键 shows a message saying so. Choose other keys there, such as Ctrl+F10 and Ctrl+F11. In the official MXU build, the stop key also stops working when the start key is taken; the patches in [tools/mxu](tools/mxu/README.md) fix this.
 
 实时辅助 is an exception. You can use the mouse normally to play the game. This task works only when the game window is in the foreground and pauses while you hold down a mouse button. The app briefly takes control of the pointer to unlock maze mechanisms or select dialogue options.
 
-Use automation tools at your own risk. If MaaDNA detects an anti-cheat warning, it immediately stops and locks all tasks. Once you have confirmed that the game is working normally, run 解除反作弊锁定 (Clear Anti-cheat Lock) once on its own before running other tasks.
+Use automation tools at your own risk. If MaaDNA detects an anti-cheat warning, it immediately stops and locks all tasks. Once you have confirmed that the game is working normally, click 解除锁定 (Unlock) in the red bar before running anything else.
 
 ## Installation
 
@@ -68,7 +68,7 @@ On a Mac, extract the archive and move `MaaDNA.app` to 应用程序 (Application
 ## Building from source
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows and download the full source code of this repository.
-2. Download the Windows ZIP archive from the [MXU releases page](https://github.com/MaaXYZ/MXU/releases). Leave it zipped. The official build has no 持有清单 (Inventory) page and does not support [remote control](#remote-control), and its stop key fails when another program holds the start key. Everything else works, and the page still opens in a browser. To have both and fix the stop key, see [tools/mxu](tools/mxu/README.md) (Chinese).
+2. Download the Windows ZIP archive from the [MXU releases page](https://github.com/MaaXYZ/MXU/releases). Leave it zipped. The official build runs the tasks, but with MXU's own interface: it has no 持有清单 (Inventory) page and no [remote control](#remote-control), and its stop key fails when another program holds the start key. To build the interface described here, see [tools/mxu](tools/mxu/README.md) (Chinese).
 3. Download the PP-OCRv5 Simplified Chinese model from [MaaCommonAssets](https://github.com/MaaXYZ/MaaCommonAssets/tree/main/OCR/ppocr_v5/zh_cn). Keep the entire `zh_cn` folder, including `det.onnx`, `rec.onnx`, and `keys.txt`.
 4. (Optional) Run `uv run tools/icons.py` once in the repository root. It downloads about 275 game icons (1.3 MB) from the open source project [DNA Builder](https://github.com/pa001024/dna-builder) into `assets/icons`. The artwork belongs to the game's makers, so it is not in this repository. Without it, the 持有清单 page shows the first character of each name instead.
 
@@ -94,60 +94,74 @@ The `Build` workflow on GitHub runs all the builds. When you push a tag starting
 
 ## Running tasks
 
-Open the game, add tasks to the task list in MXU, arrange them in the order you want, configure each task, and start the list.
+Open the game, choose a workflow under 工作流 (Workflows) on the left, check its steps, and click the 运行 (Run) button at the top. The steps run from top to bottom. Steps that are switched off are skipped.
 
-The built-in 日常 (Dailies) preset runs 委托密函, 刷取魔之楔, and 领取奖励 in that order. It also contains 夜航手册, unchecked, for when you want a fixed stage. 铸造武器 and 解锁角色和溯源 are there too, also unchecked. The preset sets them to 直接铸造 and 直接解锁, so they act as soon as you check them. A 日常 list you added earlier does not change by itself: add the preset again or adjust the list. The 刷密函 (Letter farming) preset runs 更新铸造清单, then 购买密函, which by default only lists what it would buy, and finally 委托密函, using letters for characters and weapons below their maximum level first. The 更新全部清单 (Refresh all lists) preset runs every list task and then 生成获取建议. It only reads. You can also save frequently used task lists as presets.
+- Click + between two steps, or 添加步骤 (Add step) at the end, to add a step from the panel on the right. The panel has a search box.
+- Click a step to change its options, run only that step, copy it, or move it. You can also drag steps.
+- 新建工作流 (New workflow) starts an empty workflow, and 从文件导入 (Import from file) opens one that was exported. Right-click a workflow to copy, export, rename, or delete it.
+- 设置定时 (Set a schedule), next to the Run button, opens 运行方式, where you set when the workflow runs and which programs open before it.
 
-### Task settings
+There are three presets. You can edit them, and 恢复预设 (Restore preset) in the right-click menu brings back the original. Presets you have not edited follow new versions. Task lists saved by earlier versions appear under 我的工作流 (My workflows).
 
-All tasks that run stages share the settings under 设置 → 任务设置 → 战斗 (Settings → Task settings → Combat). There you can configure 自动技能 1 (Auto skill 1) through 自动技能 4 (Auto skill 4), including each skill's 释放间隔（秒） (Cast interval in seconds) and 释放后等待（秒） (Wait after casting in seconds). You can also choose which 委托手册 (Commission Manual) to use and how to select 密函奖励 (Letter Rewards). The app reads skill keybindings directly from the game.
+- 日常 (Dailies) runs 挑战委托密函, 刷取魔之楔, and 领取奖励, then teleports to 冰湖城外围广场. Add 铸造武器 or 解锁角色和溯源 yourself if you want them. Both only list their plan until you change that option.
+- 刷密函 (Letter farming) runs 更新铸造清单, then 购买密函, which by default only lists what it would buy, and finally 挑战委托密函, using letters for characters and weapons below their maximum level first.
+- 更新全部清单 (Refresh all lists) reads every list. It only reads, and takes about 35 minutes.
+
+The 设备状态 (Device status) panel on the right shows whether the game is open, its screen, and recent messages. You can collapse it. 持有清单 (Inventory) shows each character's 溯源 level, and the level and number of copies you hold of each weapon and 魔之楔. Its 概览与建议 (Overview and suggestions) tab says what you can craft now and where to get what you lack, and is rebuilt after every list update. 工具 (Tools) holds 实时辅助, 智能体操作, and 解除反作弊锁定, which are not part of any workflow.
+
+If the game shows an anti-cheat message, everything stops and stays locked. A red bar appears on every page until you check the game and click 解除锁定 (Unlock).
+
+### Step settings
+
+All tasks that run stages share the settings under 设置 → 战斗 (Settings → Combat). There you can configure 自动技能 1 (Auto skill 1) through 自动技能 4 (Auto skill 4), including each skill's 释放间隔（秒） (Cast interval in seconds) and 释放后等待（秒） (Wait after casting in seconds). You can also choose which 委托手册 (Commission Manual) to use and how to select 密函奖励 (Letter Rewards). The app reads skill keybindings directly from the game.
 
 For 购买密函, the default 自动选择 (Auto-select) scans your inventory first. It prioritizes characters and weapons you do not own, then those closest to their maximum level. If 更新铸造清单 ran within the last 24 hours, it stops buying letters for unowned weapons whose 设计稿 and own parts are complete, and buys first for the ones that lack fewer. 武器范围 (Weapon scope) defaults to 未拥有 (Unowned). With 指定名称 (Specify names), the app goes straight to the letters in the order you list them. It skips letters whose counts it cannot read.
 
 The following settings determine how long tasks run and when they stop.
 
-- **委托密函** stops when it reaches 最多局数 (Maximum runs) or runs out of letters. 没有合适的委托时 (When no suitable commission is available) has three choices.
+- **挑战委托密函** stops when it reaches 最多局数 (Maximum runs) or runs out of letters. 没有合适的委托时 (When no suitable commission is available) has three choices.
   - 结束任务 (End the task) ends the task immediately.
   - 等到下次刷新 (Wait for the next refresh) waits for the next hourly refresh, for up to about an hour.
-  - 一直等待 (Keep waiting) checks again after every hourly refresh until a suitable commission appears or you stop the task. Tasks later in the list wait until then.
+  - 一直等待 (Keep waiting) checks again after every hourly refresh until a suitable commission appears or you stop the task. Later steps wait until then.
 
-  使用密函 (Letters to use) decides which kind each run starts with when you hold several. When that kind runs out, the game moves on to another by itself. 游戏内顺序 (In-game order) uses the one the game lists first. 未满级优先 (Below maximum level first) goes by your inventory, so run 更新持有清单, or 购买密函 with 自动选择, once beforehand. 指定名称优先 (Named first) follows the names you enter and falls back to the others when none of them is held. 仅使用指定名称 (Named only) never uses any other letter. Each run uses one named kind and leaves when it is used up, so a run can be shorter than 每局轮次, and the task ends when no named letter is held. It checks the first 8 kinds in each column.
+  使用密函 (Letters to use) decides which kind each run starts with when you hold several. When that kind runs out, the game moves on to another by itself. 游戏内顺序 (In-game order) uses the one the game lists first. 未满级优先 (Below maximum level first) goes by your inventory, so run 更新密函清单, or 购买密函 with 自动选择, once beforehand. 指定名称优先 (Named first) follows the names you enter and falls back to the others when none of them is held. 仅使用指定名称 (Named only) never uses any other letter. Each run uses one named kind and leaves when it is used up, so a run can be shorter than 每局轮次, and the task ends when no named letter is held. It checks the first 8 kinds in each column.
 - **购买密函** counts letters you already have toward 每种补到（张） (Target per letter). 最多使用线索 caps spending per run, and 保留线索 sets the minimum balance. After each purchase, the app reopens the letter and stops if the count differs from the expected total.
 - **铸造武器** makes weapons you do not own by default. With 指定名称 (Specify names), it makes one of each weapon you list, owned or not. 最多铸造 (Maximum) defaults to 5. Every weapon needs 2 爆弹 or 2 利刃药剂. When they run out, the app works down the recipe tree and crafts what is missing, for example 爆弹 from 金砂, 排斥结晶, 固定支架 and 冷却液, and 金砂 or 排斥结晶 before that if needed. It starts only when the materials you hold cover everything the weapon needs, and prepares materials for at most 最多铸造 weapons per run. 爆弹 and 利刃药剂 take 15 minutes each, the others 10 minutes a run. The task does not wait for them: run it again once they are done and it continues from there, which can take several runs. Set 共用材料不足时 (When shared materials run out) to 跳过 (Skip) to craft only weapons that are ready. In 直接铸造 the task claims finished crafts first.
 - **解锁角色和溯源** handles 追忆, 溯源, or both. It leaves the seventh level alone.
-- **夜航手册, 刷取魔之楔, and 委托** use 每局轮次 (Rounds per run) to determine how many rounds to complete before extracting. Enemies in Commissions get stronger each round, so choose a round count your team can handle. Enemy strength stays the same across rounds in Night Flight Manual.
+- **挑战夜航手册, 刷取魔之楔, and 挑战扼守或探险委托** use 每局轮次 (Rounds per run) to determine how many rounds to complete before extracting. Enemies in Commissions get stronger each round, so choose a round count your team can handle. Enemy strength stays the same across rounds in Night Flight Manual.
 - **刷取魔之楔** reads the 魔之楔 list by itself when there is none or it is incomplete. 关卡等级上限 (Highest stage level), Lv.65 by default, keeps it to stages of that level and below. After a lost run, it leaves that level and everything above it alone for the rest of the task and tries lower ones. Lost runs do not count toward 最多局数. The log lists the 魔之楔 that only drop above the limit. With 刷取目标 (Target) set to 自动选择 (Auto-select), it picks the Night Flight Manual stage that can drop the most kinds of 魔之楔 you lack, leaving out those that crafting can already cover. With 指定名称 (By name), it farms only the ones you enter, and logs how to get any that do not drop there. Before the first run and after each one, it checks how many you hold in 魔之匣. When you get a kind you never collected before, it reads that whole category again, which can take a few minutes. It ends once you have everything, or at 最多局数 (Maximum runs).
-- **夜航手册, 委托, and 自动狩月人** have 挑战局数 (Runs), which can be 指定局数 (Set number of runs) or 不限局数 (Unlimited runs).
-- **沉浸式戏剧** has 挑战层数 (Floors), which can be 指定层数 (Set number of floors) or 不限层数 (Unlimited floors). You can also set 每层挑战失败后重试次数 (Retries per floor after a failed challenge) and 每层开战失败后重试次数 (Retries per floor after combat fails to start).
-- **实时辅助** runs until you stop it manually. Select the actions you want under 辅助功能 (Helper features). 自动释放技能 (Auto-cast skills) uses the skills configured under 战斗 and casts them only when it detects combat in a stage. It does not move the character or turn the camera.
+- **挑战夜航手册, 挑战扼守或探险委托, and 挑战狩月人之阶** have 挑战局数 (Runs), which can be 指定局数 (Set number of runs) or 不限局数 (Unlimited runs).
+- **挑战沉浸式戏剧** has 挑战层数 (Floors), which can be 指定层数 (Set number of floors) or 不限层数 (Unlimited floors). You can also set 每层挑战失败后重试次数 (Retries per floor after a failed challenge) and 每层开战失败后重试次数 (Retries per floor after combat fails to start).
+- **实时辅助**, under 工具 (Tools), runs until you stop it. Choose what it does with 选择辅助功能 (Choose helpers). 自动释放技能 (Auto-cast skills) uses the skills configured under 战斗 and casts them only when it detects combat in a stage. It does not move the character or turn the camera.
 
-With 不限局数 or 不限层数, a task runs until you stop it, and tasks later in the list do not run.
+With 不限局数 or 不限层数, a step runs until you stop it, and the steps after it do not run.
 
 ### Unattended dailies
 
-MXU can schedule tasks, run other programs, and send notifications. To automate everything from launching the game to closing it, configure an instance as follows.
+To automate everything from launching the game to closing it, set up a workflow as follows.
 
-1. In MXU's 前置程序 (Pre-run programs), configure commands to close programs that use GPU resources and then launch the game.
-2. Add the 日常 preset or create your own task list. Set a stop condition for each task.
-3. At the end of the list, add MXU's built-in special tasks to end the game process and then start any other programs you need.
+1. Click 设置定时 (Set a schedule). Under 运行前打开的程序 (Programs opened before a run), add commands that close programs using the GPU and then launch the game.
+2. Give each step a stop condition.
+3. At the end, add steps from 流程控制 (Flow control) that close the game and start any other programs you need.
+4. Under 定时运行 (Schedule), choose the days and times. The computer must be on and MaaDNA open.
 
-Run the following command in the app folder to start the specified instance's tasks automatically.
+Run the following command in the app folder to start a workflow automatically.
 
 ```powershell
-.\MaaDNA.exe --autostart -i "<实例名>" -q
+.\MaaDNA.exe --autostart -i "<工作流名称>" -q
 ```
 
-Replace `<实例名>` with the instance name in MXU. If this command launches MaaDNA, `-q` makes it exit when the tasks finish. If MaaDNA is already running, even in the system tray, the command starts the specified instance in the running app, which stays open after the tasks finish.
+Replace `<工作流名称>` with the workflow's name. If this command launches MaaDNA, `-q` makes it exit when the tasks finish. If MaaDNA is already running, even in the system tray, the command starts the workflow in the running app, which stays open after the tasks finish.
 
-You can also set a trigger time in Windows Task Scheduler, select `MaaDNA.exe` as the program, enter `--autostart -i "<实例名>" -q` as the arguments, and check 使用最高权限运行 (Run with highest privileges).
+You can also set a trigger time in Windows Task Scheduler, select `MaaDNA.exe` as the program, enter `--autostart -i "<工作流名称>" -q` as the arguments, and check 使用最高权限运行 (Run with highest privileges).
 
 ### Notification when a run ends
 
-Enter an address in 设置 → 任务设置 → 通知 → 通知地址 (Settings → Task settings → Notification → Notification address), and the app sends each task's result there when the task list ends. Leave it empty to send nothing. Nothing is sent when you stop the list yourself, but a stop caused by an anti-cheat message is sent. The message holds task names, start and end times, results, and each task's last log message. It never holds screenshots or account information.
+Enter an address in 设置 → 通知 → 通知地址 (Settings → Notification → Notification address), and the app sends each task's result there when the workflow ends. Leave it empty to send nothing. Nothing is sent when you stop it yourself, but a stop caused by an anti-cheat message is sent. The message holds task names, start and end times, results, and each task's last log message. It never holds screenshots or account information.
 
 If the game is waiting at the sign-in screen during a run, the app tells you right away: a dialog in the main window, a system notification, and a message to the notification address if you entered one. It waits about 10 minutes and carries on once you have signed in. If nobody signs in, the task fails, and later tasks in the same run neither remind you again nor wait that long.
 
-This works with ntfy, Bark, ServerChan, Discord, and similar services. If the address contains `{title}` and `{message}`, the app fills them in and opens it, for example `https://api.day.app/<key>/{title}/{message}`. Otherwise, it sends plain text by POST, which suits ntfy, for example `https://ntfy.sh/<topic>`. For Discord, create a webhook in the channel's settings and paste its address unchanged. The app recognizes it, and cuts messages at Discord's limit of 2,000 characters. Run 发送测试通知, under 工具 (Tools) in 添加任务 (Add task), to check it. Treat the address like a password and do not share it. The app's debug logs contain it.
+This works with ntfy, Bark, ServerChan, Discord, and similar services. If the address contains `{title}` and `{message}`, the app fills them in and opens it, for example `https://api.day.app/<key>/{title}/{message}`. Otherwise, it sends plain text by POST, which suits ntfy, for example `https://ntfy.sh/<topic>`. For Discord, create a webhook in the channel's settings and paste its address unchanged. The app recognizes it, and cuts messages at Discord's limit of 2,000 characters. Click 发送测试通知 (Send a test notification) next to it to check it. Treat the address like a password and do not share it. The app's debug logs contain it.
 
 ### Checking on a run and stopping it remotely
 
@@ -158,7 +172,7 @@ Run these in the app folder. They also work after signing in to the computer ove
 .\python\python.exe agent\mcp.py stop
 ```
 
-`status` shows the running task, each task's result, how long ago the last step was recorded, and whether the game is running. When nothing is running, it shows the last run. `stop` stops the running task and cancels the rest of the list. The game stays open. If one of MXU's own waiting tasks is running, the stop takes effect when that wait ends. Agents that support MCP can do both as well, without the 智能体操作 task.
+`status` shows the running task, each task's result, how long ago the last step was recorded, and whether the game is running. When nothing is running, it shows the last run. `stop` stops the running task and cancels the rest of the workflow. The game stays open. If a waiting step is running, the stop takes effect when that wait ends. Agents that support MCP can do both as well, without the 智能体操作 task.
 
 ### Web interface
 
@@ -168,9 +182,11 @@ The web interface has no password protection and can run programs on that comput
 
 ### Viewing run history
 
+运行记录 (Run history) keeps the last 50 runs of each workflow. When a step fails, its card shows why, and 查看当时画面 (View the screen) shows the game at that moment.
+
 The app saves a trace for each task in the `traces` folder under the app folder. Open `traces/<日期>-<时间>-<任务名>/trace.html` (date, time, and task name) in a browser to see a description of each step, the messages shown in the MXU log, and the corresponding game screenshots.
 
-When a task fails, the MXU log shows the game screen at that moment and the location of the trace. The app masks account information such as the character ID in that picture. It may still contain other personal information, so check it before sharing.
+The app masks account information such as the character ID in that picture. It may still contain other personal information, so check it before sharing.
 
 Traces are stored locally. Only the 30 most recent traces are kept. **Screenshots in traces mask only the UID at the bottom of the screen and may still contain other character information and chat messages. Check them and redact personal information before sharing them publicly.**
 
@@ -182,24 +198,24 @@ On some Exploration maps, the character cannot automatically reach the mechanism
 
 ## Remote control
 
-The game and MaaDNA run on a remote Windows PC. Your local computer (Mac or Windows) displays only the MaaDNA interface. From there, you can edit the task list, start and stop tasks, and view logs, live screenshots, and the 持有清单 (Inventory) page.
+The game and MaaDNA run on a remote Windows PC. Your local computer (Mac or Windows) displays only the MaaDNA interface. From there, you can edit workflows, start and stop them, and view logs, live screenshots, and the 持有清单 (Inventory) page.
 
 1. On the remote PC, enable OpenSSH Server and set up SSH key authentication. The account you use for SSH must be the one currently signed in to Windows and must have administrator rights.
 2. On your local computer, connect to the remote PC once with `ssh` in a terminal to check and confirm the host key fingerprint.
-3. [Install](#installation) and open MaaDNA on your local computer, then go to 设置 (Settings) → 远程电脑 (Remote computers). On a Mac, if you haven't added a remote PC yet, the 添加远程电脑 (Add remote computer) button appears as soon as you open MaaDNA.
-4. Click 添加远程电脑 (Add remote computer) and enter the SSH 地址 (SSH address), such as `me@my-pc`. The 名称 (Name) field is optional. In most cases, leave 程序目录 (App folder) empty. Click 保存 (Save), then click 控制 (Control) next to the PC.
+3. [Install](#installation) and open MaaDNA on your local computer, then open the computer menu in the upper-right corner of the window and select 添加远程电脑 (Add remote computer).
+4. Enter the SSH 地址 (SSH address), such as `me@my-pc`. The 名称 (Name) field is optional. In most cases, leave 程序目录 (App folder) empty. Click 保存 (Save), then click 控制 (Control) next to the PC.
 
-When you select a remote PC from the drop-down menu in the upper-left corner of the main window, MaaDNA connects automatically. The remote PC's MaaDNA interface fills the window below the menu. Connection notices appear to the right of the menu. The next time you open MaaDNA, it automatically connects to the last computer you selected.
+When you select a remote PC from that menu, MaaDNA connects automatically and shows the remote PC's MaaDNA below the title bar. The next time you open MaaDNA, it connects to the last computer you selected.
 
-On Windows, the menu appears only after you add a remote PC. Select 本机 (This computer) to disconnect without interrupting tasks on the remote PC. On a Mac, 本机（仅支持 Windows） (This computer, Windows only) is disabled.
+Until a computer that can run the game is selected, you can still use every page. Only the Run button is unavailable, with the reason below it. If a connection fails, the reason and 重新连接 (Reconnect) appear there too.
 
-Select 管理远程电脑 (Manage remote computers) at the bottom of the menu to open 设置 (Settings) → 远程电脑 (Remote computers). Here you can add or remove remote PCs or click 编辑 (Edit) next to a PC to change its connection settings.
+Select 本机 (This computer) to disconnect without interrupting tasks on the remote PC. On a Mac, which cannot run the game, the entry is 不连接 (Not connected). 管理远程电脑 (Manage remote computers) at the bottom of the menu lets you add, edit, or remove remote PCs.
 
 Keep the remote PC on and stay signed in to Windows. If the network connection drops, MaaDNA reconnects automatically. Global hotkeys work only on the remote PC.
 
 ### Running tasks remotely
 
-The remote PC starts and runs tasks. Once you click 开始任务 (Start tasks) on your local computer, tasks start even if you immediately disconnect or quit MaaDNA locally. The remote PC still runs the configured 前置程序 (Pre-run programs) and checks whether the screen is locked.
+The remote PC starts and runs tasks. Once you click the Run button on your local computer, the workflow starts even if you immediately disconnect or quit MaaDNA locally. The remote PC still opens the programs set under 运行前打开的程序 and checks whether the screen is locked.
 
 Scheduled tasks use the remote PC's clock. Allow for any time zone difference when setting the schedule. Scheduled tasks still run when MaaDNA is in the system tray.
 
@@ -225,7 +241,7 @@ To remove the automatically installed copy, delete the `%LOCALAPPDATA%\Programs\
 
 Claude Code, Codex, and other agents that support MCP can use MaaDNA to view the game screen and operate the game.
 
-Open the game first, then run 智能体操作 in MXU. **Agents can operate the game only while this task is running. Stop the task to revoke access.**
+Open the game first, then start 智能体操作 on the 工具 (Tools) page. **Agents can operate the game only while this task is running. Stop the task to revoke access.**
 
 ### Connecting via MCP
 
@@ -261,7 +277,7 @@ When 智能体操作 is stopped, the agent can still list the MCP tools, check o
 
 A session lasts from the time an agent starts operating the game until it finishes. Only one agent can operate the game at a time. Sessions end automatically after 10 minutes of inactivity.
 
-After a session ends, 智能体操作 continues waiting for new sessions. Stop the task in MXU when you no longer need agent control.
+After a session ends, 智能体操作 continues waiting for new sessions. Stop it when you no longer need agent control.
 
 The app saves a recording of each session in the `recordings` folder under the app folder. Each recording includes the actions taken, the reasons for them, and screenshots before and after each action. Only the 50 most recent recordings are kept. Recordings cannot yet be converted into presets automatically.
 
@@ -281,11 +297,11 @@ The app uses on-screen text to block actions such as making purchases, topping u
 | --- | --- |
 | [assets/interface.json](assets/interface.json) | MXU controller, resource, task group, and app entry point configuration |
 | [assets/tasks](assets/tasks) | Tasks, options, global settings, and presets |
-| [assets/resource/base/pipeline](assets/resource/base/pipeline) | Pipeline JSON definitions for menu navigation (`Interface`), reward collection (`Claim`), stage progression (`Mission`), and Immersive Theater, Moon Hunter, and fishing (`Play`) |
+| [assets/resource/base/pipeline](assets/resource/base/pipeline) | Pipeline JSON definitions for menu navigation (`Interface`), reward collection (`Claim`), stage progression (`Mission`), and Immersive Theater, Moon Hunter, fishing, and teleporting (`Play`) |
 | [agent/custom](agent/custom) | Custom MaaFramework recognition and actions |
 | [agent/mcp.py](agent/mcp.py) | MCP entry point for agents connecting to MaaDNA |
 | [src/device](src/device) | Screenshots and input. The only layer in `src` that calls MaaFramework directly |
-| [src/nav](src/nav) | Game menu navigation |
+| [src/nav](src/nav) | Game menu navigation and map teleporting |
 | [src/walk](src/walk) | Minimap recognition and character movement |
 | [src/run](src/run) | Combat during a single run |
 | [src/play](src/play) | Immersive Theater, Moon Hunter, fishing, and mechanisms |

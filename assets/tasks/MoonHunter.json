@@ -2,10 +2,10 @@
     "task": [
         {
             "name": "MoonHunter",
-            "label": "自动狩月人",
-            "description": "挑战限时活动「狩月人之阶」，每局消耗门票。\n\n请先打开「狩月人之阶」的阵容页或结算页，再运行任务。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "label": "挑战狩月人之阶",
+            "description": "挑战限时活动「狩月人之阶」，每局消耗门票。\n\n请先打开「狩月人之阶」的阵容页或结算页，再运行任务。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "MoonHunterMain",
-            "group": ["Mission"],
+            "group": ["Prepared"],
             "option": ["RunLimit"]
         }
     ]

@@ -1,7 +1,7 @@
 {
     "$comment": "沉浸式戏剧「勇者征程」。认界面和点按钮在这里，走位和战斗在 src/play/theatre.py。",
     "TheatreMain": {
-        "desc": "沉浸式戏剧",
+        "desc": "挑战沉浸式戏剧",
         "action": {
             "type": "Custom",
             "param": {

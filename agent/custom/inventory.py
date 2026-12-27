@@ -10,6 +10,7 @@ from steps import trace
 
 from custom.message import say
 from custom.mission import reported
+from custom.report import publish
 from custom.screen import FrameClock, look
 from custom.settings import attach, names_in
 from device import Reader
@@ -149,6 +150,8 @@ class LettersRead(CustomAction):
                 say(context, '有需要购买的密函，但线索不足，或受「最多使用线索」「保留线索」限制，未购买')
             else:
                 say(context, '没有需要购买的密函')
+        else:
+            publish(store)
         return True
 
 

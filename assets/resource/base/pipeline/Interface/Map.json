@@ -1,0 +1,97 @@
+{
+    "SceneAnyEnterMap": {
+        "desc": "打开「地图」。可以从任意界面开始",
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "__MapOpened",
+            "[JumpBack]__MapOpen",
+            "[JumpBack]__MapMenu"
+        ],
+        "on_error": [
+            "__SceneLost"
+        ]
+    },
+    "__MapMenu": {
+        "desc": "打开主菜单。次数有上限，菜单里找不到入口时才会超时",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "SceneAnyEnterMainMenu"
+        ],
+        "max_hit": 5
+    },
+    "InMap": {
+        "desc": "「地图」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "世界地图"
+                        ],
+                        "roi": [
+                            140,
+                            0,
+                            110,
+                            38
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "区域地图"
+                        ],
+                        "roi": [
+                            355,
+                            0,
+                            110,
+                            38
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "__MapOpened": {
+        "desc": "已打开「地图」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMap"
+                ]
+            }
+        }
+    },
+    "__MapOpen": {
+        "desc": "打开「地图」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMainMenu",
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "^地图$"
+                        ],
+                        "roi": [
+                            155,
+                            567,
+                            95,
+                            34
+                        ]
+                    }
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "max_hit": 10
+    }
+}

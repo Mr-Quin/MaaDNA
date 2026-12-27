@@ -20,13 +20,13 @@ from src.session import view
 KEEP = 30
 # 界面自带的任务，资源里没有它们的名称
 BUILT_IN = {
-    'MXU_SLEEP': '倒计时',
-    'MXU_WAITUNTIL': '定时等待',
-    'MXU_LAUNCH': '自定义程序',
-    'MXU_NOTIFY': '系统通知',
-    'MXU_WEBHOOK': 'Webhook',
-    'MXU_KILLPROC': '结束进程',
-    'MXU_POWER': '电脑操作',
+    'MXU_SLEEP': '等待一段时间',
+    'MXU_WAITUNTIL': '等到指定时间',
+    'MXU_LAUNCH': '运行程序',
+    'MXU_NOTIFY': '显示通知',
+    'MXU_WEBHOOK': '发送网络请求',
+    'MXU_KILLPROC': '关闭程序',
+    'MXU_POWER': '关机或睡眠',
 }
 WIDTH = 800
 # 界面把日志里的图片存进运行历史，所以要小

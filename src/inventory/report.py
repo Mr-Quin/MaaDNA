@@ -17,6 +17,7 @@ DAY = 24 * 3600
 MAX_LEVEL = {'角色': 6, '武器': 5}
 COLORS = '金紫蓝绿白'
 TABS = {'people': '角色', 'weapons': '武器', 'wedges': '魔之楔', 'materials': '材料', 'recipes': '铸造'}
+SUMMARY = '概览与建议'
 UNREAD = '<span class="no">未读出</span>'
 NONE = '<span class="dim">无</span>'
 # 没有增幅的魔之楔，图标视图里不显示这一格
@@ -72,9 +73,11 @@ def page(data, now, goals=None, picture=lambda name: None):
     ]
     drawn = sorted({r['icon'] for r in (*people, *weapons, *wedges, *materials, *recipes) if r['icon']})
     drawings = ''.join(drawing(name, picture(name)) for name in drawn)
-    tabs = ''.join(f'<button type="button" role="tab" id="tab-{k}" aria-controls="list-{k}">{name}</button>' for k, name in TABS.items())
+    listed = {**TABS, 'summary': SUMMARY}
+    tabs = ''.join(f'<button type="button" role="tab" id="tab-{k}" aria-controls="list-{k}">{name}</button>' for k, name in listed.items())
+    latest = max((part['read_at'] for part in data.values() if isinstance(part, dict) and 'read_at' in part), default='')
     return f"""<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-read="{escape(str(latest))}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
@@ -86,10 +89,10 @@ def page(data, now, goals=None, picture=lambda name: None):
 <body>
 <header><h1>持有清单</h1><p class="dim">生成于 {clock(now)}</p></header>
 <main>
-{advice(goals)}{overview(data, now, people, weapons, wedges, materials, recipes)}
 <div class="bar"><div class="tabs" role="tablist" aria-label="分类">{tabs}</div>
 <div class="choices" id="view" role="group" aria-label="显示方式" hidden><button type="button" value="grid">图标</button><button type="button" value="list">列表</button></div></div>
-{''.join(panels)}
+{''.join(panels)}<section class="panel" id="list-summary" role="tabpanel" aria-labelledby="tab-summary">
+{advice(goals)}{overview(data, now, people, weapons, wedges, materials, recipes)}</section>
 </main>
 <div id="detail" popover tabindex="-1" autofocus role="dialog" aria-labelledby="detail-name"></div>
 <script>{SCRIPT}</script>
@@ -207,7 +210,7 @@ def roster_row(item, kind, offer, recipe, listed, shop, forge, used):
     states += ['dup'] if held is not None and held > 1 else []
     states += ['unread'] if owned is not None and not item.get('name') or owned and (level is None or uncounted) else []
     states += ['growing'] if owned and level is not None and level < most else []
-    grown = NONE if owned is False else f'{text(level)}<span class="dim"> / {most}</span>'
+    grown = NONE if owned is False else reached_of(level, most)
     letters = '<span class="dim">未列出</span>' if unlisted else text(offer.get('letters'))
     if offer.get('finished') and offer.get('letters') is None:
         letters = '<span class="dim">已满级</span>'
@@ -216,6 +219,11 @@ def roster_row(item, kind, offer, recipe, listed, shop, forge, used):
     count = '<span class="dim">无配方</span>' if held is None and unmade else copies_cell(held)
     cells = [text(item.get('name')), text(item.get('kind')), status(owned), count, grown, letters]
     return row(states, cells, item.get('kind'), part='weapons', name=item.get('name'))
+
+
+def reached_of(level, most):
+    dots = '' if level is None else f'<span class="dots" style="--n:{level};--of:{most}"></span>'
+    return f'{text(level)}<span class="dim"> / {most}</span>{dots}'
 
 
 def copies_cell(held):
@@ -249,7 +257,7 @@ def wedge_rows(data):
         ranks = color == '金' and held != 0
         rank = w.get('rank') if ranks else None
         states += ['growing'] if rank is not None and rank < TOP else ['unread'] if ranks and rank is None and scanned else []
-        grown = f'{text(rank)}<span class="dim"> / {TOP}</span>' if ranks else UNREAD if color is None and held != 0 else FLAT
+        grown = reached_of(rank, TOP) if ranks else UNREAD if color is None and held != 0 else FLAT
         made = NONE if craft is None and '铸造' not in (w.get('from') or []) else text(craft)
         states += ['unread'] if made == UNREAD else []
         cells = [text(w.get('name')), swatch, text(w.get('kind')), text(w.get('stat')), count, grown, made, sources(w)]
@@ -487,9 +495,9 @@ def card(title, heading, stamps, lines):
 
 
 STYLE = """
-:root{color-scheme:light dark;--bg:light-dark(#f5f6f7,#14171a);--card:light-dark(#fff,#1c2024);--ink:light-dark(#20262b,#e2e6e9)
-;--dim:light-dark(#626b73,#9aa4ac);--line:light-dark(#dfe3e6,#30363b);--accent:light-dark(#17687f,#74bfd4);--on:light-dark(#fff,#10181b)}
-[data-app] h1{display:none}[data-app] header{padding-top:12px}
+:root{color-scheme:light dark;--bg:light-dark(#fafbfa,#1b1f1f);--card:light-dark(#fff,#242929);--ink:light-dark(#1a1e1e,#eceeef)
+;--dim:light-dark(#5a6363,#a2acac);--line:light-dark(#dde1e0,#343b3b);--accent:light-dark(#166e69,#5fc9bf);--on:light-dark(#fff,#0b2422)}
+[data-app]{scrollbar-width:thin}[data-app] header,[data-app] .panel>h2{display:none}[data-app] main{padding:6px 24px 48px;margin:0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,"Microsoft YaHei","PingFang SC",sans-serif}
@@ -535,6 +543,7 @@ button:hover{border-color:var(--dim)}
 .list .name{font-weight:600}.list .wide{width:32%}.list.materials .wide{width:34%}.list.recipes .wide{width:40%}
 .list i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid var(--dim)}
 .c0{background:#d9a520}.c1{background:#9259c4}.c2{background:#3c82d6}.c3{background:#45a05a}.c4{background:#f4f4f4}
+.dots{display:none;height:4px;width:calc(var(--of)*9px - 3px);margin:4px auto 0;background:linear-gradient(90deg,var(--accent) calc(var(--n)*9px),var(--line) 0);mask:repeating-linear-gradient(90deg,#000 0 6px,#0000 6px 9px)}
 .empty{padding:32px 0;text-align:center;color:var(--dim)}
 .list .item{display:flex;align-items:center;gap:8px;width:100%;min-height:0;padding:0;border:0;font-weight:600;text-align:left}
 .list .item>span:last-child{min-width:0}
@@ -581,7 +590,7 @@ header,main{padding-left:14px;padding-right:14px}
 .list .item::after{content:"";position:absolute;inset:0}
 .list .item>span:last-child{min-height:2.7em}
 .list .pic{width:72px;height:72px;font-size:26px}
-.list .tile{margin-top:auto;font-size:13px}
+.list .tile{margin-top:auto;font-size:13px}.list .dots{display:block}
 :is(.weapons,.wedges) tr{display:grid;grid-template-columns:auto auto;justify-content:center;align-content:space-between;gap:0 8px}
 :is(.weapons,.wedges) .name,.weapons [data-s~=lack] .key,.wedges tr:has(.flat) .key{grid-column:1/-1}
 :is(.weapons,.wedges) .key{order:1}:is(.weapons,.wedges) .key:has(b)::before{display:inline;content:"共 "}:is(.weapons,.wedges) .key,:is(.weapons,.wedges) .key b{color:var(--dim);font-weight:400}
@@ -623,9 +632,6 @@ tabs.forEach((tab, n) => {
   };
 });
 show(tabs.find((t) => t.id === kept.tab || '#' + t.id.slice(4) === location.hash) || tabs[0]);
-
-// 应用里先看到清单
-if (app) document.querySelector('.advice')?.toggleAttribute('open', !!kept.advice);
 
 const view = document.getElementById('view');
 const look = (as) => {
@@ -702,7 +708,6 @@ if (app) {
   const keep = () => {
     name = JSON.stringify({
       tab: tabs.find((t) => t.tabIndex === 0).id, view: document.body.dataset.view, scroll: scrollY,
-      advice: !!document.querySelector('.advice')?.open,
       panels: Object.fromEntries(Object.entries(states).map(([id, now]) => [id, now()])),
     });
   };

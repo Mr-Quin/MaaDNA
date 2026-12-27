@@ -1,5 +1,6 @@
 """持有清单页面和获取建议。"""
 
+import hashlib
 import os
 import time
 from pathlib import Path
@@ -10,6 +11,7 @@ from steps import trace
 from custom.message import say
 from custom.mission import reported
 from custom.settings import attach
+from src.inventory import report
 from src.inventory.advice import advice
 from src.inventory.catalog import corrected
 from src.inventory.ranks import ranked
@@ -28,13 +30,28 @@ def picture(name):
             return file.read_bytes()
 
 
+def stamp():
+    """写在网页末尾，更新程序后用来判断网页是不是旧样式的。"""
+    return f'<!-- {hashlib.sha256(Path(report.__file__).read_bytes()).hexdigest()[:16]} -->'
+
+
+def refresh(folder):
+    """程序更新后，用保存的清单重新生成网页。"""
+    path = Path(folder, PAGE)
+    try:
+        if path.is_file() and not path.read_text('utf-8').endswith(stamp()):
+            publish(Store(str(path.with_name('inventory.json'))))
+    except Exception as e:
+        trace.line(f'未能重新生成持有清单页面：{e!r}')
+
+
 def publish(store, copies=1):
     """把清单写成网页，和清单文件放在一起。返回写进去的建议。"""
     data = corrected(ranked(store.data))
     parts = advice(data, copies)
     path = os.path.join(os.path.dirname(store.path), PAGE)
     with open(path + '.new', 'w', encoding='utf-8') as f:
-        f.write(page(data, time.time(), parts, picture))
+        f.write(page(data, time.time(), parts, picture) + stamp())
     os.replace(path + '.new', path)
     trace.line(f'持有清单页面已更新：{path}')
     return parts

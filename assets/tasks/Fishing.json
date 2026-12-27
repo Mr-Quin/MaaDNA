@@ -5,7 +5,7 @@
             "label": "自动钓鱼",
             "description": "自动抛竿、收竿和溜鱼，无需「悠闲」。\n\n请先走到钓鱼点旁，出现「钓鱼」提示后再运行任务。没钓上来的鱼不计入次数。",
             "entry": "FishingMain",
-            "group": ["Daily"],
+            "group": ["Prepared"],
             "option": ["FishingCount"]
         }
     ],

@@ -1,0 +1,150 @@
+import { useEffect, useRef } from 'react';
+import { ArrowDown, ArrowUp, Copy, Play } from 'lucide-react';
+import { OptionEditor } from '@/components/OptionEditor';
+import { PiDescription } from '@/components/PiContent';
+import type { Instance, SelectedTask } from '@/types/interface';
+import { useBlock } from './block';
+import { PanelHead } from './parts';
+import { lastSaid, reasonOf, stateOf } from './progress';
+import { engine, hideResult, useRun } from './run';
+import { definitionOf, isSpecial, jobOf, nameOf, unfilled } from './steps';
+import { moment } from './time';
+import { ICON, openSettings } from './ui';
+import { copyStep, moveStep } from './workflows';
+
+export function StepOptions({
+  instanceId,
+  step,
+  disabled,
+}: {
+  instanceId: string;
+  step: SelectedTask;
+  disabled: boolean;
+}) {
+  const keys = definitionOf(step.taskName)?.option ?? [];
+  if (!keys.length) return <p className="s dim">此步骤没有需要设置的选项。</p>;
+  return (
+    <div className="options">
+      {keys.map((key) => (
+        <OptionEditor
+          key={key}
+          instanceId={instanceId}
+          taskId={step.id}
+          optionKey={key}
+          value={step.optionValues[key]}
+          disabled={disabled}
+        />
+      ))}
+    </div>
+  );
+}
+
+function LastRun({ instance, step }: { instance: Instance; step: SelectedTask }) {
+  const records = useRun((s) => s.records[instance.id]);
+  const record = records?.find((r) => stateOf(step, false, undefined, r));
+  if (!record) return null;
+  const good = stateOf(step, false, undefined, record) === 'done';
+  const said = good ? lastSaid(record, step.id) : reasonOf(record, step.id).text;
+  return (
+    <div className="sect">
+      <h2>上次运行</h2>
+      <p className="s dim">
+        {moment(new Date(record.startedAt))}，
+        <span className={good ? 'ok' : 'bad'}>{good ? '已完成' : '失败'}</span>
+        {said && `。${said}`}
+      </p>
+    </div>
+  );
+}
+
+export function StepPanel({
+  instance,
+  step,
+  locked,
+}: {
+  instance: Instance;
+  step: SelectedTask;
+  locked: boolean;
+}) {
+  const block = useBlock(instance.id);
+  const name = nameOf(step);
+  const at = instance.selectedTasks.indexOf(step);
+  const description = definitionOf(step.taskName)?.description;
+
+  // 修改选项后，上次的结果不再对应现在的步骤
+  const before = useRef(step);
+  useEffect(() => {
+    if (before.current.id === step.id && before.current.optionValues !== step.optionValues)
+      hideResult(instance.id);
+    before.current = step;
+  }, [step, instance.id]);
+
+  return (
+    <aside className="panel p2" aria-label="步骤设置">
+      <PanelHead title={name} />
+      <div>
+        <div className="s dim about">
+          {description && !isSpecial(step.taskName) ? (
+            <PiDescription source={description} />
+          ) : (
+            jobOf(step.taskName).about
+          )}
+        </div>
+        {locked && (
+          <p className="s warn" style={{ marginTop: 8 }}>
+            运行中不能修改设置。
+          </p>
+        )}
+        <StepOptions key={step.id} instanceId={instance.id} step={step} disabled={locked} />
+        {jobOf(step.taskName).fights && (
+          <div className="sect">
+            <h2>战斗设置</h2>
+            <p className="s dim">所有关卡步骤共用。</p>
+            <button type="button" className="link s" onClick={() => openSettings('Combat')}>
+              查看和修改
+            </button>
+          </div>
+        )}
+        <LastRun instance={instance} step={step} />
+        {!locked && (
+          <div className="sect">
+            <div className="row wrap">
+              <button
+                type="button"
+                className="chip"
+                disabled={Boolean(block) || Boolean(unfilled(step))}
+                title={block?.text}
+                onClick={() => void engine.start(instance, { singleTaskId: step.id })}
+              >
+                <Play {...ICON} />
+                只运行此步骤
+              </button>
+              <button type="button" className="chip" onClick={() => copyStep(instance.id, step.id)}>
+                <Copy {...ICON} />
+                复制
+              </button>
+              <button
+                type="button"
+                className="chip"
+                disabled={at === 0}
+                onClick={() => moveStep(instance.id, step.id, at - 1)}
+              >
+                <ArrowUp {...ICON} />
+                上移
+              </button>
+              <button
+                type="button"
+                className="chip"
+                disabled={at === instance.selectedTasks.length - 1}
+                onClick={() => moveStep(instance.id, step.id, at + 2)}
+              >
+                <ArrowDown {...ICON} />
+                下移
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}

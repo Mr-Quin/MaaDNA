@@ -184,6 +184,17 @@ Only 消耗品 has been opened; the other tab names are guessed from their icons
 
 Enemies in 委托 missions, letter runs included, get stronger every round. How many rounds a team survives depends on its strength, so the round count is a setting (每局轮次). Night book (夜航手册) missions do not scale, so long runs there are safe. Ending a run from the in-run menu (放弃挑战, then 确定) still settles the rewards earned so far.
 
+## 地图 (map and teleporting)
+
+- Seen: 主菜单 → 地图 opens 区域地图, which shows the area the character is in, centred on them. The other tab is 世界地图. The two tabs answer to Q and E.
+- Seen: the area name at the bottom right opens 「选择区域」, a list of six regions. Clicking a region unfolds its areas and folds the others; clicking the unfolded one folds it. The selected area has a white row that OCR cannot read. With 冰湖城周边 unfolded, the last regions are pushed off the screen. The list stays open after a choice, Esc closes it. 净界岛, 龙莎要塞, 烟津渡, 皓京 and 阿尔卡诺山 are the name of a region and of an area in it.
+- Seen: the slider on the left zooms, the wheel does too. The map remembers the zoom.
+- Seen: a teleport point is a blue tower. Points not unlocked yet are pale; their panel says 「尚未记录当前地点」 and offers 「追踪」 instead of 「传送」. A small arrow beside it means another floor; clicking it switches the floor. The character's own arrow hides the point they stand on.
+- Seen: clicking a tower opens its name and 「传送」, and the map moves so that the tower is in the middle, or as far as the edge of the map allows. Esc closes it and the map stays there. A quest icon (「前往附近」) opens the same kind of panel, but the map does not move.
+- Seen: where icons overlap, a click opens a small list of them instead, and the map does not move. Clicking empty map opens 「标记」; only 「确认标记」 saves a marker, Esc drops it.
+- Seen: 「传送」 asks nothing. The world shows again for a moment, at the old place, before the loading page comes. It shows even inside the same area, for 3 to 40 seconds; 皓京 takes the longest. There is no loading page when the character already stands near the point (seen at 由来巷). The percentage under the small character is often too small for OCR.
+- Seen: 冰湖城外围广场 in 冰湖城东区 is a shared area. Arriving there shows 「已进入联机区域」, and the map lists the channel and how full it is. Guessed: this is the place for the benefits of idling in the city. No screen that states them was found.
+
 ## 探险 maps
 
 探险 has three maps, told apart by where the device marker sits on screen at spawn (fractions of width and height):

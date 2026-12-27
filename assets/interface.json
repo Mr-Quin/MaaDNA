@@ -37,19 +37,28 @@
     },
     "group": [
         {
-            "name": "Daily",
-            "label": "日常",
-            "default_expand": true
+            "name": "Mission",
+            "label": "关卡"
         },
         {
-            "name": "Mission",
-            "label": "关卡",
-            "default_expand": true
+            "name": "Daily",
+            "label": "收取和购买"
+        },
+        {
+            "name": "Lists",
+            "label": "更新清单"
+        },
+        {
+            "name": "Map",
+            "label": "地图"
+        },
+        {
+            "name": "Prepared",
+            "label": "需提前进入指定界面"
         },
         {
             "name": "Tools",
-            "label": "工具",
-            "default_expand": false
+            "label": "工具"
         }
     ],
     "import": [
@@ -63,6 +72,7 @@
         "tasks/MoonHunter.json",
         "tasks/Inventory.json",
         "tasks/Claim.json",
+        "tasks/Teleport.json",
         "tasks/Fishing.json",
         "tasks/Assist.json",
         "tasks/Session.json",

@@ -438,7 +438,7 @@ class AdviceTest(unittest.TestCase):
         self.assertEqual(said['缺少材料'], ['乙乙乙：缺少铁 2 个'])
         self.assertEqual(said['需要密函'][0], '角色，已持有密函：丙丙')
         self.assertIn('更新魔之楔清单：未读取近战武器、远程武器、近战同律武器、远程同律武器', said['清单需要更新'])
-        self.assertIn('超过 24 小时未更新：更新持有清单', said['清单需要更新'])
+        self.assertIn('超过 24 小时未更新：更新密函清单', said['清单需要更新'])
 
     def test_a_level_that_was_not_read_is_not_called_unfinished(self):
         said = dict(A.advice(held('weapon_recipes', [recipe('甲甲甲', owned=2)]), now=NOW))
@@ -467,7 +467,7 @@ class AdviceTest(unittest.TestCase):
     def test_nothing_read_yet(self):
         self.assertEqual(
             A.advice({}, now=NOW),
-            [('清单需要更新', ['尚未运行：更新角色和武器清单、更新魔之楔清单、更新铸造清单、更新持有清单'])],
+            [('清单需要更新', ['尚未运行：更新角色和武器清单、更新魔之楔清单、更新铸造清单、更新密函清单'])],
         )
 
     def test_long_lists_are_cut(self):

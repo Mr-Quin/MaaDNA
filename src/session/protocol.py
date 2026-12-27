@@ -73,7 +73,7 @@ TOOLS = [
         'stop_run',
         "Stop whatever MaaDNA is running, including the tasks still waiting in the list, like the app's own stop button. Only when the user "
         'asked for it. The game stays open. Waits up to 20 seconds and says whether it stopped. '
-        'A waiting task such as 定时等待 only stops when its wait ends.',
+        'A waiting task such as 等到指定时间 only stops when its wait ends.',
     ),
     tool(
         'start_session',

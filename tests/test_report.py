@@ -252,11 +252,20 @@ class PageTest(unittest.TestCase):
         text = page({'wedges': section([wedge()])}, NOW)
         self.assertIsNone(re.search(r'https?:|\bsrc=|<link|@import|url\(', text))
 
-    def test_goals_come_first_and_only_when_given(self):
+    def test_goals_come_before_the_overview_and_only_when_given(self):
         text = page({}, NOW, goals=[('可以铸造', ['长夜之刃'])])
         self.assertLess(text.index('<summary>建议</summary>'), text.index('class="overview"'))
         self.assertIn('<h3>可以铸造</h3><ul><li>长夜之刃</li></ul>', text)
-        self.assertNotIn('建议', page({}, NOW))
+        self.assertNotIn('<summary>建议', page({}, NOW))
+
+    def test_the_app_can_tell_when_the_list_was_read(self):
+        read = page({'version': 1, 'roster': {'read_at': 5, 'items': []}, 'bag': {'read_at': 9, 'items': []}}, NOW)
+        self.assertIn('data-read="9"', read)
+        self.assertIn('data-read=""', page({}, NOW))
+
+    def test_levels_are_drawn_and_an_unread_one_is_not(self):
+        items = [wedge(color='金', rank=2), wedge(color='金', rank=None)]
+        self.assertEqual(re.findall(r'class="dots" style="([^"]*)"', page({'wedges': section(items)}, NOW)), ['--n:2;--of:5'])
 
     def test_the_newest_reading_that_worked_counts(self):
         self.assertEqual(newest((5, 1), (9, None), (7, 0)), 0)

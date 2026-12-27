@@ -2,8 +2,8 @@
     "task": [
         {
             "name": "Nightbook",
-            "label": "夜航手册",
-            "description": "挑战夜航手册中的关卡。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "label": "挑战夜航手册",
+            "description": "挑战夜航手册中的关卡。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "NightbookMain",
             "group": ["Mission"],
             "option": ["NightbookLevel", "NightbookCount", "RunLimit"]

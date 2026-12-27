@@ -1,0 +1,858 @@
+{
+    "task": [
+        {
+            "name": "Teleport",
+            "label": "传送到指定地点",
+            "description": "打开地图，传送到选择的传送点。传送点需已解锁。",
+            "entry": "TeleportMain",
+            "group": [
+                "Map"
+            ],
+            "option": [
+                "TeleportArea"
+            ]
+        }
+    ],
+    "option": {
+        "TeleportArea": {
+            "type": "select",
+            "label": "区域",
+            "cases": [
+                {
+                    "name": "冰湖城东区",
+                    "option": [
+                        "TeleportPoint_冰湖城东区"
+                    ]
+                },
+                {
+                    "name": "净界岛",
+                    "option": [
+                        "TeleportPoint_净界岛"
+                    ]
+                },
+                {
+                    "name": "冰湖城下水道",
+                    "option": [
+                        "TeleportPoint_冰湖城下水道"
+                    ]
+                },
+                {
+                    "name": "格雷姆废矿",
+                    "option": [
+                        "TeleportPoint_格雷姆废矿"
+                    ]
+                },
+                {
+                    "name": "盖雷亚剧院",
+                    "option": [
+                        "TeleportPoint_盖雷亚剧院"
+                    ]
+                },
+                {
+                    "name": "百花车站",
+                    "option": [
+                        "TeleportPoint_百花车站"
+                    ]
+                },
+                {
+                    "name": "锻铁厂",
+                    "option": [
+                        "TeleportPoint_锻铁厂"
+                    ]
+                },
+                {
+                    "name": "龙莎要塞",
+                    "option": [
+                        "TeleportPoint_龙莎要塞"
+                    ]
+                },
+                {
+                    "name": "烟津渡",
+                    "option": [
+                        "TeleportPoint_烟津渡"
+                    ]
+                },
+                {
+                    "name": "烛阴祭坛",
+                    "option": [
+                        "TeleportPoint_烛阴祭坛"
+                    ]
+                },
+                {
+                    "name": "皓京",
+                    "option": [
+                        "TeleportPoint_皓京"
+                    ]
+                },
+                {
+                    "name": "山外山",
+                    "option": [
+                        "TeleportPoint_山外山"
+                    ]
+                },
+                {
+                    "name": "太虚陵",
+                    "option": [
+                        "TeleportPoint_太虚陵"
+                    ]
+                },
+                {
+                    "name": "由来巷",
+                    "option": [
+                        "TeleportPoint_由来巷"
+                    ]
+                },
+                {
+                    "name": "阿尔卡诺山",
+                    "option": [
+                        "TeleportPoint_阿尔卡诺山"
+                    ]
+                }
+            ],
+            "default_case": "冰湖城东区"
+        },
+        "TeleportPoint_冰湖城东区": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "冰湖城外围广场",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "冰湖城外围广场"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "修普诺斯之家",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "修普诺斯之家"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "融雪洞窟",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "融雪洞窟"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "风息小径",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "风息小径"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "风语渡口",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "风语渡口"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "冰湖城郊外",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "冰湖城郊外"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "格雷姆废矿",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "格雷姆废矿"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "冰湖城外围城门",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城东区",
+                                "传送点": "冰湖城外围城门"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "冰湖城外围广场"
+        },
+        "TeleportPoint_净界岛": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "秽兽肆虐的村庄",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "净界岛",
+                                "传送点": "秽兽肆虐的村庄"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "神秘遗迹顶层",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "净界岛",
+                                "传送点": "神秘遗迹顶层"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "神秘遗迹中层",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "净界岛",
+                                "传送点": "神秘遗迹中层"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "秽兽肆虐的村庄"
+        },
+        "TeleportPoint_冰湖城下水道": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "冰湖城下水道深处",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城下水道",
+                                "传送点": "冰湖城下水道深处"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "废水处理区深处",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城下水道",
+                                "传送点": "废水处理区深处"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "废水处理区",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城下水道",
+                                "传送点": "废水处理区"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "冰湖城下水道",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "冰湖城下水道",
+                                "传送点": "冰湖城下水道"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "冰湖城下水道深处"
+        },
+        "TeleportPoint_格雷姆废矿": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "格雷姆废矿深处",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "格雷姆废矿",
+                                "传送点": "格雷姆废矿深处"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "格雷姆废矿底层",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "格雷姆废矿",
+                                "传送点": "格雷姆废矿底层"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "格雷姆废矿深处"
+        },
+        "TeleportPoint_盖雷亚剧院": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "盖雷亚剧院",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "盖雷亚剧院",
+                                "传送点": "盖雷亚剧院"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "盖雷亚剧院"
+        },
+        "TeleportPoint_百花车站": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "站外空地",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "百花车站",
+                                "传送点": "站外空地"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "站外空地"
+        },
+        "TeleportPoint_锻铁厂": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "地下轨道",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "锻铁厂",
+                                "传送点": "地下轨道"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "锻铁厂",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "锻铁厂",
+                                "传送点": "锻铁厂"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "地下轨道"
+        },
+        "TeleportPoint_龙莎要塞": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "龙莎要塞下水道",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "龙莎要塞",
+                                "传送点": "龙莎要塞下水道"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "龙莎要塞模拟战场",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "龙莎要塞",
+                                "传送点": "龙莎要塞模拟战场"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "龙莎要塞中央控制室",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "龙莎要塞",
+                                "传送点": "龙莎要塞中央控制室"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "龙莎要塞下水道"
+        },
+        "TeleportPoint_烟津渡": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "幽明涧",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "幽明涧"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "枯荣阁",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "枯荣阁"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "百年春",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "百年春"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "蒹葭浦",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "蒹葭浦"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "潮声岩穴入口",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "潮声岩穴入口"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "蓼风岭西侧",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "蓼风岭西侧"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "潮声岩穴内部",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "潮声岩穴内部"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "蓼风岭东侧",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "蓼风岭东侧"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "浮星埠",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "浮星埠"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "诫碑区",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "诫碑区"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "微茫市",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "微茫市"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "听鸦原",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "听鸦原"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "尘漠石海",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烟津渡",
+                                "传送点": "尘漠石海"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "幽明涧"
+        },
+        "TeleportPoint_烛阴祭坛": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "烛阴祭坛",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "烛阴祭坛",
+                                "传送点": "烛阴祭坛"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "烛阴祭坛"
+        },
+        "TeleportPoint_皓京": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "祀烟阁外近郊",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "祀烟阁外近郊"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "九章坪",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "九章坪"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "九章坪东侧",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "九章坪东侧"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "内城",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "内城"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "皓京中央广场",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "皓京中央广场"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "东郊",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "东郊"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "东郊野外",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "东郊野外"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "执律阁",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "执律阁"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "西郊",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "西郊"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "椒兰村",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "椒兰村"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "椒兰村高处",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "椒兰村高处"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "参商港",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "参商港"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "西城",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "西城"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "东城",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "皓京",
+                                "传送点": "东城"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "祀烟阁外近郊"
+        },
+        "TeleportPoint_山外山": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "山外山深处",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "山外山",
+                                "传送点": "山外山深处"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "山外山入口",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "山外山",
+                                "传送点": "山外山入口"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "山外山深处"
+        },
+        "TeleportPoint_太虚陵": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "太虚陵",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "太虚陵",
+                                "传送点": "太虚陵"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "太虚陵"
+        },
+        "TeleportPoint_由来巷": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "由来巷",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "由来巷",
+                                "传送点": "由来巷"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "由来巷"
+        },
+        "TeleportPoint_阿尔卡诺山": {
+            "type": "select",
+            "label": "传送点",
+            "cases": [
+                {
+                    "name": "山中密林",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "阿尔卡诺山",
+                                "传送点": "山中密林"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "阿尔卡诺山入口",
+                    "pipeline_override": {
+                        "TeleportStart": {
+                            "attach": {
+                                "区域": "阿尔卡诺山",
+                                "传送点": "阿尔卡诺山入口"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "山中密林"
+        }
+    }
+}

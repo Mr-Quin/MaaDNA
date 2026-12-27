@@ -13,7 +13,7 @@ TASKS = {
     'roster': '更新角色和武器清单',
     'wedges': '更新魔之楔清单',
     'weapon_recipes': '更新铸造清单',
-    'characters': '更新持有清单',
+    'characters': '更新密函清单',
 }
 
 

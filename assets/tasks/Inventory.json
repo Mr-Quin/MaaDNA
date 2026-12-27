@@ -2,11 +2,11 @@
     "task": [
         {
             "name": "Inventory",
-            "label": "更新持有清单",
+            "label": "更新密函清单",
             "description": "读取商店中各密函的持有数，以及对应角色的溯源等级和武器的熔炼等级，保存在本机。只查看，不会购买。",
             "entry": "InventoryMain",
             "group": [
-                "Daily"
+                "Lists"
             ]
         },
         {
@@ -15,7 +15,7 @@
             "description": "读取并保存武器和材料的配方，在日志中列出可铸造的未拥有武器、共用材料够铸造几把及所缺材料。只查看，不会铸造。",
             "entry": "ForgeListMain",
             "group": [
-                "Daily"
+                "Lists"
             ]
         },
         {
@@ -24,7 +24,7 @@
             "description": "根据已保存的清单，列出可以铸造的武器和魔之楔、适合挑战的夜航手册关卡和缺少的材料，并更新持有清单页面。不会操作游戏。",
             "entry": "AdviceMain",
             "group": [
-                "Daily"
+                "Lists"
             ],
             "option": [
                 "AdviceCopies"
@@ -36,7 +36,7 @@
             "description": "在陈列室读取全部角色和武器的名称、是否拥有、溯源和熔炼等级，在日志中列出未拥有的。只查看。",
             "entry": "RosterMain",
             "group": [
-                "Daily"
+                "Lists"
             ]
         },
         {
@@ -45,7 +45,7 @@
             "description": "在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，再到整备界面读取金色魔之楔的增幅，约需 15 至 25 分钟。只查看，不会铸造、购买或改动装备。",
             "entry": "WedgeUpdate",
             "group": [
-                "Daily"
+                "Lists"
             ],
             "option": [
                 "WedgeScope"
@@ -228,7 +228,7 @@
                 },
                 {
                     "name": "指定名称",
-                    "description": "点击选项左侧的箭头填写名称。按填写的顺序购买指定角色和武器的密函，包括已拥有的，已满级的除外。",
+                    "description": "在下方填写名称。按填写的顺序购买指定角色和武器的密函，包括已拥有的，已满级的除外。",
                     "pipeline_override": {
                         "LetterBuyStart": {
                             "attach": {
@@ -369,7 +369,7 @@
                 },
                 {
                     "name": "指定名称",
-                    "description": "点击选项左侧的箭头填写名称。每种武器铸造一把，包括已拥有的。",
+                    "description": "在下方填写名称。每种武器铸造一把，包括已拥有的。",
                     "pipeline_override": {
                         "ForgeMakeStart": {
                             "attach": {

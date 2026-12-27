@@ -2,10 +2,10 @@
     "task": [
         {
             "name": "Theatre",
-            "label": "沉浸式戏剧",
-            "description": "挑战「勇者征程」。\n\n请先打开「勇者征程」的阵容页或结算页，再运行任务。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "label": "挑战沉浸式戏剧",
+            "description": "挑战「勇者征程」。\n\n请先打开「勇者征程」的阵容页或结算页，再运行任务。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "TheatreMain",
-            "group": ["Mission"],
+            "group": ["Prepared"],
             "option": ["TheatreLimit", "TheatreCount", "TheatreAfterTrial"]
         }
     ],

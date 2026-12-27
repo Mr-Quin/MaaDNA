@@ -3,7 +3,7 @@
         {
             "name": "TestNotice",
             "label": "发送测试通知",
-            "description": "向「设置 → 任务设置 → 通知」中的地址发送一条测试通知。",
+            "description": "向「设置 → 通知」中的地址发送一条测试通知。",
             "entry": "TestNoticeMain",
             "group": ["Tools"],
             "option": []

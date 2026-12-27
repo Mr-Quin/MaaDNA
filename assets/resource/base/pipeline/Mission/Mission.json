@@ -37,7 +37,7 @@
         "post_delay": 0
     },
     "NightbookMain": {
-        "desc": "夜航手册",
+        "desc": "挑战夜航手册",
         "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "NightbookPlay"]
     },
     "NightbookPlay": {
@@ -55,7 +55,7 @@
         }
     },
     "CommissionMain": {
-        "desc": "委托",
+        "desc": "挑战扼守或探险委托",
         "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "CommissionPlay"]
     },
     "CommissionPlay": {
@@ -73,7 +73,7 @@
         }
     },
     "LettersMain": {
-        "desc": "委托密函",
+        "desc": "挑战委托密函",
         "next": ["[JumpBack]PopupAntiCheat", "[JumpBack]__MissionLeaveTitle", "[JumpBack]__MissionUnread", "LettersPlay"]
     },
     "LettersPlay": {

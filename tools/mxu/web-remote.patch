@@ -9,6 +9,28 @@ diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
      "Win32_System_Com_StructuredStorage",
      "Win32_System_Variant",
      "Win32_System_Threading",
+diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_agent.rs
+--- a/src-tauri/src/commands/maa_agent.rs
++++ b/src-tauri/src/commands/maa_agent.rs
+@@ -813,6 +813,18 @@ pub async fn start_tasks_impl(
+         return Err("Tasker not properly initialized".to_string());
+     }
+ 
++    // 启动 Agent 要几秒，期间前端可能刷新状态，不能再给出上一次运行的结果
++    if reset_state {
++        let mut instances = maa_state.instances.lock().map_err(|e| e.to_string())?;
++        if let Some(instance) = instances
++            .get_mut(&instance_id)
++            .filter(|instance| Arc::ptr_eq(&instance.run_completion, &completion))
++        {
++            instance.task_run_state.statuses.clear();
++            instance.task_run_state.mappings.clear();
++        }
++    }
++
+     // 启动所有 Agent（如果配置了）
+     debug!("[start_tasks] Checking agent configs...");
+     if let Some(configs) = agent_configs {
 diff --git a/src-tauri/src/commands/state.rs b/src-tauri/src/commands/state.rs
 --- a/src-tauri/src/commands/state.rs
 +++ b/src-tauri/src/commands/state.rs
@@ -454,6 +476,15 @@ diff --git a/src-tauri/src/single_instance.rs b/src-tauri/src/single_instance.rs
 diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
 --- a/src-tauri/src/web_server.rs
 +++ b/src-tauri/src/web_server.rs
+@@ -11,7 +11,7 @@ use axum::{
+         ws::{Message, WebSocket, WebSocketUpgrade},
+         State,
+     },
+-    http::{header, HeaderMap, Method, StatusCode},
++    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+     response::IntoResponse,
+     routing::get,
+     Json, Router,
 @@ -33,7 +33,9 @@ use crate::commands::{
      types::{AgentConfig, ControllerConfig, ControllerInfo, MaaState, TaskConfig},
      utils::{emit_callback_event, emit_config_changed, emit_state_changed},
@@ -475,7 +506,31 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          .route(
              "/maa/instances/:id/tasks/run",
              axum::routing::post(handle_run_task),
-@@ -600,6 +606,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
+@@ -373,12 +379,20 @@ pub async fn start_web_server(
+     let app = app
+         .layer(axum::middleware::from_fn(
+             move |request: axum::extract::Request, next: axum::middleware::Next| async move {
+-                if web_request_allowed(request.headers(), allow_lan_access, cfg!(debug_assertions))
+-                {
++                let mut response = if web_request_allowed(
++                    request.headers(),
++                    allow_lan_access,
++                    cfg!(debug_assertions),
++                ) {
+                     next.run(request).await
+                 } else {
+                     (StatusCode::FORBIDDEN, WEB_GUARD).into_response()
+-                }
++                };
++                response.headers_mut().insert(
++                    header::CONTENT_SECURITY_POLICY,
++                    HeaderValue::from_static(WEB_FRAMES),
++                );
++                response
+             },
+         ))
+         .layer(cors);
+@@ -600,6 +614,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
              "webServerPort": get_actual_port(),
              "backendOS": std::env::consts::OS,
              "backendArch": std::env::consts::ARCH,
@@ -483,7 +538,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          }))
          .into_response(),
          None => (
-@@ -665,7 +672,15 @@ async fn handle_put_config(
+@@ -665,7 +680,15 @@ async fn handle_put_config(
  /// 返回所有 Maa 实例状态快照（与 maa_get_all_states invoke 命令返回格式相同）
  async fn handle_get_maa_state(State(state): State<WebState>) -> impl IntoResponse {
      match crate::commands::state::get_all_states(state.maa_state).await {
@@ -500,7 +555,23 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          Err(err) => {
              log::warn!("Failed to get Maa state snapshot: {err}");
              (
-@@ -1014,6 +1029,23 @@ async fn handle_load_resource(
+@@ -774,7 +797,14 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
+     dev && source.port_u16() == Some(1420) && source.host().eq_ignore_ascii_case(target.host())
+ }
+ 
+-/// MaaDNA 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
++/// DNA Autopilot 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
++/// 只有本程序的窗口能把网页放进框架里，否则别的网站可以骗用户点击其中的按钮。
++const WEB_FRAMES: &str = if cfg!(debug_assertions) {
++    "frame-ancestors 'self' tauri://localhost http://tauri.localhost https://tauri.localhost http://localhost:1420"
++} else {
++    "frame-ancestors 'self' tauri://localhost http://tauri.localhost https://tauri.localhost"
++};
++
+ const WEB_GUARD: &str = "mxu-web-guard: request from another site refused";
+ 
+ /// 这些接口能运行任意程序，只接受本程序页面和非浏览器客户端的请求。
+@@ -1014,6 +1044,23 @@ async fn handle_load_resource(
      }
  }
  
@@ -524,6 +595,15 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  /// POST /api/maa/instances/:id/tasks/run
  /// 运行一批任务（不启动 agent，适用于已连接的实例）
  /// Body: `[{"entry": "TaskName", "pipelineOverride": "{}", "selected_task_id": "..." }]`
+@@ -1680,7 +1727,7 @@ mod web_request_tests {
+         ));
+         assert!(!allowed(
+             "127.0.0.1:12701",
+-            Some("http://127.0.0.1:9000"),
++            Some("http://127.0.0.1:9000"),
+             false
+         ));
+         assert!(!allowed("127.0.0.1:12701", Some("null"), false));
 diff --git a/src-tauri/src/ws_broadcast.rs b/src-tauri/src/ws_broadcast.rs
 --- a/src-tauri/src/ws_broadcast.rs
 +++ b/src-tauri/src/ws_broadcast.rs
@@ -541,27 +621,84 @@ diff --git a/src-tauri/src/ws_broadcast.rs b/src-tauri/src/ws_broadcast.rs
  }
  
  /// 全局广播器，包装 `broadcast::Sender<WsEvent>`
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -15,12 +15,16 @@
+       {
+         "label": "main",
+         "title": "mxu",
+-        "width": 1000,
+-        "height": 618,
+-        "minWidth": 850,
+-        "minHeight": 525,
++        "width": 1100,
++        "height": 700,
++        "minWidth": 900,
++        "minHeight": 600,
+         "decorations": true,
++        "titleBarStyle": "Overlay",
++        "hiddenTitle": true,
++        "trafficLightPosition": { "x": 16, "y": 22 },
+         "shadow": true,
++        "dragDropEnabled": false,
+         "visible": false,
+         "focus": false
+       }
 diff --git a/src/App.tsx b/src/App.tsx
 --- a/src/App.tsx
 +++ b/src/App.tsx
-@@ -17,6 +17,8 @@ import {
-   LogsPanel,
-   ConnectionPanel,
- } from '@/components';
-+import { TargetBar } from '@/components/RemoteTarget';
-+import { homePage } from '@/stores/remoteStore';
- import { BackgroundOverlay } from '@/components/BackgroundOverlay';
- import { BuiltinSkinShell } from '@/components/skins/BuiltinSkinShell';
+@@ -7,18 +7,11 @@ import {
+   type DownloadProgress,
+   type UpdateInfo,
+ } from '@/stores/appStore';
+-import {
+-  TitleBar,
+-  TabBar,
+-  TaskList,
+-  AddTaskPanel,
+-  Toolbar,
+-  ScreenshotPanel,
+-  LogsPanel,
+-  ConnectionPanel,
+-} from '@/components';
+-import { BackgroundOverlay } from '@/components/BackgroundOverlay';
+-import { BuiltinSkinShell } from '@/components/skins/BuiltinSkinShell';
++import { Toolbar } from '@/components';
++import { Frame } from '@/maadna/Frame';
++import { cannotRunHere } from '@/maadna/remote';
++import { Shell } from '@/maadna/Shell';
++import { preparePresets } from '@/maadna/workflows';
  import { isAllowedSettingsHotkey } from '@/components/FormControls';
-@@ -77,6 +79,7 @@ async function getGlobalShortcut() {
+ import type { BadPathType } from '@/components';
+ import {
+@@ -75,8 +68,8 @@ async function getGlobalShortcut() {
+   return _globalShortcutModule;
+ }
  import { loggers } from '@/utils/logger';
- import { getApiBase } from '@/utils/backendApi';
+-import { getApiBase } from '@/utils/backendApi';
  import { getAllLogsFromBackend } from '@/utils/logStdout';
 +import type { LogEntry } from '@/stores/types';
  import { useMaaCallbackLogger, useMaaAgentLogger } from '@/utils/useMaaCallbackLogger';
  import i18n, { getInterfaceLangKey } from '@/i18n';
  import { applyTheme, resolveThemeMode, registerCustomAccent, clearCustomAccents } from '@/themes';
-@@ -128,6 +131,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
+@@ -95,15 +88,10 @@ import {
+   getWindowPosition,
+   focusWindow,
+   showWindow,
+-  MIN_LEFT_PANEL_WIDTH,
+ } from '@/utils/windowUtils';
+ import { LoadingScreen } from './components/app';
+ import { ConnectionLostOverlay } from './components/app/ConnectionLostOverlay';
+-import { WebUIBetaBanner } from './components/app/WebUIBetaBanner';
+ import { startGlobalCallbackListener } from './components/connection/callbackCache';
+-import { useIsMobile, useMediaQuery } from '@/hooks/useIsMobile';
+-import './components/app/workspace.css';
+-import { ListChecks, Monitor, ScrollText } from 'lucide-react';
+ import { defaultConfig, defaultWindowSize, isValidMxuConfig } from '@/types/config';
+ 
+ const log = loggers.app;
+@@ -128,6 +116,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
    );
  }
  
@@ -582,17 +719,129 @@ diff --git a/src/App.tsx b/src/App.tsx
  /**
   * 是否有实例正在运行或处于启动流程中（pretask、连接、加载资源期间 isRunning 尚未置位）。
   * 自动安装更新会替换程序文件，两种状态下都不能进行。
-@@ -143,7 +160,6 @@ type LoadingState = 'loading' | 'success' | 'error';
+@@ -141,24 +143,11 @@ function isAnyInstanceBusy(state: ReturnType<typeof useAppStore.getState>): bool
  
- // 页面过渡动画时长（ms）
- const PAGE_TRANSITION_DURATION = 120;
+ type LoadingState = 'loading' | 'success' | 'error';
+ 
+-// 页面过渡动画时长（ms）
+-const PAGE_TRANSITION_DURATION = 120;
 -
- const LazyInventoryPage = lazy(async () => {
-   const module = await import('@/components/InventoryPage');
-   return { default: module.InventoryPage };
-@@ -312,18 +328,25 @@ function AppContent() {
+-const LazySettingsPage = lazy(async () => {
+-  const module = await import('@/components/SettingsPage');
+-  return { default: module.SettingsPage };
+-});
+-
+ const LazyAutoWelcomeDialog = lazy(async () => {
+   const module = await import('@/components/WelcomeDialog');
+   return { default: module.AutoWelcomeDialog };
+ });
+ 
+-const LazyDashboardView = lazy(async () => {
+-  const module = await import('@/components/DashboardView');
+-  return { default: module.DashboardView };
+-});
+-
+ const LazyInstallConfirmModal = lazy(async () => {
+   const module = await import('@/components/InstallConfirmModal');
+   return { default: module.InstallConfirmModal };
+@@ -169,11 +158,6 @@ const LazyVCRedistModal = lazy(async () => {
+   return { default: module.VCRedistModal };
+ });
+ 
+-const LazyOnboardingOverlay = lazy(async () => {
+-  const module = await import('@/components/OnboardingOverlay');
+-  return { default: module.OnboardingOverlay };
+-});
+-
+ const LazyBadPathModal = lazy(async () => {
+   const module = await import('@/components/BadPathModal');
+   return { default: module.BadPathModal };
+@@ -193,19 +177,7 @@ function AppContent() {
+   const [showVCRedistModal, setShowVCRedistModal] = useState(false);
+   const [showBadPathModal, setShowBadPathModal] = useState(false);
+   const [badPathType, setBadPathType] = useState<BadPathType>('root');
+-  const [backgroundImageDataUrl, setBackgroundImageDataUrl] = useState<string | undefined>(
+-    undefined,
+-  );
+-  const blobUrlRef = useRef<string | undefined>(undefined);
+-
+-  // 页面过渡状态
+-  const [isSettingsExiting, setIsSettingsExiting] = useState(false);
+-  const [isDashboardExiting, setIsDashboardExiting] = useState(false);
+-
+   const { t } = useTranslation();
+-  const isMobile = useIsMobile();
+-  const useInstanceRail = useMediaQuery('(min-width: 1200px)');
+-  const workspaceRef = useRef<HTMLDivElement>(null);
+ 
+   // 启用 MAA 回调日志监听
+   useMaaCallbackLogger();
+@@ -229,16 +201,11 @@ function AppContent() {
+     setConfigPersistenceReady,
+     basePath,
+     importConfig,
+-    createInstance,
+     theme,
+     currentPage,
+-    setCurrentPage,
+     projectInterface,
+     interfaceTranslations,
+     language,
+-    sidePanelExpanded,
+-    dashboardView,
+-    setDashboardView,
+     setWindowSize: setWindowSizeStore,
+     setWindowPosition: setWindowPositionStore,
+     setUpdateInfo,
+@@ -252,13 +219,6 @@ function AppContent() {
+     updateInfo,
+     downloadStatus,
+     setShowUpdateDialog,
+-    showAddTaskPanel,
+-    setShowAddTaskPanel,
+-    rightPanelWidth,
+-    rightPanelCollapsed,
+-    onboardingCompleted,
+-    backgroundImage,
+-    backgroundOpacity,
+     scheduledUpdateCheckEnabled,
+     scheduledUpdateCheckTime,
+   } = useAppStore(
+@@ -271,16 +231,11 @@ function AppContent() {
+       setConfigPersistenceReady: state.setConfigPersistenceReady,
+       basePath: state.basePath,
+       importConfig: state.importConfig,
+-      createInstance: state.createInstance,
+       theme: state.theme,
+       currentPage: state.currentPage,
+-      setCurrentPage: state.setCurrentPage,
+       projectInterface: state.projectInterface,
+       interfaceTranslations: state.interfaceTranslations,
+       language: state.language,
+-      sidePanelExpanded: state.sidePanelExpanded,
+-      dashboardView: state.dashboardView,
+-      setDashboardView: state.setDashboardView,
+       setWindowSize: state.setWindowSize,
+       setWindowPosition: state.setWindowPosition,
+       setUpdateInfo: state.setUpdateInfo,
+@@ -294,181 +249,33 @@ function AppContent() {
+       updateInfo: state.updateInfo,
+       downloadStatus: state.downloadStatus,
+       setShowUpdateDialog: state.setShowUpdateDialog,
+-      showAddTaskPanel: state.showAddTaskPanel,
+-      setShowAddTaskPanel: state.setShowAddTaskPanel,
+-      rightPanelWidth: state.rightPanelWidth,
+-      rightPanelCollapsed: state.rightPanelCollapsed,
+-      onboardingCompleted: state.onboardingCompleted,
+-      backgroundImage: state.backgroundImage,
+-      backgroundOpacity: state.backgroundOpacity,
+       scheduledUpdateCheckEnabled: state.scheduledUpdateCheckEnabled,
+       scheduledUpdateCheckTime: state.scheduledUpdateCheckTime,
+     })),
    );
  
++  const backendOS = useAppStore((state) => state.backendOS);
++
    // 与窗口可见性及页面无关。没有启用的计划时无需唤醒 WebView。
 -  const macScheduleEnabled = useAppStore(
 -    (state) =>
@@ -612,28 +861,167 @@ diff --git a/src/App.tsx b/src/App.tsx
      return () => scheduleService.stop();
 -  }, [loadingState, macScheduleEnabled]);
 +  }, [loadingState, scheduleEnabled]);
-+
+ 
+-  // 转换背景图片为 Blob URL
 +  // 准备启动的过程只有主窗口知道，要告诉网页和检查能否更新的人
 +  const startingIds = useAppStore((state) => Object.keys(state.instanceStarting).sort().join('\n'));
-+  useEffect(() => {
+   useEffect(() => {
+-    if (!backgroundImage) {
+-      // 无背景图：清理旧 blob URL
+-      if (blobUrlRef.current) {
+-        URL.revokeObjectURL(blobUrlRef.current);
+-        blobUrlRef.current = undefined;
+-      }
+-      setBackgroundImageDataUrl(undefined);
+-      return;
+-    }
+-
+-    let cancelled = false;
+-
+-    const loadBackgroundImage = async () => {
+-      try {
+-        let fileData: Uint8Array;
+-        let ext: string;
+-
+-        if (isTauri()) {
+-          const { readFile } = await import('@tauri-apps/plugin-fs');
+-          fileData = await readFile(backgroundImage);
+-          ext = backgroundImage.split('.').pop()?.toLowerCase() || 'png';
+-        } else {
+-          const resp = await fetch(`${getApiBase()}/background-image`);
+-          if (!resp.ok) {
+-            setBackgroundImageDataUrl(undefined);
+-            return;
+-          }
+-          const buffer = await resp.arrayBuffer();
+-          fileData = new Uint8Array(buffer);
+-          const ct = resp.headers.get('content-type') || 'image/png';
+-          ext = ct.split('/').pop()?.split(';')[0] || 'png';
+-        }
+-
+-        if (cancelled) return;
+-
+-        const mimeMap: Record<string, string> = {
+-          png: 'image/png',
+-          jpg: 'image/jpeg',
+-          jpeg: 'image/jpeg',
+-          webp: 'image/webp',
+-          gif: 'image/gif',
+-        };
+-        const mimeType = mimeMap[ext] || 'image/png';
+-
+-        const arrayBuffer = new ArrayBuffer(fileData.byteLength);
+-        new Uint8Array(arrayBuffer).set(fileData);
+-        const blob = new Blob([arrayBuffer], { type: mimeType });
+-        const blobUrl = URL.createObjectURL(blob);
+-
+-        if (blobUrlRef.current) {
+-          URL.revokeObjectURL(blobUrlRef.current);
+-        }
+-        blobUrlRef.current = blobUrl;
+-        setBackgroundImageDataUrl(blobUrl);
+-      } catch (err) {
+-        if (!cancelled) {
+-          log.warn('Failed to load background image:', err);
+-          setBackgroundImageDataUrl(undefined);
+-        }
+-      }
+-    };
+-
+-    loadBackgroundImage();
+-
+-    return () => {
+-      cancelled = true;
+-      if (blobUrlRef.current) {
+-        URL.revokeObjectURL(blobUrlRef.current);
+-        blobUrlRef.current = undefined;
+-      }
+-    };
+-  }, [backgroundImage]);
+-
+-  // 带退出动画的设置页面关闭
+-  const closeSettingsWithAnimation = useCallback(() => {
+-    setIsSettingsExiting(true);
+-    setTimeout(() => {
+-      setCurrentPage('main');
+-      setIsSettingsExiting(false);
+-    }, PAGE_TRANSITION_DURATION);
+-  }, [setCurrentPage]);
+-
+-  // 带退出动画的中控台关闭
+-  const closeDashboardWithAnimation = useCallback(() => {
+-    setIsDashboardExiting(true);
+-    setTimeout(() => {
+-      setDashboardView(false);
+-      setIsDashboardExiting(false);
+-    }, PAGE_TRANSITION_DURATION);
+-  }, [setDashboardView]);
+-
+-  const isResizingRef = useRef(false);
+-
+-  const resizeInspector = useCallback((width: number) => {
+-    const workspace = workspaceRef.current;
+-    if (!workspace) return;
+-    const store = useAppStore.getState();
+-    if (width < 160) {
+-      store.setRightPanelCollapsed(true);
+-      return;
+-    }
+-    const limit = Math.min(800, workspace.clientWidth - MIN_LEFT_PANEL_WIDTH - 4);
+-    store.setRightPanelCollapsed(false);
+-    store.setRightPanelWidth(Math.max(240, Math.min(limit, width)));
+-  }, []);
+-
+-  useEffect(() => {
+-    const handleMouseMove = (event: MouseEvent) => {
+-      if (!isResizingRef.current || !workspaceRef.current) return;
+-      resizeInspector(workspaceRef.current.getBoundingClientRect().right - event.clientX);
+-    };
+-
+-    const handleMouseUp = () => {
+-      if (isResizingRef.current) {
+-        isResizingRef.current = false;
+-        document.body.style.cursor = '';
+-        document.body.style.userSelect = '';
+-      }
+-    };
+-
+-    document.addEventListener('mousemove', handleMouseMove);
+-    document.addEventListener('mouseup', handleMouseUp);
+-
+-    return () => {
+-      document.removeEventListener('mousemove', handleMouseMove);
+-      document.removeEventListener('mouseup', handleMouseUp);
+-    };
+-  }, [resizeInspector]);
+-
+-  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+-    e.preventDefault(); // 防止选中文本
+-    isResizingRef.current = true;
+-    document.body.style.cursor = 'col-resize';
+-    document.body.style.userSelect = 'none';
+-  }, []);
+-
+-  // 允许其他组件触发同一套分隔条拖拽逻辑（例如 AddTaskPanel 顶部也可拖拽）
+-  useEffect(() => {
+-    const onExternalResizeStart = () => {
+-      isResizingRef.current = true;
+-      document.body.style.cursor = 'col-resize';
+-      document.body.style.userSelect = 'none';
+-    };
+-    document.addEventListener('mxu-resize-start', onExternalResizeStart as EventListener);
+-    return () =>
+-      document.removeEventListener('mxu-resize-start', onExternalResizeStart as EventListener);
+-  }, []);
 +    if (!isTauri()) return;
 +    invoke('set_starting', { ids: startingIds ? startingIds.split('\n') : [] }).catch((err) =>
 +      log.warn('报告启动状态失败:', err),
 +    );
 +  }, [startingIds]);
  
-   // 转换背景图片为 Blob URL
-   useEffect(() => {
-@@ -404,7 +427,7 @@ function AppContent() {
-   const closeSettingsWithAnimation = useCallback(() => {
-     setIsSettingsExiting(true);
-     setTimeout(() => {
--      setCurrentPage('main');
-+      setCurrentPage(homePage());
-       setIsSettingsExiting(false);
-     }, PAGE_TRANSITION_DURATION);
-   }, [setCurrentPage]);
-@@ -760,7 +783,10 @@ function AppContent() {
+   const initialized = useRef(false);
+   const downloadStartedRef = useRef(false);
+@@ -755,7 +562,9 @@ function AppContent() {
        setBasePath(result.basePath);
        setDataPath(result.dataPath);
        // 缓存后端真实 OS/架构，供控制器过滤、更新资产匹配、useCmd 开关等消费
@@ -641,11 +1029,10 @@ diff --git a/src/App.tsx b/src/App.tsx
 +      if (result.backendOS) {
 +        setBackendOS(result.backendOS, result.backendArch ?? '', result.backendUtcOffset);
 +      }
-+      setCurrentPage(homePage());
  
        // 设置翻译
        for (const [lang, trans] of Object.entries(result.translations)) {
-@@ -916,20 +942,7 @@ function AppContent() {
+@@ -911,20 +720,7 @@ function AppContent() {
  
        // 从后端恢复运行日志（跨页面刷新持久化）
        try {
@@ -667,7 +1054,7 @@ diff --git a/src/App.tsx b/src/App.tsx
            if (isTauri()) {
              try {
                const deleted = await invoke<number>('clear_log_files', {
-@@ -942,17 +955,7 @@ function AppContent() {
+@@ -937,17 +733,7 @@ function AppContent() {
            }
            log.info('Restored runtime logs: skipped (auto-clear on launch enabled)');
          } else {
@@ -686,7 +1073,49 @@ diff --git a/src/App.tsx b/src/App.tsx
          }
        } catch (err) {
          log.warn('恢复运行日志失败:', err);
-@@ -1480,7 +1483,11 @@ function AppContent() {
+@@ -995,30 +781,9 @@ function AppContent() {
+       // 检查是否缺少 VC++ 运行库
+       checkVCRedistMissing();
+ 
+-      // 预设初始化：首次启动（或老用户升级）时，自动为每个预设创建一个 tab
+       setTimeout(() => {
+-        const storeState = useAppStore.getState();
+-        const currentInstances = storeState.instances;
+-        const pi = storeState.projectInterface;
+-        const presets = pi?.preset;
+-
+-        if (presets && presets.length > 0 && !storeState.presetInitialized) {
+-          // 有预设且尚未完成预设初始化 → 为每个预设创建一个 tab 并应用
+-          const langKey = getInterfaceLangKey(storeState.language);
+-          let firstInstanceId: string | null = null;
+-          for (const preset of presets) {
+-            const label = storeState.resolveI18nText(preset.label, langKey) || preset.name;
+-            const instanceId = storeState.createInstance(label, true);
+-            storeState.applyPreset(instanceId, preset.name);
+-            if (!firstInstanceId) firstInstanceId = instanceId;
+-          }
+-          // 创建完成后选中第一个预设 tab
+-          if (firstInstanceId) storeState.setActiveInstance(firstInstanceId);
+-          storeState.setPresetInitialized(true);
+-        } else if (currentInstances.length === 0) {
+-          // 无预设或已初始化且无实例 → 创建默认实例
+-          createInstance(t('instance.defaultName'));
+-        }
++        // 网页端读入的是主窗口保存的工作流，只有没有后端时才自己创建
++        if (isTauri() || !useAppStore.getState().instances.length) preparePresets();
+       }, 0);
+ 
+       // 检查是否为开机自启动，若配置了自动执行的实例则激活并启动任务
+@@ -1381,6 +1146,8 @@ function AppContent() {
+             showDraft(recovered, projectName);
+         if (retry) retryConfigSync();
+         useAppStore.getState().setConfigPersistenceReady(true);
++        // 读入的可能是网页在主窗口准备好预设之前保存的
++        if (isTauri()) preparePresets();
+         flushSaveConfig();
+         // 运行态刷新是独立的尽力同步；失败不能令配置一直无法保存。
+         try {
+@@ -1475,7 +1242,11 @@ function AppContent() {
      } else {
        const unlisten = wsService.onConfigChanged(handleConfigChanged);
        const unlistenConnection = wsService.onConnectionStatus((connected) => {
@@ -699,91 +1128,418 @@ diff --git a/src/App.tsx b/src/App.tsx
        });
        cleanup = () => {
          unlisten();
-@@ -2063,7 +2070,7 @@ function AppContent() {
+@@ -2044,62 +1815,6 @@ function AppContent() {
+     </>
    );
  
-   // 设置页面
--  if (currentPage === 'settings' || currentPage === 'inventory') {
-+  if (currentPage !== 'main') {
+-  const addTaskPanel = (
+-    <div
+-      id="add-task-panel"
+-      className="grid transition-[grid-template-rows] duration-150 ease-out"
+-      inert={!showAddTaskPanel}
+-      style={{ gridTemplateRows: showAddTaskPanel ? '1fr' : '0fr' }}
+-    >
+-      <div className="overflow-hidden min-h-0">
+-        <AddTaskPanel />
+-      </div>
+-    </div>
+-  );
+-
+-  // 设置页面
+-  if (currentPage === 'settings') {
+-    return (
+-      <div
+-        data-skin-slot="app"
+-        className={`h-full flex flex-col bg-bg-primary relative ${backgroundImageDataUrl ? 'has-background-image' : ''}`}
+-      >
+-        <BackgroundOverlay imageDataUrl={backgroundImageDataUrl} opacity={backgroundOpacity} />
+-        <div className="relative z-10 h-full flex flex-col">
+-          <ConnectionLostOverlay />
+-          <TitleBar />
+-          <WebUIBetaBanner />
+-          {/* 安装确认模态框 - 在设置页面也需要能弹出 */}
+-          {showInstallConfirmModal && (
+-            <Suspense fallback={null}>
+-              <LazyInstallConfirmModal />
+-            </Suspense>
+-          )}
+-          <div
+-            key="settings-page"
+-            className={`flex-1 min-h-0 flex flex-col ${isSettingsExiting ? 'page-slide-right-exit' : 'page-slide-right-enter'}`}
+-          >
+-            <Suspense fallback={null}>
+-              <LazySettingsPage onClose={closeSettingsWithAnimation} />
+-            </Suspense>
+-          </div>
+-          {/*
+-          让全局快捷键（开始/结束任务）在设置页也能触发：
+-          Toolbar 内部监听 mxu-start-tasks / mxu-stop-tasks 并复用既有启动/停止逻辑。
+-          这里不显示 Toolbar，仅用于挂载快捷键处理逻辑。
+-        */}
+-          <div className="hidden">
+-            <Toolbar
+-              showAddPanel={showAddTaskPanel}
+-              onToggleAddPanel={() => setShowAddTaskPanel(!showAddTaskPanel)}
+-            />
+-          </div>
+-        </div>
+-        {toaster}
+-      </div>
+-    );
+-  }
+-
+   // 计算显示标题（根据 ProjectInterface V2 协议）
+   const getDisplayTitle = () => {
+     if (!projectInterface) return { title: 'MXU', subtitle: 'MaaFramework 下一代通用 GUI' };
+@@ -2130,255 +1845,43 @@ function AppContent() {
+     const { title: displayTitle, subtitle: displaySubtitle } = getDisplayTitle();
+ 
      return (
-       <div
-         data-skin-slot="app"
-@@ -2073,6 +2080,7 @@ function AppContent() {
-         <div className="relative z-10 h-full flex flex-col">
-           <ConnectionLostOverlay />
-           <TitleBar />
-+          {currentPage === 'remote' && <TargetBar />}
-           <WebUIBetaBanner />
-           {/* 安装确认模态框 - 在设置页面也需要能弹出 */}
-           {showInstallConfirmModal && (
-@@ -2085,7 +2093,7 @@ function AppContent() {
-             className={`flex-1 min-h-0 flex flex-col ${isSettingsExiting ? 'page-slide-right-exit' : 'page-slide-right-enter'}`}
-           >
-             <Suspense fallback={null}>
--              {currentPage === 'inventory' ? (
-+              {currentPage === 'remote' ? null : currentPage === 'inventory' ? (
-                 <LazyInventoryPage onClose={closeSettingsWithAnimation} />
-               ) : (
-                 <LazySettingsPage onClose={closeSettingsWithAnimation} />
-@@ -2164,6 +2172,7 @@ function AppContent() {
+-      <LoadingScreen
+-        loadingState={loadingState}
+-        errorMessage={errorMessage}
+-        showBadPathModal={showBadPathModal}
+-        badPathType={badPathType}
+-        displayTitle={displayTitle}
+-        displaySubtitle={displaySubtitle}
+-        onRetry={loadInterface}
+-      />
++      <Frame toaster={toaster}>
++        <LoadingScreen
++          loadingState={loadingState}
++          errorMessage={errorMessage}
++          showBadPathModal={showBadPathModal}
++          badPathType={badPathType}
++          displayTitle={displayTitle}
++          displaySubtitle={displaySubtitle}
++          onRetry={loadInterface}
++        />
++      </Frame>
+     );
+   }
  
-         {/* 自定义标题栏 */}
-         <TitleBar />
-+        <TargetBar />
- 
-         {/* WebUI 测试版提示横幅 */}
-         <WebUIBetaBanner />
-@@ -2229,7 +2238,7 @@ function AppContent() {
-               className={`flex-1 min-w-0 min-h-0 ${isDashboardExiting ? 'page-slide-top-exit' : 'page-slide-top-enter'}`}
-             >
-               {/* 与设置页一样，保留任务启动回调，不显示工具栏。 */}
--              {macScheduleEnabled && isTauri() && (
-+              {isTauri() && (
-                 <div hidden>
-                   <Toolbar
-                     showAddPanel={showAddTaskPanel}
-diff --git a/src/components/DashboardView.tsx b/src/components/DashboardView.tsx
---- a/src/components/DashboardView.tsx
-+++ b/src/components/DashboardView.tsx
-@@ -48,6 +48,8 @@ import {
-   isQueueTaskCompatible,
- } from '@/types/pretasks';
- import { startGlobalCallbackListener } from '@/components/connection/callbackCache';
-+import { isTauri } from '@/utils/paths';
-+import { requestRun } from '@/services/runRequestService';
- import { stopInstanceTasks } from '@/services/taskStopService';
- import { buildPiEnvVars } from '@/utils/piEnv';
- import {
-@@ -116,7 +118,8 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
- 
-   // 获取当前实例
-   const instance = instances.find((i) => i.id === instanceId);
--  const isRunning = instance?.isRunning || false;
-+  const isStartingElsewhere = useAppStore((s) => s.startingElsewhere.includes(instanceId));
-+  const isRunning = instance?.isRunning || isStartingElsewhere;
-   const tasks = instance?.selectedTasks || [];
-   const currentControllerName =
-     selectedController[instanceId] ||
-@@ -226,6 +229,19 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
- 
-       if (!instance || (!canRun && !isRunning)) return;
- 
-+      if (!isTauri()) {
-+        const setBusy = isRunning ? setIsStopping : setIsStarting;
-+        setBusy(true);
-+        try {
-+          await requestRun(instanceId, { stop: isRunning });
-+        } catch (err) {
-+          log.error(`[${instanceName}] 启动或停止请求失败:`, err);
-+        } finally {
-+          setBusy(false);
-+        }
-+        return;
-+      }
+-  // 主页面
+   return (
+-    <div
+-      data-skin-slot="app"
+-      className={`h-full flex flex-col bg-bg-primary relative ${backgroundImageDataUrl ? 'has-background-image' : ''}`}
+-    >
+-      <BackgroundOverlay imageDataUrl={backgroundImageDataUrl} opacity={backgroundOpacity} />
+-      <div className="relative z-10 h-full flex flex-col">
+-        {/* WebUI 模式下的连接断开覆盖层 */}
+-        <ConnectionLostOverlay />
+-
+-        {/* 自定义标题栏 */}
+-        <TitleBar />
+-
+-        {/* WebUI 测试版提示横幅 */}
+-        <WebUIBetaBanner />
+-
+-        {/* 欢迎弹窗 */}
+-        {projectInterface.welcome && (
+-          <Suspense
+-            fallback={<div className="fixed inset-0 z-50 pointer-events-none" aria-hidden />}
+-          >
+-            <LazyAutoWelcomeDialog />
+-          </Suspense>
+-        )}
+-
+-        {/* 新用户引导覆盖层 - 仅在右侧面板可见时显示 */}
+-        {!onboardingCompleted && !rightPanelCollapsed && !dashboardView && (
+-          <Suspense fallback={null}>
+-            <LazyOnboardingOverlay />
+-          </Suspense>
+-        )}
+-
+-        {/* 安装确认模态框 */}
+-        {showInstallConfirmModal && (
+-          <Suspense fallback={null}>
+-            <LazyInstallConfirmModal />
+-          </Suspense>
+-        )}
+-
+-        {/* VC++ 运行库缺失提示模态框 */}
++    <Frame toaster={toaster}>
++      <ConnectionLostOverlay />
++      <Toolbar headless showAddPanel={false} onToggleAddPanel={() => {}} />
++      <Shell />
 +
-       if (isRunning) {
-         // 停止任务
-         try {
++      <Suspense fallback={null}>
++        {projectInterface.welcome && !cannotRunHere(backendOS) && <LazyAutoWelcomeDialog />}
++        {showInstallConfirmModal && <LazyInstallConfirmModal />}
+         {showVCRedistModal && (
+-          <Suspense fallback={null}>
+-            <LazyVCRedistModal
+-              show={showVCRedistModal}
+-              onClose={() => setShowVCRedistModal(false)}
+-            />
+-          </Suspense>
+-        )}
+-
+-        {/* 程序路径问题提示模态框 */}
+-        {showBadPathModal && (
+-          <Suspense fallback={null}>
+-            <LazyBadPathModal show={showBadPathModal} type={badPathType} />
+-          </Suspense>
++          <LazyVCRedistModal show={showVCRedistModal} onClose={() => setShowVCRedistModal(false)} />
+         )}
+-
+-        {/* MaaFramework 版本警告弹窗 */}
++        {showBadPathModal && <LazyBadPathModal show={showBadPathModal} type={badPathType} />}
+         {versionWarning && (
+-          <Suspense fallback={null}>
+-            <LazyVersionWarningModal
+-              current={versionWarning.current}
+-              minimum={versionWarning.minimum}
+-              onClose={() => setVersionWarning(null)}
+-            />
+-          </Suspense>
++          <LazyVersionWarningModal
++            current={versionWarning.current}
++            minimum={versionWarning.minimum}
++            onClose={() => setVersionWarning(null)}
++          />
+         )}
+-
+-        <div className={`flex flex-1 min-h-0 min-w-0 ${useInstanceRail ? 'flex-row' : 'flex-col'}`}>
+-          <TabBar orientation={useInstanceRail ? 'vertical' : 'horizontal'} />
+-
+-          {/* 中控台视图 */}
+-          {dashboardView ? (
+-            <div
+-              key="dashboard-view"
+-              className={`flex-1 min-w-0 min-h-0 ${isDashboardExiting ? 'page-slide-top-exit' : 'page-slide-top-enter'}`}
+-            >
+-              {/* 与设置页一样，保留任务启动回调，不显示工具栏。 */}
+-              {macScheduleEnabled && isTauri() && (
+-                <div hidden>
+-                  <Toolbar
+-                    showAddPanel={showAddTaskPanel}
+-                    onToggleAddPanel={() => setShowAddTaskPanel(!showAddTaskPanel)}
+-                  />
+-                </div>
+-              )}
+-              <Suspense fallback={null}>
+-                <LazyDashboardView onClose={closeDashboardWithAnimation} />
+-              </Suspense>
+-            </div>
+-          ) : isMobile ? (
+-            /* 移动端竖屏布局：单列纵向堆叠 */
+-            <div
+-              key="main-view-mobile"
+-              data-skin-slot="workspace"
+-              className="flex-1 flex flex-col min-h-0 overflow-hidden"
+-            >
+-              <nav className="workspace-jumps" aria-label={t('workspace.navigation')}>
+-                <a href="#mobile-queue">
+-                  <ListChecks />
+-                  {t('taskList.title')}
+-                </a>
+-                <a href="#mobile-device">
+-                  <Monitor />
+-                  {t('workspace.device')}
+-                </a>
+-                <a href="#logs-panel">
+-                  <ScrollText />
+-                  {t('logs.title')}
+-                </a>
+-              </nav>
+-              <div data-skin-slot="mobile-scroll" className="min-h-0 flex-1 overflow-y-auto">
+-                <section id="mobile-queue">
+-                  <TaskList />
+-                </section>
+-                <section
+-                  id="mobile-device"
+-                  aria-label={t('workspace.device')}
+-                  className="grid gap-3 p-3"
+-                >
+-                  <ConnectionPanel />
+-                  <ScreenshotPanel />
+-                </section>
+-                <div className="px-3 pb-3">
+-                  <LogsPanel />
+-                </div>
+-              </div>
+-              {addTaskPanel}
+-
+-              {/* 工具栏（任务列表下方） */}
+-              <Toolbar
+-                showAddPanel={showAddTaskPanel}
+-                onToggleAddPanel={() => setShowAddTaskPanel(!showAddTaskPanel)}
+-              />
+-            </div>
+-          ) : (
+-            /* 桌面端横向分栏布局 */
+-            <div
+-              key="main-view"
+-              ref={workspaceRef}
+-              data-skin-slot="workspace"
+-              className="flex-1 min-w-0 flex overflow-hidden"
+-            >
+-              {/* 左侧任务列表区 */}
+-              <div
+-                data-skin-slot="task-panel"
+-                className="flex-1 flex flex-col border-r border-border"
+-                style={{
+-                  minWidth: `min(${MIN_LEFT_PANEL_WIDTH}px, calc(100% - 244px), var(--skin-task-min-width, ${MIN_LEFT_PANEL_WIDTH}px))`,
+-                }}
+-              >
+-                <TaskList />
+-
+-                {/* 添加任务面板 - 使用 grid 动画实现平滑展开/折叠 */}
+-                {addTaskPanel}
+-
+-                {/* 底部工具栏 */}
+-                <Toolbar
+-                  showAddPanel={showAddTaskPanel}
+-                  onToggleAddPanel={() => setShowAddTaskPanel(!showAddTaskPanel)}
+-                />
+-              </div>
+-
+-              {/* 分隔条 Resizer */}
+-              <div
+-                className={`${rightPanelCollapsed ? 'w-4' : 'w-1'} hover:bg-accent/50 cursor-col-resize flex items-center justify-center group shrink-0 transition-all select-none bg-transparent`}
+-                role="separator"
+-                aria-orientation="vertical"
+-                aria-label={t('workspace.inspector')}
+-                aria-valuemin={0}
+-                aria-valuemax={800}
+-                aria-valuenow={rightPanelCollapsed ? 0 : rightPanelWidth}
+-                tabIndex={0}
+-                onKeyDown={(event) => {
+-                  const width =
+-                    event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? 0;
+-                  if (event.key === 'ArrowLeft') resizeInspector(Math.max(240, width + 32));
+-                  else if (event.key === 'ArrowRight')
+-                    resizeInspector(width <= 240 ? 0 : width - 32);
+-                  else if (event.key === 'Enter')
+-                    resizeInspector(rightPanelCollapsed ? rightPanelWidth : 0);
+-                  else return;
+-                  event.preventDefault();
+-                }}
+-                onMouseDown={handleResizeStart}
+-                title={t('common.resizeOrCollapse', '拖动调整宽度，向右拖动到底可折叠')}
+-              >
+-                {/* 可视化把手 */}
+-                <div className="w-[2px] h-8 rounded-full transition-colors bg-border group-hover:bg-accent" />
+-              </div>
+-
+-              {/* 右侧信息面板 */}
+-              {!rightPanelCollapsed && (
+-                <div
+-                  data-skin-slot="sidebar"
+-                  className={`flex flex-col p-3 bg-bg-primary overflow-x-hidden border-l border-transparent ${sidePanelExpanded ? 'gap-3 overflow-y-auto' : 'overflow-hidden'}`}
+-                  style={{
+-                    width: rightPanelWidth,
+-                    minWidth: 240,
+-                    // 允许收缩但保持最小宽度，确保窗口缩小时不被裁切
+-                    flexShrink: 1,
+-                  }}
+-                >
+-                  <h2 className="inspector-heading">{t('workspace.inspector')}</h2>
+-                  {/* 连接设置和实时截图（可折叠）- 使用 grid 动画 */}
+-                  <div
+-                    id="inspector-device-panels"
+-                    className="grid shrink-0 transition-[grid-template-rows] duration-150 ease-out"
+-                    inert={!sidePanelExpanded}
+-                    style={{ gridTemplateRows: sidePanelExpanded ? '1fr' : '0fr' }}
+-                  >
+-                    <div className="overflow-hidden min-h-0 flex flex-col gap-3">
+-                      {/* 连接设置（设备/资源选择） */}
+-                      <ConnectionPanel />
+-
+-                      {/* 实时截图 */}
+-                      <ScreenshotPanel />
+-                    </div>
+-                  </div>
+-
+-                  {/* 运行日志 */}
+-                  <LogsPanel />
+-                </div>
+-              )}
+-            </div>
+-          )}
+-        </div>
+-      </div>
+-      {toaster}
+-    </div>
++      </Suspense>
++    </Frame>
+   );
+ }
+ 
+-export default function App() {
+-  return (
+-    <BuiltinSkinShell>
+-      <AppContent />
+-    </BuiltinSkinShell>
+-  );
+-}
++export default AppContent;
+diff --git a/src/components/ActionItem.tsx b/src/components/ActionItem.tsx
+--- a/src/components/ActionItem.tsx
++++ b/src/components/ActionItem.tsx
+@@ -260,9 +260,6 @@ export function ActionItem({
+                 >
+                   {displayName}
+                 </span>
+-                {currentAction.customName && (
+-                  <span className="min-w-0 truncate text-xs text-text-muted">({defaultTitle})</span>
+-                )}
+               </div>
+ 
+               {/* 展开/折叠点击区域（含参数预览） */}
+diff --git a/src/components/ContextMenu.tsx b/src/components/ContextMenu.tsx
+--- a/src/components/ContextMenu.tsx
++++ b/src/components/ContextMenu.tsx
+@@ -122,6 +122,8 @@ function MenuItemComponent({
+       <button
+         onClick={handleClick}
+         disabled={item.disabled}
++        role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
++        aria-checked={item.checked}
+         aria-haspopup={hasChildren ? 'menu' : undefined}
+         className={clsx(
+           'w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left rounded-md transition-colors',
+@@ -186,6 +188,29 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
+   const menuRef = useRef<HTMLDivElement>(null);
+   const [submenuDirection, setSubmenuDirection] = useState<'left' | 'right'>('right');
+ 
++  // 打开后可以用键盘选择，关闭后焦点回到原来的位置
++  useEffect(() => {
++    const before = document.activeElement;
++    menuRef.current?.querySelector<HTMLElement>('button:enabled')?.focus({ preventScroll: true });
++    return () => {
++      if (before instanceof HTMLElement && before.isConnected)
++        before.focus({ preventScroll: true });
++    };
++  }, []);
++
++  const handleArrow = (e: React.KeyboardEvent) => {
++    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
++    if (!step) return;
++    e.preventDefault();
++    const buttons = [
++      ...e.currentTarget.querySelectorAll<HTMLElement>(':scope > div > button:enabled'),
++    ];
++    const at = buttons.findIndex((button) =>
++      button.parentElement?.contains(document.activeElement),
++    );
++    buttons[(at + step + buttons.length) % buttons.length]?.focus();
++  };
++
+   // 点击外部关闭菜单
+   useEffect(() => {
+     const handleClickOutside = (e: MouseEvent) => {
+@@ -253,6 +278,8 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
+         'animate-in fade-in zoom-in-95 duration-100',
+       )}
+       style={{ left: position.x, top: position.y }}
++      role="menu"
++      onKeyDown={handleArrow}
+       onContextMenu={(e) => e.preventDefault()}
+     >
+       {items.map((item, index) => (
 diff --git a/src/components/FormControls.tsx b/src/components/FormControls.tsx
 --- a/src/components/FormControls.tsx
 +++ b/src/components/FormControls.tsx
@@ -796,252 +1552,81 @@ diff --git a/src/components/FormControls.tsx b/src/components/FormControls.tsx
  
  interface BaseFieldProps {
    label: string;
-diff --git a/src/components/RemoteTarget.tsx b/src/components/RemoteTarget.tsx
-new file mode 100644
---- /dev/null
-+++ b/src/components/RemoteTarget.tsx
-@@ -0,0 +1,167 @@
-+import { useEffect, type ReactNode } from 'react';
-+import { Check, ChevronDown, Loader2, Monitor, MonitorUp } from 'lucide-react';
-+import clsx from 'clsx';
-+import { useAppStore } from '@/stores/appStore';
-+import { cannotRunHere, refreshRemote, selectTarget, useRemoteStore } from '@/stores/remoteStore';
-+import { isTauri } from '@/utils/paths';
-+
-+const ACTION = 'px-4 py-2 text-sm rounded-lg transition-colors';
-+// 选项的值是它加上电脑名称，本机没有名称。这样不会和 manage 重复
-+const NAMED = 'computer:';
-+
-+function openRemoteSettings() {
-+  const { setCurrentPage, setSettingsTargetSection } = useAppStore.getState();
-+  setSettingsTargetSection('remote');
-+  setCurrentPage('settings');
-+}
-+
-+/** 选择要控制的电脑。没有添加过远程电脑时不显示 */
-+export function TargetBar() {
-+  const { target, machines, link } = useRemoteStore();
-+  const remoteOnly = cannotRunHere(useAppStore((s) => s.backendOS));
-+
-+  if (!isTauri() || !(target || machines.length || remoteOnly)) return null;
-+
-+  const Icon = target ? MonitorUp : Monitor;
-+  const choose = (value: string) => {
-+    if (value === 'manage') openRemoteSettings();
-+    else selectTarget(value.slice(NAMED.length));
-+  };
-+
-+  return (
-+    <div className="flex items-center gap-3 px-2 py-1 bg-bg-secondary border-b border-border text-sm select-none shrink-0">
-+      <div className="relative flex items-center rounded-md hover:bg-bg-hover transition-colors">
-+        <Icon className="absolute left-2 w-4 h-4 text-accent pointer-events-none" />
-+        <select
-+          aria-label="控制的电脑"
-+          value={target || !remoteOnly ? NAMED + target : ''}
-+          onChange={(e) => choose(e.target.value)}
-+          className="appearance-none field-sizing-content max-w-60 truncate bg-transparent py-1 pl-8 pr-7 font-medium text-text-primary"
-+        >
-+          {remoteOnly && !target && (
-+            <option value="" disabled hidden>
-+              选择电脑
-+            </option>
-+          )}
-+          <option value={NAMED} disabled={remoteOnly}>
-+            {remoteOnly ? '本机（仅支持 Windows）' : '本机'}
-+          </option>
-+          {/* 启动时先知道所选的，后读到已添加的 */}
-+          {(machines.length || !target ? machines.map((m) => m.name) : [target]).map((name) => (
-+            <option key={name} value={NAMED + name}>
-+              {name}
-+            </option>
-+          ))}
-+          <hr />
-+          <option value="manage">管理远程电脑</option>
-+        </select>
-+        <ChevronDown className="absolute right-2 w-3.5 h-3.5 text-text-secondary pointer-events-none" />
-+      </div>
-+      <span role="status" className="flex-1 min-w-0 flex items-center gap-1.5 text-text-secondary">
-+        {target && link.state === 'connected' && !link.note && (
-+          <>
-+            <Check className="w-3.5 h-3.5 text-success" />
-+            已连接
-+          </>
-+        )}
-+        {target && (link.times > 0 || link.note) && (link.text || link.note)}
-+      </span>
-+    </div>
-+  );
-+}
-+
-+function RemoteView() {
-+  const { target, machines, link } = useRemoteStore();
-+  const showing = link.url && (link.state === 'connected' || link.state === 'working');
-+
-+  if (showing) {
-+    return (
-+      <iframe
-+        // 重新连接后要重新加载
-+        key={link.times}
-+        title={target}
-+        src={link.url}
-+        inert={link.state !== 'connected'}
-+        className={clsx(
-+          'flex-1 min-h-0 w-full border-0',
-+          link.state !== 'connected' && 'opacity-45',
-+        )}
-+      />
-+    );
-+  }
-+
-+  let text = link.text;
-+  let actions: ReactNode;
-+  if (!target) {
-+    text = machines.length
-+      ? '请在左上角选择要控制的电脑。'
-+      : '添加运行游戏的电脑后，即可在这里控制它。';
-+    actions = !machines.length && (
-+      <button onClick={openRemoteSettings} className={clsx(ACTION, 'accent-action')}>
-+        添加远程电脑
-+      </button>
-+    );
-+  } else if (link.state === 'failed') {
-+    actions = (
-+      <>
-+        <button onClick={() => selectTarget(target)} className={clsx(ACTION, 'accent-action')}>
-+          重新连接
-+        </button>
-+        <button
-+          onClick={openRemoteSettings}
-+          className={clsx(ACTION, 'bg-bg-tertiary hover:bg-bg-hover')}
-+        >
-+          管理远程电脑
-+        </button>
-+      </>
-+    );
-+  } else {
-+    actions = (
-+      <button
-+        onClick={() => selectTarget('')}
-+        className={clsx(ACTION, 'bg-bg-tertiary hover:bg-bg-hover')}
-+      >
-+        取消
-+      </button>
-+    );
-+  }
-+
-+  return (
-+    <div className="m-auto max-w-lg p-6 flex flex-col items-center gap-4 text-center text-text-primary">
-+      {target && link.state !== 'failed' && (
-+        <Loader2 className="w-6 h-6 animate-spin text-accent" aria-hidden />
-+      )}
-+      <p role="status" className="text-sm leading-relaxed">
-+        {text}
-+      </p>
-+      <div className="flex gap-2">{actions}</div>
-+    </div>
-+  );
-+}
-+
-+function Desktop({ children }: { children: ReactNode }) {
-+  const target = useRemoteStore((s) => s.target);
-+  const remote = useAppStore((s) => s.currentPage === 'remote');
-+
-+  useEffect(() => {
-+    void refreshRemote();
-+    if (!target) return;
-+    const timer = setInterval(() => void refreshRemote(), 1000);
-+    return () => clearInterval(timer);
-+  }, [target]);
-+
-+  return (
-+    <div className="h-full flex flex-col">
-+      <div className={remote ? 'shrink-0' : 'flex-1 min-h-0 overflow-hidden'}>{children}</div>
-+      {/* 打开本机的设置时只是藏起来，回来后不用重新加载 */}
-+      <div className={remote ? 'flex-1 min-h-0 flex flex-col bg-bg-primary' : 'hidden'}>
-+        <RemoteView />
-+      </div>
-+    </div>
-+  );
-+}
-+
-+/** 控制远程电脑时，在标题栏和 TargetBar 下面显示那台电脑的网页界面 */
-+export function RemoteShell({ children }: { children: ReactNode }) {
-+  return isTauri() ? <Desktop>{children}</Desktop> : children;
-+}
-diff --git a/src/components/SchedulePanel.tsx b/src/components/SchedulePanel.tsx
---- a/src/components/SchedulePanel.tsx
-+++ b/src/components/SchedulePanel.tsx
-@@ -41,7 +41,7 @@ function PolicyCard({
-   onToggleExpand: () => void;
- }) {
-   const { t } = useTranslation();
--  const { confirmBeforeDelete } = useAppStore();
-+  const { confirmBeforeDelete, backendUtcOffset } = useAppStore();
-   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-   const [timeDraft, setTimeDraft] = useState('08:00');
-   const timeToAdd = MINUTE_TIME_PATTERN.exec(timeDraft)?.[1];
-@@ -276,7 +276,7 @@ function PolicyCard({
-             <p className="text-xs text-text-muted">
-               {t('schedule.timeZoneHint')} (
-               {(() => {
--                const off = -new Date().getTimezoneOffset() / 60;
-+                const off = (backendUtcOffset ?? -new Date().getTimezoneOffset()) / 60;
-                 return `UTC${off >= 0 ? '+' : ''}${off}`;
-               })()}
-               )
-diff --git a/src/components/SettingsPage.tsx b/src/components/SettingsPage.tsx
---- a/src/components/SettingsPage.tsx
-+++ b/src/components/SettingsPage.tsx
-@@ -15,9 +15,11 @@ import {
-   LayoutGrid,
-   ChevronRight,
-   Globe,
-+  MonitorUp,
- } from 'lucide-react';
- import clsx from 'clsx';
- import { useIsMobile } from '@/hooks/useIsMobile';
-+import { isTauri } from '@/utils/paths';
+diff --git a/src/components/OptionEditor.tsx b/src/components/OptionEditor.tsx
+--- a/src/components/OptionEditor.tsx
++++ b/src/components/OptionEditor.tsx
+@@ -497,11 +497,7 @@ export function OptionEditor({
+   const nestedOptionKeys = nestedGroups.flatMap((g) => g.optionKeys);
  
- import { useAppStore } from '@/stores/appStore';
- import { getInterfaceLangKey } from '@/i18n';
-@@ -35,6 +37,7 @@ import {
-   AboutSection,
-   CustomAccentModal,
-   WebServerSection,
-+  RemoteSection,
- } from './settings';
+   // 当前选项的子选项是否处于折叠状态。
+-  // 顶层分组（depth 0）缺省折叠，让长选项任务一眼能看全；更深层缺省展开。
+-  const collapsedByDefault = !globalScope && depth === 0;
+-  const isCollapsed = globalScope
+-    ? localCollapsed
+-    : (collapsedOptions?.[optionKey] ?? collapsedByDefault);
++  const isCollapsed = globalScope ? localCollapsed : (collapsedOptions?.[optionKey] ?? false);
+   const handleToggleCollapsed = () => {
+     if (effectiveDisabled) return;
+     if (globalScope) {
+@@ -958,7 +954,7 @@ export function OptionEditor({
+       data-option-key={optionKey}
+       data-option-depth={depth}
+     >
+-      <div className="option-row flex items-center gap-2">
++      <div className="option-row flex items-center gap-2 [.p2_&]:flex-wrap">
+         <div className="min-w-0 flex-1">
+           <OptionLabelWithIncompatible
+             label={optionLabel}
+@@ -984,7 +980,7 @@ export function OptionEditor({
+           <OptionCollapseArrow collapsed={isCollapsed} onToggle={handleToggleCollapsed} />
+         )}
+         <SelectComponent
+-          className="w-[36%] max-w-64 flex-shrink-0"
++          className="w-[36%] max-w-64 flex-shrink-0 [.p2_&]:w-full [.p2_&]:max-w-none"
+           value={selectedCaseName}
+           disabled={effectiveDisabled}
+           basePath={basePath}
+diff --git a/src/components/RunHistoryView.tsx b/src/components/RunHistoryView.tsx
+--- a/src/components/RunHistoryView.tsx
++++ b/src/components/RunHistoryView.tsx
+@@ -105,7 +105,13 @@ function defaultExpandedKeys(record: RunHistoryRecord, groups: LogGroup[]): Set<
+   return new Set();
+ }
  
- interface SettingsPageProps {
-@@ -273,6 +276,7 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
-     }
-     items.push({ id: 'general', icon: Settings2, labelKey: 'settings.general' });
-     items.push({ id: 'hotkeys', icon: Keyboard, labelKey: 'settings.hotkeys' });
-+    if (isTauri()) items.push({ id: 'remote', icon: MonitorUp, labelKey: '远程电脑' });
-     items.push({ id: 'webserver', icon: Globe, labelKey: 'webserver.title' });
-     if (projectInterface?.mirrorchyan_rid) {
-       items.push({ id: 'update', icon: Download, labelKey: 'mirrorChyan.title' });
-@@ -521,6 +525,8 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
-             {/* 快捷键设置 */}
-             <HotkeySection />
- 
-+            <RemoteSection />
-+
-             {/* Web 服务设置 */}
-             <WebServerSection />
- 
+-function RunHistoryDetail({ record, onBack }: { record: RunHistoryRecord; onBack: () => void }) {
++export function RunHistoryDetail({
++  record,
++  onBack,
++}: {
++  record: RunHistoryRecord;
++  onBack: () => void;
++}) {
+   const { t, i18n } = useTranslation();
+   const groups = useMemo(
+     () =>
 diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 --- a/src/components/Toolbar.tsx
 +++ b/src/components/Toolbar.tsx
-@@ -12,6 +12,8 @@ import {
+@@ -12,6 +12,18 @@ import {
    Loader2,
  } from 'lucide-react';
  import { useAppStore } from '@/stores/appStore';
-+import { useRemoteStore } from '@/stores/remoteStore';
++import {
++  cannotRunHere,
++  startBlocked,
++  stopRemote,
++  useRemoteStore,
++  useStartBlocked,
++} from '@/maadna/remote';
++import { isLocked } from '@/maadna/block';
++import { engine, missRun, useRun, whyFailed } from '@/maadna/run';
++import { isBusy } from '@/maadna/workflows';
++import { saveMissedRun } from '@/services/runHistoryService';
 +import { toast } from 'sonner';
  import { maaService, controllerErrorMessage } from '@/services/maaService';
  import { preservesTaskRun } from '@/utils/taskErrors';
  import { ControllerConnectionSupersededError } from '@/utils/controllerErrors';
-@@ -70,9 +72,12 @@ import {
+@@ -70,9 +82,12 @@ import {
  } from '@/components/connection/callbackCache';
  import { scheduleService } from '@/services/scheduleService';
  import { stopInstanceTasks } from '@/services/taskStopService';
@@ -1054,17 +1639,39 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  import { isTauri } from '@/utils/paths';
  import { buildPiEnvVars } from '@/utils/piEnv';
  import {
-@@ -82,6 +87,9 @@ import {
+@@ -82,6 +97,13 @@ import {
  
  const log = loggers.task;
  const PRE_ACTION_CANCELLED_ERROR = 'MXU_PRE_ACTION_CANCELLED';
 +// 切换页面会换一个 Toolbar，而启动流程还在原来的那个里进行，所以放在组件外
 +const preActionControlledInstanceIdRef: { current: string | null } = { current: null };
 +const preActionStopRequestedRef = { current: false };
++/** 启动过程中要求停止的实例 */
++const stopAsked = new Set<string>();
++/** 各实例最近一次停止请求的编号，编号更小的启动请求不再执行 */
++const lastStopRequest = new Map<string, number>();
  
  /**
   * 发现 Linux 控制器所需的全部设备并构建运行时配置。
-@@ -214,8 +222,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -151,6 +173,8 @@ async function discoverLinuxControllerConfig(
+ }
+ 
+ interface ToolbarProps {
++  /** 只提供启动和停止，不显示工具栏 */
++  headless?: boolean;
+   showAddPanel: boolean;
+   onToggleAddPanel: () => void;
+   className?: string;
+@@ -159,7 +183,7 @@ interface ToolbarProps {
+ // 自动连接阶段
+ type AutoConnectPhase = 'idle' | 'searching' | 'connecting' | 'loading_resource';
+ 
+-export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarProps) {
++export function Toolbar({ headless, showAddPanel, onToggleAddPanel, className }: ToolbarProps) {
+   const { t } = useTranslation();
+   const {
+     getActiveInstance,
+@@ -214,8 +238,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    const [preActionControlledInstanceId, setPreActionControlledInstanceId] = useState<string | null>(
      null,
    );
@@ -1073,7 +1680,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const lastStartCancelledRef = useRef(false);
    const startingRef = useRef(false);
  
-@@ -229,7 +235,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -229,7 +251,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    const instanceId = instance?.id || '';
    const isPreActionControlledInstance =
      Boolean(instanceId) && preActionControlledInstanceId === instanceId;
@@ -1084,7 +1691,27 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    // 检查是否有保存的设备和资源配置（用于权限检查等）
    const currentControllerName =
-@@ -340,11 +348,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -257,6 +281,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   );
+   const allEnabled = compatibleTasks.length > 0 && compatibleTasks.every((task) => task.enabled);
+   const canRun = compatibleTasks.some(isTaskSelectedForRun);
++  const blocked = useStartBlocked();
+ 
+   const handleSelectAll = () => {
+     if (!instance) return;
+@@ -305,8 +330,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+ 
+   const throwIfPreActionStopped = useCallback((targetInstanceId: string) => {
+     if (
+-      preActionControlledInstanceIdRef.current === targetInstanceId &&
+-      preActionStopRequestedRef.current
++      stopAsked.has(targetInstanceId) ||
++      (preActionControlledInstanceIdRef.current === targetInstanceId &&
++        preActionStopRequestedRef.current)
+     ) {
+       throw new Error(PRE_ACTION_CANCELLED_ERROR);
+     }
+@@ -340,11 +366,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
        const targetId = targetInstance.id;
        const targetTasks = targetInstance.selectedTasks || [];
        lastStartCancelledRef.current = false;
@@ -1096,61 +1723,390 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        const failStart = (reason: string): false => {
          const message = `${t('taskList.autoConnect.startFailed')}: ${reason}`;
          log.warn(`实例 ${targetInstance.name}: ${message}`);
-@@ -1251,9 +1254,19 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -651,11 +672,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+                   } else if (isDesktopWindowControllerType(controllerType)) {
+                     const { classRegex, titleRegex } = getDesktopWindowFilters(controller);
+                     const windows = await maaService.findWin32Windows(classRegex, titleRegex);
+-                    if (savedDevice?.windowName) {
+-                      deviceFound = windows.some((w) => w.window_name === savedDevice.windowName);
+-                    } else {
+-                      deviceFound = windows.length > 0;
+-                    }
++                    deviceFound = windows.length > 0;
+                   } else {
+                     deviceFound = true;
+                   }
+@@ -817,7 +834,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+             } else if (isDesktopWindowControllerType(controllerType) && savedDevice.windowName) {
+               const { classRegex, titleRegex } = getDesktopWindowFilters(controller);
+               const windows = await maaService.findWin32Windows(classRegex, titleRegex);
+-              const matchedWindow = windows.find((w) => w.window_name === savedDevice.windowName);
++              // 窗口标题可能变过，筛选条件已经保证是游戏的窗口
++              const matchedWindow =
++                windows.find((w) => w.window_name === savedDevice.windowName) ?? windows[0];
+               if (!matchedWindow) {
+                 return failStart(
+                   t('taskList.autoConnect.windowNotFound', { name: savedDevice.windowName }),
+@@ -953,6 +972,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+             }
+           }
+ 
++          throwIfPreActionStopped(targetId);
+           if (!connectResult) {
+             return failStart(t('taskList.autoConnect.connectFailed'));
+           }
+@@ -1094,6 +1114,17 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+             })
+           : undefined;
+ 
++        throwIfPreActionStopped(targetId);
++
++        // 后端启动 Agent 后才重置步骤的状态，在那之前不能显示上一次的结果
++        useAppStore.setState(({ instanceTaskRunStatus }) => ({
++          instanceTaskRunStatus: {
++            ...instanceTaskRunStatus,
++            [targetId]: Object.fromEntries(
++              runnableTasks.map(({ selectedTask }) => [selectedTask.id, 'pending' as const]),
++            ),
++          },
++        }));
+         updateInstance(targetId, { isRunning: true });
+         setInstanceTaskStatus(targetId, 'Running');
+         setShowAddTaskPanel(false);
+@@ -1167,8 +1198,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+         }
+ 
+         const errMsg = controllerErrorMessage(err);
+-        const cancelled = errMsg === PRE_ACTION_CANCELLED_ERROR;
+-        if (!cancelled) {
++        const cancelled = errMsg === PRE_ACTION_CANCELLED_ERROR || stopAsked.has(targetId);
++        if (cancelled) {
++          addLog(targetId, { type: 'info', message: '已取消运行。' });
++        } else {
+           const localizedErrMsg = errMsg
+             .replace('UINPUT_SCREEN_SIZE_REQUIRED', t('controller.uinputDimensionsRequired'))
+             .replace(
+@@ -1192,7 +1225,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+         }
+ 
+         const failedAgentConfigs = normalizeAgentConfigs(projectInterface?.agent);
+-        if (failedAgentConfigs && failedAgentConfigs.length > 0) {
++        if (!cancelled && failedAgentConfigs && failedAgentConfigs.length > 0) {
+           for (let i = 0; i < failedAgentConfigs.length; i++) {
+             const agentCfg = failedAgentConfigs[i];
+             const args = agentCfg.child_args?.join(' ') ?? '';
+@@ -1216,7 +1249,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+         clearScheduleExecution(targetId);
+         if (cancelled) {
+           lastStartCancelledRef.current = true;
+-          setIsStopping(false);
+         }
+ 
+         return false;
+@@ -1249,15 +1281,52 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   // 启动流程中 isRunning 尚未置位，从第一个异步检查起就标记启动中，阻止自动安装更新替换文件
+   const startTasksForInstance = useCallback(
      async (targetInstance: Instance, options?: TaskStartOptions): Promise<boolean> => {
++      const { id } = targetInstance;
        const { beginInstanceStarting, endInstanceStarting } = useAppStore.getState();
-       beginInstanceStarting(targetInstance.id);
+-      beginInstanceStarting(targetInstance.id);
++      const { backendOS, instances, instanceStarting } = useAppStore.getState();
++      if (isTauri() && cannotRunHere(backendOS)) {
++        toast.info(startBlocked());
++        return false;
++      }
++      const refuse = (message: string) => {
++        toast.info(message);
++        addLog(id, { type: 'warning', message });
++        missRun(id, message);
++        return false;
++      };
++      const other = instances.find((i) => i.id !== id && (i.isRunning || instanceStarting[i.id]));
++      if (isTauri() && other)
++        return refuse(`正在运行「${other.name}」，未运行「${targetInstance.name}」。`);
++
++      lastStartCancelledRef.current = false;
++      if (!instanceStarting[id]) stopAsked.delete(id);
++      beginInstanceStarting(id);
 +      // 启动过程（连接、失败原因等）都输出在运行日志里，先切回运行日志
-+      window.dispatchEvent(
-+        new CustomEvent(SHOW_RUN_LOGS_EVENT, { detail: { instanceId: targetInstance.id } }),
-+      );
++      window.dispatchEvent(new CustomEvent(SHOW_RUN_LOGS_EVENT, { detail: { instanceId: id } }));
++      // 开始运行以后，结果由运行记录保存
++      let ran = false;
++      const stopWatching = useAppStore.subscribe((state) => {
++        ran ||= Boolean(state.instances.find((i) => i.id === id)?.isRunning);
++      });
        try {
+-        return await runStartTasksForInstance(targetInstance, options);
 +        if (!isTauri()) {
-+          lastStartCancelledRef.current = false;
-+          setPreActionControlledInstanceId(targetInstance.id);
-+          return await requestRun(targetInstance.id, options);
++          setPreActionControlledInstanceId(id);
++          return await requestRun(id, options);
 +        }
-         return await runStartTasksForInstance(targetInstance, options);
++        const only = targetInstance.selectedTasks.find((task) => task.id === options?.singleTaskId);
++        if (only?.taskName !== 'LiftStop' && (await isLocked()))
++          return refuse('检测到反作弊提示，任务已锁定。解除锁定后才能运行。');
++        const started = await runStartTasksForInstance(targetInstance, options);
++        if (!started && stopAsked.has(id)) lastStartCancelledRef.current = true;
++        if (!started && !ran && !lastStartCancelledRef.current) missRun(id, whyFailed(id));
++        return started;
        } finally {
+-        endInstanceStarting(targetInstance.id);
++        stopWatching();
 +        if (!isTauri()) setPreActionControlledInstanceId(null);
-         endInstanceStarting(targetInstance.id);
++        endInstanceStarting(id);
        }
      },
-@@ -1303,14 +1316,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
-       return started;
-     });
+-    [runStartTasksForInstance],
++    [runStartTasksForInstance, addLog],
+   );
+ 
+   // 调度服务：使用 ref 保持回调始终指向最新闭包
+@@ -1265,7 +1334,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   scheduleTriggerRef.current = startTasksForInstance;
+ 
+   useEffect(() => {
+-    taskStartService.setHandler((instance, options) => startTasksForInstance(instance, options));
++    taskStartService.setHandler(async (instance, options) => {
++      const reason = startBlocked();
++      if (!reason) return startTasksForInstance(instance, options);
++      toast.info(reason);
++      return false;
++    });
+     return () => taskStartService.setHandler(null);
+   }, [startTasksForInstance]);
+ 
+@@ -1278,39 +1352,40 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   useEffect(() => {
+     if (!isTauri()) return;
+ 
+-    scheduleService.setTriggerCallback(async (inst, policyName, slotLabel) => {
+-      const currentT = tRef.current;
+-      const currentAddLog = addLogRef.current;
+-
+-      currentAddLog(inst.id, {
+-        type: 'info',
+-        message: currentT('logs.messages.scheduleStarting', {
+-          policy: policyName,
+-          time: slotLabel,
+-        }),
+-      });
++    scheduleService.setTriggerCallback(
++      async (inst, policyName, slotLabel) => {
++        const currentT = tRef.current;
++        const currentAddLog = addLogRef.current;
+ 
+-      const started = await scheduleTriggerRef.current(inst, {
+-        schedulePolicyName: policyName,
+-      });
+-
+-      if (started) {
+-        log.info(`定时任务启动成功: 实例 "${inst.name}"`);
+-      } else {
+-        log.warn(`定时任务启动失败或跳过: 实例 "${inst.name}"`);
+-      }
++        currentAddLog(inst.id, {
++          type: 'info',
++          message: currentT('logs.messages.scheduleStarting', {
++            policy: policyName,
++            time: slotLabel,
++          }),
++        });
+ 
+-      return started;
+-    });
++        const started = await scheduleTriggerRef.current(inst, {
++          schedulePolicyName: policyName,
++        });
  
 -    // macOS 的时钟由 App 持有，页面切换只替换任务启动回调。
 -    const ownsClock = useAppStore.getState().backendOS !== 'macos';
 -    if (ownsClock) scheduleService.start();
--
++        if (started) {
++          log.info(`定时任务启动成功: 实例 "${inst.name}"`);
++        } else {
++          log.warn(`定时任务启动失败或跳过: 实例 "${inst.name}"`);
++        }
+ 
 -    return () => {
 -      if (ownsClock) scheduleService.stop();
 -      scheduleService.setTriggerCallback(null);
 -    };
++        return started;
++      },
++      (inst, reason) => {
++        addLogRef.current(inst.id, { type: 'warning', message: reason });
++        if (inst.isRunning) void saveMissedRun(inst.id, reason);
++        else missRun(inst.id, reason);
++      },
++    );
++
 +    // 时钟由 App 持有，页面切换只替换任务启动回调。
 +    return () => scheduleService.setTriggerCallback(null);
    }, []); // eslint-disable-line react-hooks/exhaustive-deps
  
    /**
-@@ -1357,6 +1364,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1355,33 +1430,100 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   const performStop = async (targetInstanceId: string): Promise<boolean> => {
+     if (isStopping) return false;
      setIsStopping(true);
-     let keepStoppingForPreAction = false;
+-    let keepStoppingForPreAction = false;
++    const isTargetRunning = () =>
++      Boolean(useAppStore.getState().instances.find((i) => i.id === targetInstanceId)?.isRunning);
++    const isTargetStarting = () =>
++      Boolean(useAppStore.getState().instanceStarting[targetInstanceId]);
      try {
+-      if (preActionControlledInstanceIdRef.current === targetInstanceId) {
+-        preActionStopRequestedRef.current = true;
+-        try {
 +      if (!isTauri()) {
 +        lastStartCancelledRef.current = true;
 +        return await requestRun(targetInstanceId, { stop: true });
 +      }
-       if (preActionControlledInstanceIdRef.current === targetInstanceId) {
-         preActionStopRequestedRef.current = true;
-         try {
-@@ -1441,6 +1452,70 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
++      if (isTargetStarting()) stopAsked.add(targetInstanceId);
++      // 任务提交前没有可以停止的，等启动过程自己结束
++      while (isTargetStarting() && !isTargetRunning()) {
++        if (
++          preActionControlledInstanceIdRef.current === targetInstanceId &&
++          !preActionStopRequestedRef.current
++        ) {
++          preActionStopRequestedRef.current = true;
+           await maaService.setPreActionStop(targetInstanceId, true);
+-          keepStoppingForPreAction = true;
+-        } catch (err) {
+-          preActionStopRequestedRef.current = false;
+-          log.error('发送前置程序停止请求失败:', err);
+-          throw err;
+         }
+-        // 前置程序仅收到停止请求，尚未完成整个任务的停止。
+-        return false;
++        await new Promise((resolve) => setTimeout(resolve, 100));
+       }
++      if (!isTargetRunning()) return true;
+       const stopped = await stopInstanceTasks(targetInstanceId);
+       if (!stopped) {
+         log.warn('等待任务停止超时，保留运行状态以避免 UI 与实际不一致');
+       }
+       return stopped;
+     } finally {
+-      if (!keepStoppingForPreAction) {
+-        setIsStopping(false);
++      setIsStopping(false);
++    }
++  };
++
++  const startChecked = async (target: Instance, options?: TaskStartOptions) => {
++    // isStarting 是 state，disabled 要等重新渲染才生效，挡不住同一 tick 内的连点
++    if (startingRef.current) return;
++    startingRef.current = true;
++    stopAsked.delete(target.id);
++    // 权限检查也是异步的，提前标记启动中，避免检查期间下载完成触发自动安装
++    useAppStore.getState().beginInstanceStarting(target.id);
++
++    try {
++      // 检查是否需要管理员权限
++      const needsElevation = await checkPermissionRequired();
++      if (needsElevation) {
++        setShowPermissionModal(true);
++        return;
++      }
++
++      setIsStarting(true);
++      setAutoConnectError(null);
++      useRun.setState({ failed: undefined });
++
++      try {
++        // 调用统一入口启动任务，传入进度回调以更新 UI 状态
++        const success = await startTasksForInstance(target, {
++          ...options,
++          onPhaseChange: setAutoConnectPhase,
++        });
++
++        if (!success && !lastStartCancelledRef.current) {
++          throw new Error(t('taskList.autoConnect.startFailed'));
++        }
++      } catch (err) {
++        log.error('任务启动异常:', err);
++        setAutoConnectError(controllerErrorMessage(err));
++        setAutoConnectPhase('idle');
++        if (useRun.getState().failed?.id !== target.id)
++          useRun.setState({ failed: { id: target.id, text: whyFailed(target.id) } });
++      } finally {
++        setIsStarting(false);
+       }
++    } catch (err) {
++      log.error('启动前检查异常:', err);
++    } finally {
++      startingRef.current = false;
++      useAppStore.getState().endInstanceStarting(target.id);
      }
    };
  
++  useEffect(() => {
++    engine.start = startChecked;
++    engine.stop = async (id) => {
++      await performStop(id).catch((err) => log.error('停止任务失败:', err));
++    };
++  });
++  useEffect(() => {
++    useRun.setState({
++      starting: isStarting,
++      stopping: isStopping,
++      phase: autoConnectPhase,
++      waiting: preActionControlledInstanceId,
++    });
++  }, [isStarting, isStopping, autoConnectPhase, preActionControlledInstanceId]);
++
+   const handleStartStop = async () => {
+     if (!instance) return;
+ 
+@@ -1399,47 +1541,64 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+         return;
+       }
+ 
+-      // isStarting 是 state，disabled 要等重新渲染才生效，挡不住同一 tick 内的连点
+-      if (startingRef.current) return;
+-      startingRef.current = true;
+-      // 权限检查也是异步的，提前标记启动中，避免检查期间下载完成触发自动安装
+-      useAppStore.getState().beginInstanceStarting(instance.id);
+-
+-      try {
+-        // 检查是否需要管理员权限
+-        const needsElevation = await checkPermissionRequired();
+-        if (needsElevation) {
+-          setShowPermissionModal(true);
+-          return;
+-        }
+-
+-        setIsStarting(true);
+-        setAutoConnectError(null);
+-
+-        try {
+-          // 调用统一入口启动任务，传入进度回调以更新 UI 状态
+-          const success = await startTasksForInstance(instance, {
+-            onPhaseChange: setAutoConnectPhase,
+-          });
++      await startChecked(instance);
++    }
++  };
+ 
+-          if (!success && !lastStartCancelledRef.current) {
+-            throw new Error(t('taskList.autoConnect.startFailed'));
+-          }
+-        } catch (err) {
+-          log.error('任务启动异常:', err);
+-          setAutoConnectError(controllerErrorMessage(err));
+-          setAutoConnectPhase('idle');
+-        } finally {
+-          setIsStarting(false);
+-        }
+-      } catch (err) {
+-        log.error('启动前检查异常:', err);
+-      } finally {
+-        startingRef.current = false;
+-        useAppStore.getState().endInstanceStarting(instance.id);
 +  /** 网页端和重复启动的程序发来的请求 */
 +  const runRequested = async (request: RunRequest) => {
 +    let done = false;
++    if (request.stop) lastStopRequest.set(request.instanceId, request.id);
 +    try {
 +      if (!request.stop) await waitForSavedConfig();
 +      const { instances, autoStartInstanceId } = useAppStore.getState();
@@ -1166,19 +2122,9 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +      if (!target) {
 +        log.warn('没有可以启动的实例');
 +      } else if (request.stop) {
-+        // 正在连接或加载资源时还没有可以停止的任务，等启动结束再停
-+        while (isTargetStarting()) {
-+          if (
-+            preActionControlledInstanceIdRef.current === target.id &&
-+            !preActionStopRequestedRef.current
-+          ) {
-+            preActionStopRequestedRef.current = true;
-+            await maaService.setPreActionStop(target.id, true);
-+          }
-+          await new Promise((resolve) => setTimeout(resolve, 200));
-+        }
-+        const now = useAppStore.getState().instances.find((i) => i.id === target.id);
-+        done = !now?.isRunning || (await performStop(target.id));
++        done = await performStop(target.id);
++      } else if ((lastStopRequest.get(target.id) ?? -1) > request.id) {
++        addLog(target.id, { type: 'info', message: '已取消运行。' });
 +      } else if (target.isRunning || isTargetStarting()) {
 +        addLog(target.id, { type: 'warning', message: '任务已在运行，未再次启动。' });
 +      } else {
@@ -1186,7 +2132,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +          startFromTaskId: request.startFromTaskId ?? undefined,
 +          singleTaskId: request.singleTaskId ?? undefined,
 +        });
-+      }
+       }
 +    } catch (err) {
 +      log.error('处理启动或停止请求失败:', err);
 +      if (request.instanceId)
@@ -1196,8 +2142,8 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +        });
 +    } finally {
 +      await invoke('answer_run_request', { id: request.id, done });
-+    }
-+  };
+     }
+   };
 +  const runRequestedRef = useRef(runRequested);
 +  runRequestedRef.current = runRequested;
 +
@@ -1211,223 +2157,256 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +    void listening.then(take);
 +    return () => void listening.then((stop) => stop());
 +  }, []);
-+
+ 
    const hotkeyStartingRef = useRef(false);
  
-   // 监听来自 App 的全局快捷键事件：F10 开始任务，F11 结束任务
-@@ -1457,6 +1532,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1457,6 +1616,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          detail?.onSettled?.(started);
        };
  
-+      if (isHotkey && useRemoteStore.getState().target) {
++      if (detail?.source !== 'autostart' && useRemoteStore.getState().target) {
 +        notifySettled(false);
-+        toast.info('正在控制远程电脑，快捷键不会启动本机的任务。');
++        toast.info(startBlocked());
 +        return;
 +      }
 +
        if (hotkeyStartingRef.current) {
          notifySettled(false);
          return;
-diff --git a/src/components/app/WebUIBetaBanner.tsx b/src/components/app/WebUIBetaBanner.tsx
---- a/src/components/app/WebUIBetaBanner.tsx
-+++ b/src/components/app/WebUIBetaBanner.tsx
-@@ -8,7 +8,8 @@ export function WebUIBetaBanner() {
-   const { t } = useTranslation();
-   const [dismissed, setDismissed] = useState(false);
+@@ -1501,11 +1666,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+     const handleStopTasks = async (evt: Event) => {
+       const storeState = useAppStore.getState();
+       const runningInstance =
+-        storeState.instances.find((i) => i.isRunning) ||
+-        (preActionControlledInstanceIdRef.current
+-          ? storeState.instances.find((i) => i.id === preActionControlledInstanceIdRef.current)
+-          : undefined);
+-      if (!runningInstance) return;
++        storeState.instances.find((i) => i.isRunning) ?? storeState.instances.find(isBusy);
++      if (!runningInstance) {
++        stopRemote();
++        return;
++      }
++      evt.preventDefault();
+       if (isStopping) return;
  
--  if (isTauri() || dismissed) return null;
-+  // 远程控制时显示的网页已经在桌面端里
-+  if (isTauri() || dismissed || window.self !== window.top) return null;
+       const detail = (evt as CustomEvent | undefined)?.detail as
+@@ -1554,7 +1720,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+   }, [instance?.id, instance?.isRunning, isStopping]);
+ 
+   // canRun 只检查是否有启用的任务；运行中时按钮用于停止，不应禁用
+-  const isDisabled = (tasks.length === 0 || !canRun) && !isStartStopRunning;
++  const isDisabled = (tasks.length === 0 || !canRun || !!blocked) && !isStartStopRunning;
+ 
+   // 获取启动按钮的文本
+   const getStartButtonText = () => {
+@@ -1575,12 +1741,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+ 
+   // 获取按钮的 title 提示
+   const getButtonTitle = () => {
++    if (isStartStopRunning) return undefined;
++    if (blocked) return blocked;
+     if (autoConnectError) {
+       return autoConnectError;
+     }
+     return undefined;
+   };
+ 
++  const permissionModal = (
++    <PermissionModal
++      isOpen={showPermissionModal}
++      isRestarting={isRestartingAsAdmin}
++      onCancel={() => setShowPermissionModal(false)}
++      onRestart={handleRestartAsAdmin}
++    />
++  );
++  if (headless) return permissionModal;
++
+   return (
+     <div
+       data-skin-slot="toolbar"
+@@ -1670,12 +1848,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+         )}
+ 
+         {/* 权限提示弹窗 */}
+-        <PermissionModal
+-          isOpen={showPermissionModal}
+-          isRestarting={isRestartingAsAdmin}
+-          onCancel={() => setShowPermissionModal(false)}
+-          onRestart={handleRestartAsAdmin}
+-        />
++        {permissionModal}
+ 
+         {/* 开始/停止按钮 */}
+         <button
+diff --git a/src/components/app/LoadingScreen.tsx b/src/components/app/LoadingScreen.tsx
+--- a/src/components/app/LoadingScreen.tsx
++++ b/src/components/app/LoadingScreen.tsx
+@@ -1,7 +1,6 @@
+ import { Suspense, lazy } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+-import { TitleBar } from '@/components';
+ import type { BadPathType } from '@/components';
+ 
+ const LazyBadPathModal = lazy(async () => {
+@@ -34,8 +33,6 @@ export function LoadingScreen({
  
    return (
-     <div className="flex items-center gap-2 px-3 py-1.5 text-xs bg-amber-500/15 text-amber-700 dark:text-amber-300 border-b border-amber-500/20 select-none shrink-0">
-diff --git a/src/components/settings/RemoteSection.tsx b/src/components/settings/RemoteSection.tsx
-new file mode 100644
---- /dev/null
-+++ b/src/components/settings/RemoteSection.tsx
-@@ -0,0 +1,153 @@
-+import { useState, type FormEvent } from 'react';
-+import { MonitorUp } from 'lucide-react';
-+import clsx from 'clsx';
-+import { TextInput } from '@/components/FormControls';
-+import { useAppStore } from '@/stores/appStore';
-+import {
-+  removeMachine,
-+  saveMachine,
-+  selectTarget,
-+  useRemoteStore,
-+  type Machine,
-+} from '@/stores/remoteStore';
-+import { isTauri } from '@/utils/paths';
-+
-+const BUTTON = 'px-3 py-1.5 text-sm rounded-lg transition-colors shrink-0';
-+const PLAIN = clsx(BUTTON, 'bg-bg-tertiary hover:bg-bg-hover text-text-primary');
-+const MAIN = clsx(BUTTON, 'accent-action');
-+
-+const FIELDS = [
-+  {
-+    key: 'host',
-+    label: 'SSH 地址',
-+    hint: '主机名、IP 地址或「用户名@地址」。请先配置 SSH 密钥，并在终端中成功连接一次。',
-+    placeholder: 'me@my-pc',
-+  },
-+  { key: 'name', label: '名称', hint: '', placeholder: '留空则使用 SSH 地址' },
-+  {
-+    key: 'folder',
-+    label: '程序目录',
-+    hint: '一般无需填写。首次连接时会自动安装 MaaDNA，并创建一个用于启动它的计划任务。如需使用另行安装的 MaaDNA，请填写 MaaDNA.exe 所在文件夹的完整路径。',
-+    placeholder: '自动安装',
-+  },
-+] as const;
-+
-+function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => void }) {
-+  const [draft, setDraft] = useState<Machine>(machine ?? { name: '', host: '', folder: '' });
-+  const [problem, setProblem] = useState('');
-+
-+  const finish = async (work: Promise<string | void>) => {
-+    try {
-+      const said = await work;
-+      if (said) setProblem(said);
-+      else onClose();
-+    } catch (e) {
-+      setProblem(`操作失败：${e}`);
-+    }
-+  };
-+  const submit = (e: FormEvent) => {
-+    e.preventDefault();
-+    void finish(saveMachine(draft, machine?.name ?? ''));
-+  };
-+
-+  return (
-+    <form
-+      onSubmit={submit}
-+      // macOS 会自动改大小写和拼写，SSH 地址和路径不能改
-+      autoCapitalize="none"
-+      autoCorrect="off"
-+      autoComplete="off"
-+      spellCheck={false}
-+      className="space-y-3"
-+    >
-+      {FIELDS.map(({ key, label, hint, placeholder }) => (
-+        <label key={key} className="block space-y-1">
-+          <span className="text-sm text-text-primary">{label}</span>
-+          <TextInput
-+            value={draft[key]}
-+            onChange={(value) => setDraft({ ...draft, [key]: value })}
-+            placeholder={placeholder}
-+            className="w-full"
-+          />
-+          {hint && <span className="block text-xs text-text-muted">{hint}</span>}
-+        </label>
-+      ))}
-+      {problem && (
-+        <p role="alert" className="text-sm text-error">
-+          {problem}
-+        </p>
-+      )}
-+      <div className="flex gap-2">
-+        <button type="submit" className={MAIN}>
-+          保存
-+        </button>
-+        <button type="button" onClick={onClose} className={PLAIN}>
-+          取消
-+        </button>
-+        {machine && (
-+          <button
-+            type="button"
-+            onClick={() => void finish(removeMachine(machine.name))}
-+            className={clsx(BUTTON, 'ml-auto text-error hover:bg-error/10')}
-+          >
-+            删除
-+          </button>
-+        )}
-+      </div>
-+    </form>
-+  );
-+}
-+
-+export function RemoteSection() {
-+  const machines = useRemoteStore((s) => s.machines);
-+  // 空的是正在添加。从主界面过来添加第一台时，直接显示表单
-+  const [editing, setEditing] = useState<string | undefined>(() =>
-+    !machines.length && useAppStore.getState().settingsTargetSection === 'remote' ? '' : undefined,
-+  );
-+
-+  if (!isTauri()) return null;
-+
-+  const close = () => setEditing(undefined);
-+  return (
-+    <section id="section-remote" className="space-y-4 scroll-mt-4">
-+      <h2 className="text-sm font-semibold text-text-primary uppercase tracking-wider flex items-center gap-2">
-+        <MonitorUp className="w-4 h-4" />
-+        远程电脑
-+      </h2>
-+      <div className="bg-bg-secondary rounded-xl p-4 border border-border space-y-4">
-+        <p className="text-sm text-text-secondary">
-+          在本机查看和控制另一台电脑上的 MaaDNA。添加后，可在主界面左上角切换要控制的电脑。
-+        </p>
-+        {machines.map((machine) => (
-+          <div key={machine.name} className="pt-4 border-t border-border">
-+            {editing === machine.name ? (
-+              <MachineForm machine={machine} onClose={close} />
-+            ) : (
-+              <div className="flex items-center gap-2">
-+                <div className="flex-1 min-w-0">
-+                  <div className="font-medium text-text-primary truncate">{machine.name}</div>
-+                  <div className="text-xs text-text-muted truncate">{machine.host}</div>
-+                </div>
-+                <button onClick={() => setEditing(machine.name)} className={PLAIN}>
-+                  编辑
-+                </button>
-+                <button onClick={() => selectTarget(machine.name)} className={MAIN}>
-+                  控制
-+                </button>
-+              </div>
-+            )}
-+          </div>
-+        ))}
-+        <div className="pt-4 border-t border-border">
-+          {editing === '' ? (
-+            <MachineForm onClose={close} />
-+          ) : (
-+            <button onClick={() => setEditing('')} className={PLAIN}>
-+              添加远程电脑
-+            </button>
-+          )}
-+        </div>
-+      </div>
-+    </section>
-+  );
-+}
-diff --git a/src/components/settings/index.ts b/src/components/settings/index.ts
---- a/src/components/settings/index.ts
-+++ b/src/components/settings/index.ts
-@@ -7,3 +7,4 @@ export { DebugSection } from './DebugSection';
- export { AboutSection } from './AboutSection';
- export { CustomAccentModal } from './CustomAccentModal';
- export { WebServerSection } from './WebServerSection';
-+export { RemoteSection } from './RemoteSection';
-diff --git a/src/main.tsx b/src/main.tsx
---- a/src/main.tsx
-+++ b/src/main.tsx
-@@ -2,13 +2,16 @@ import React from 'react';
- import ReactDOM from 'react-dom/client';
- import { Provider as TooltipProvider } from '@radix-ui/react-tooltip';
- import App from './App';
-+import { RemoteShell } from './components/RemoteTarget';
- import './i18n';
- import './index.css';
+     <div data-skin-slot="app" className="h-full flex flex-col bg-bg-primary relative">
+-      <TitleBar />
+-
+       {/* 程序路径问题提示模态框 - 在加载阶段也需要能弹出 */}
+       {showBadPathModal && (
+         <Suspense fallback={null}>
+diff --git a/src/components/settings/WebServerSection.tsx b/src/components/settings/WebServerSection.tsx
+--- a/src/components/settings/WebServerSection.tsx
++++ b/src/components/settings/WebServerSection.tsx
+@@ -1,3 +1,4 @@
++import { embedded, openOutside } from '@/maadna/remote';
+ import { useTranslation } from 'react-i18next';
+ import { Globe, Server, EthernetPort, ExternalLink } from 'lucide-react';
+ import { useCallback, useEffect, useState } from 'react';
+@@ -107,7 +108,8 @@ export function WebServerSection() {
+       const { openUrl } = await import('@tauri-apps/plugin-opener');
+       await openUrl(webServerAddress);
+     } else {
+-      window.open(webServerAddress, '_blank');
++      if (embedded) openOutside(webServerAddress);
++      else window.open(webServerAddress, '_blank');
+     }
+   }, [webServerAddress]);
  
- ReactDOM.createRoot(document.getElementById('root')!).render(
-   <React.StrictMode>
-     <TooltipProvider delayDuration={300}>
--      <App />
-+      <RemoteShell>
-+        <App />
-+      </RemoteShell>
-     </TooltipProvider>
-   </React.StrictMode>,
- );
+diff --git a/src/i18n/index.ts b/src/i18n/index.ts
+--- a/src/i18n/index.ts
++++ b/src/i18n/index.ts
+@@ -52,8 +52,9 @@ export const detectSystemLanguage = (): SupportedLanguage => {
+ };
+ 
+ /** 将语言偏好解析为实际使用的语言（i18n/label 等需要具体语言） */
+-export const resolveLanguagePreference = (pref: LanguagePreference): SupportedLanguage => {
+-  return pref === 'system' ? detectSystemLanguage() : pref;
++export const resolveLanguagePreference = (_pref: LanguagePreference): SupportedLanguage => {
++  // 任务和界面只有简体中文
++  return 'zh-CN';
+ };
+ 
+ /** 获取 interface.json 翻译键（用于 ProjectInterface 国际化） */
+@@ -85,9 +86,7 @@ const resources = {
+ 
+ // 获取系统语言或存储的语言偏好
+ const getInitialLanguage = (): SupportedLanguage => {
+-  const storedPref = getStoredLanguagePreference();
+-  if (storedPref) return resolveLanguagePreference(storedPref);
+-  return detectSystemLanguage();
++  return resolveLanguagePreference('system');
+ };
+ 
+ i18n.use(initReactI18next).init({
+diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
+--- a/src/i18n/locales/zh-CN.ts
++++ b/src/i18n/locales/zh-CN.ts
+@@ -131,17 +131,16 @@ export default {
+     accentPreviewMainButton: '主要按钮',
+     accentPreviewLightBg: '浅色背景',
+     accentPreviewDarkBg: '深色背景',
+-    hotkeysStartTasks: '开始任务快捷键',
+-    hotkeysStopTasks: '结束任务快捷键',
+-    hotkeysHint:
+-      '仅在主界面中生效，用于开始 / 结束当前实例的任务。支持组合键（如 Ctrl+F10、Ctrl+Shift+F11），纯 F5/F12 仍保留为系统/浏览器快捷键。',
+-    hotkeysConflict: '开始和结束快捷键不应相同，请选择不同的按键',
++    hotkeysStartTasks: '开始运行',
++    hotkeysStopTasks: '停止运行',
++    hotkeysHint: '用于开始或停止当前打开的工作流。支持组合键，例如 Ctrl+F10、Ctrl+Shift+F11。',
++    hotkeysConflict: '开始和停止不能使用相同的快捷键',
+     hotkeysModifierRequired: '单独按键仅支持 F1–F24，请再加一个修饰键（如 Ctrl、Alt、Shift）',
+     hotkeysGlobal: '全局快捷键',
+-    hotkeysGlobalHint: '开启后窗口失焦时也能使用快捷键',
++    hotkeysGlobalHint: 'MaaDNA 不在前台时也能使用快捷键。',
+     hotkeysGlobalOnlyStart: '全局模式下仅开始生效',
+     hotkeysGlobalConflict:
+-      '快捷键 {{combo}} 已被占用，无法用作全局快捷键。请更换按键，或检查是否有其他程序 / 重复运行的实例占用该组合键。',
++      '快捷键 {{combo}} 已被占用，无法用作全局快捷键。请更换按键，或检查是否有其他程序正在使用。',
+     hotkeysGlobalRegisterFailed: '全局快捷键 {{combo}} 注册失败：{{error}}',
+     minimizeToTray: '关闭时最小化到托盘',
+     minimizeToTrayHint: '点击关闭按钮时隐藏到系统托盘而非退出程序',
+@@ -174,20 +173,20 @@ export default {
+   // 特殊任务
+   specialTask: {
+     sleep: {
+-      label: '⏳ 倒计时',
++      label: '等待一段时间',
+       optionLabel: '倒计时设置',
+       inputLabel: '等待时间（秒）',
+       inputError: '请输入正整数',
+     },
+     waitUntil: {
+-      label: '⏰ 定时等待',
++      label: '等到指定时间',
+       optionLabel: '时间设置',
+       optionDescription:
+         '等待到指定时间点后继续执行，仅支持 24 小时内。若目标时间已过则等待到次日该时间',
+       inputLabel: '目标时间',
+     },
+     launch: {
+-      label: '▶️ 自定义程序',
++      label: '运行程序',
+       optionLabel: '程序设置',
+       programLabel: '程序路径',
+       programPlaceholder: '输入程序路径或点击右侧浏览...',
+@@ -208,7 +207,7 @@ export default {
+       cmdNo: '直接启动子进程',
+     },
+     notify: {
+-      label: '💬 系统通知',
++      label: '显示通知',
+       optionLabel: '通知设置',
+       titleLabel: '通知标题',
+       titlePlaceholder: '输入通知标题',
+@@ -216,13 +215,13 @@ export default {
+       bodyPlaceholder: '输入通知内容',
+     },
+     webhook: {
+-      label: '🔔 Webhook',
++      label: '发送网络请求',
+       optionLabel: '请求设置',
+       urlLabel: '请求地址',
+       urlPlaceholder: '输入完整的 URL（如 https://example.com/webhook?key=xxx）',
+     },
+     killProc: {
+-      label: '⛔ 结束进程',
++      label: '关闭程序',
+       selfLabel: '结束自身进程',
+       selfDescription: '开启时结束本程序自身进程；关闭后可输入其他进程名称来结束',
+       selfYes: '结束自身',
+@@ -232,7 +231,7 @@ export default {
+       namePlaceholder: '输入要结束的进程名（如 notepad.exe）',
+     },
+     power: {
+-      label: '⚡ 电脑操作',
++      label: '关机或睡眠',
+       optionLabel: '操作类型',
+       shutdown: '关机',
+       restart: '重启',
+@@ -284,8 +283,7 @@ export default {
+       retryConnect: '连接失败，第 {{attempt}} 次重试...',
+       autoSelectedDevice:
+         '尚未手动选择过设备，已自动匹配到「{{name}}」。如需更换，请在连接设置中手动选择，下次将记住您的选择。',
+-      autoSelectedWindow:
+-        '尚未手动选择过窗口，已自动匹配到「{{name}}」。如需更换，请在连接设置中手动选择，下次将记住您的选择。',
++      autoSelectedWindow: '已找到游戏窗口「{{name}}」。',
+       resourceFailed: '资源加载失败',
+       startFailed: '任务启动失败',
+       alreadyRunning: '任务已在运行或正在执行前置动作',
+@@ -352,7 +350,7 @@ export default {
+   },
+ 
+   action: {
+-    preAction: '▶️ 前置程序',
++    preAction: '运行程序',
+     program: '程序路径',
+     programPlaceholder: '输入程序路径或点击右侧浏览...',
+     args: '附加参数',
 diff --git a/src/services/interfaceLoader.ts b/src/services/interfaceLoader.ts
 --- a/src/services/interfaceLoader.ts
 +++ b/src/services/interfaceLoader.ts
@@ -1482,11 +2461,54 @@ diff --git a/src/services/maaService.ts b/src/services/maaService.ts
          cachedAdbDevices: states.cached_adb_devices,
          cachedWin32Windows: states.cached_win32_windows,
          cachedWlrootsSockets: states.cached_wlroots_sockets,
+diff --git a/src/services/runHistoryService.ts b/src/services/runHistoryService.ts
+--- a/src/services/runHistoryService.ts
++++ b/src/services/runHistoryService.ts
+@@ -21,6 +21,8 @@ export interface RunHistoryTask {
+   maaTaskId: number;
+   name: string;
+   status: RunHistoryTaskStatus;
++  /** 对应实例里的哪个任务 */
++  stepId?: string;
+ }
+ 
+ export interface RunHistoryLog {
+@@ -122,7 +124,7 @@ function buildRecord(
+         selectedTask?.customName ||
+         selectedTask?.taskName ||
+         `#${maaTaskId}`;
+-      return { maaTaskId, name, status };
++      return { maaTaskId, name, status, stepId: selectedTaskId };
+     });
+ 
+   let result: RunHistoryResult;
+@@ -157,6 +159,21 @@ async function saveRecord(instanceId: string, record: RunHistoryRecord): Promise
+   }
+ }
+ 
++/** 没能开始的运行，只有原因 */
++export async function saveMissedRun(instanceId: string, reason: string): Promise<void> {
++  const now = new Date();
++  const id = `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
++  const at = now.toISOString();
++  await saveRecord(instanceId, {
++    id,
++    startedAt: at,
++    endedAt: at,
++    result: 'failed',
++    tasks: [],
++    logs: [{ id, timestamp: at, type: 'error', message: reason }],
++  });
++}
++
+ function finishRun(instanceId: string, state: AppState) {
+   const run = activeRuns.get(instanceId);
+   if (!run) return;
 diff --git a/src/services/runRequestService.ts b/src/services/runRequestService.ts
 new file mode 100644
 --- /dev/null
 +++ b/src/services/runRequestService.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,62 @@
 +import { toast } from 'sonner';
 +import { flushSaveConfig, useAppStore } from '@/stores/appStore';
 +import { apiPost } from '@/utils/backendApi';
@@ -1503,6 +2525,9 @@ new file mode 100644
 +  singleTaskId: string | null;
 +}
 +
++/** 各实例停止过几次。保存配置时要求停止的，就不再请求启动 */
++const stops = new Map<string, number>();
++
 +const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 +
 +/** 网页端：先保存配置，再请运行 MXU 的电脑启动或停止任务。之后断开也不影响启动。 */
@@ -1510,7 +2535,10 @@ new file mode 100644
 +  instanceId: string,
 +  what: Partial<Pick<RunRequest, 'stop' | 'startFromTaskId' | 'singleTaskId'>> = {},
 +): Promise<boolean> {
-+  if (!what.stop) {
++  const stopped = stops.get(instanceId) ?? 0;
++  if (what.stop) {
++    stops.set(instanceId, stopped + 1);
++  } else {
 +    // 配置刚在别处改过时要先重新读入，读入前不能保存
 +    for (const end = Date.now() + 5_000; Date.now() < end; await sleep(100))
 +      if (useAppStore.getState().configPersistenceReady) break;
@@ -1518,6 +2546,7 @@ new file mode 100644
 +      toast.error('无法保存设置，任务未启动。请重试。');
 +      return false;
 +    }
++    if ((stops.get(instanceId) ?? 0) !== stopped) return false;
 +  }
 +  const { stop, startFromTaskId, singleTaskId } = what;
 +  const answer = await apiPost<{ done: boolean }>(`/maa/instances/${instanceId}/request`, {
@@ -1542,6 +2571,177 @@ new file mode 100644
 +  }
 +  throw new Error('未能及时读入刚保存的设置，请重试');
 +}
+diff --git a/src/services/scheduleService.ts b/src/services/scheduleService.ts
+--- a/src/services/scheduleService.ts
++++ b/src/services/scheduleService.ts
+@@ -16,6 +16,9 @@ export type ScheduleTriggerCallback = (
+   slotLabel: string,
+ ) => Promise<boolean>;
+ 
++/** 到了时间却没有运行 */
++export type ScheduleMissedCallback = (instance: Instance, reason: string) => void;
++
+ function formatSlotKey(date: Date): string {
+   const y = date.getFullYear();
+   const m = String(date.getMonth() + 1).padStart(2, '0');
+@@ -63,6 +66,7 @@ class ScheduleService {
+   private checking = false;
+   private checkPending = false;
+   private triggerFn: ScheduleTriggerCallback | null = null;
++  private missedFn: ScheduleMissedCallback | null = null;
+   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+ 
+   private getTriggeredSlots(): Set<string> {
+@@ -135,8 +139,25 @@ class ScheduleService {
+     }
+   }
+ 
+-  setTriggerCallback(fn: ScheduleTriggerCallback | null) {
++  setTriggerCallback(fn: ScheduleTriggerCallback | null, missed?: ScheduleMissedCallback) {
+     this.triggerFn = fn;
++    this.missedFn = missed ?? null;
++  }
++
++  /** 这一分钟要运行的实例和策略，每个实例只取第一个匹配的策略 */
++  private dueAt(minute: Date) {
++    const time = formatSlotKey(minute).slice(-5).replace('-', ':');
++    return useAppStore.getState().instances.flatMap((instance) => {
++      const policy = (instance.schedulePolicies || []).find(
++        (p) =>
++          p?.enabled &&
++          Array.isArray(p.weekdays) &&
++          p.weekdays.includes(minute.getDay()) &&
++          Array.isArray(p.times) &&
++          p.times.includes(time),
++      );
++      return policy ? [{ instance, policy, time }] : [];
++    });
+   }
+ 
+   start(waitForMinute?: () => Promise<void>) {
+@@ -241,75 +262,68 @@ class ScheduleService {
+   async check() {
+     if (!this.triggerFn) return;
+     if (this.checking) {
+-      // 启动前置操作可能跨分钟，结束后只重新检查当下，不追补过去的时间槽。
++      // 启动前置操作可能跨分钟，结束后只重新检查当下，过去的时间槽只记录，不追补。
+       this.checkPending = true;
+       return;
+     }
+     this.checking = true;
+ 
+     try {
+-      const now = new Date();
+-      const currentSlot = minuteStart(now);
+-      const weekday = currentSlot.getDay();
+-      const timeStr = `${String(currentSlot.getHours()).padStart(2, '0')}:${String(
+-        currentSlot.getMinutes(),
+-      ).padStart(2, '0')}`;
+-      const slotStr = formatSlotKey(currentSlot);
+-
+       this.cleanupOldSlots();
++      const slot = minuteStart(new Date());
++      const slotStr = formatSlotKey(slot);
+       const triggeredSlots = this.getTriggeredSlots();
+-      let slotsModified = false;
+-
+-      const { instances } = useAppStore.getState();
++      const first = (id: string, slotStr: string) => {
++        const key = buildTriggeredSlotKey(id, slotStr);
++        if (triggeredSlots.has(key)) return false;
++        triggeredSlots.add(key);
++        this.setTriggeredSlots(triggeredSlots);
++        return true;
++      };
++      // 正在启动的实例，它的启动可能跨过几分钟
++      let starting = '';
++
++      for (const { instance, policy, time } of this.dueAt(slot)) {
++        const { id, name } = instance;
++        if (!first(id, slotStr)) continue;
++        const { instances, instanceStarting } = useAppStore.getState();
++        const freshInst = instances.find((i) => i.id === id);
++        if (!freshInst) continue;
+ 
+-      for (const inst of instances) {
+-        // 上一个实例可能在等待前置操作时跨过分钟边界。
+         if (formatSlotKey(new Date()) !== slotStr) {
+-          this.checkPending = true;
+-          break;
+-        }
+-        const policies = inst.schedulePolicies || [];
+-
+-        for (const policy of policies) {
+-          if (!policy?.enabled) continue;
+-          if (!Array.isArray(policy.weekdays) || !policy.weekdays.includes(weekday)) continue;
+-          if (!Array.isArray(policy.times) || !policy.times.includes(timeStr)) continue;
+-
+-          const slotKey = buildTriggeredSlotKey(inst.id, slotStr);
+-          if (triggeredSlots.has(slotKey)) break;
+-
+-          const freshInst = useAppStore.getState().instances.find((i) => i.id === inst.id);
+-          if (!freshInst) continue;
+-
+-          if (freshInst.isRunning || useAppStore.getState().instanceStarting[inst.id]) {
+-            log.info(
+-              `[调度器] 实例 "${inst.name}" 正在运行，跳过时间槽 ${slotStr} 策略 "${policy.name}"`,
+-            );
+-            triggeredSlots.add(slotKey);
+-            slotsModified = true;
+-            break;
+-          }
+-
+-          log.info(
+-            `[调度器] 准时触发: 时间槽 ${slotStr}, 实例 "${inst.name}", 策略 "${policy.name}"`,
++          this.missedFn?.(
++            freshInst,
++            `到了 ${time}，但正在启动「${starting}」，未运行「${name}」。`,
+           );
++          continue;
++        }
++        if (freshInst.isRunning || instanceStarting[id]) {
++          log.info(`[调度器] 实例 "${name}" 正在运行，跳过时间槽 ${slotStr} 策略 "${policy.name}"`);
++          this.missedFn?.(freshInst, `到了 ${time}，但「${name}」仍在运行，未再次运行。`);
++          continue;
++        }
+ 
+-          triggeredSlots.add(slotKey);
+-          slotsModified = true;
+-
+-          try {
+-            await this.triggerFn(freshInst, policy.name, timeStr);
+-          } catch (err) {
+-            log.error(`[调度器] 触发失败:`, err);
+-          }
+-
+-          // 每个实例每个时间槽只执行第一个匹配策略
+-          break;
++        log.info(`[调度器] 准时触发: 时间槽 ${slotStr}, 实例 "${name}", 策略 "${policy.name}"`);
++        starting = name;
++        try {
++          await this.triggerFn(freshInst, policy.name, time);
++        } catch (err) {
++          log.error(`[调度器] 触发失败:`, err);
+         }
+       }
+ 
+-      if (slotsModified) {
+-        this.setTriggeredSlots(triggeredSlots);
++      const now = minuteStart(new Date());
++      if (starting && now > slot) {
++        this.checkPending = true;
++        for (const passed = new Date(slot.getTime() + 60_000); passed < now; ) {
++          for (const { instance, time } of this.dueAt(passed))
++            if (first(instance.id, formatSlotKey(passed)))
++              this.missedFn?.(
++                instance,
++                `到了 ${time}，但正在启动「${starting}」，未运行「${instance.name}」。`,
++              );
++          passed.setMinutes(passed.getMinutes() + 1);
++        }
+       }
+     } finally {
+       this.checking = false;
 diff --git a/src/services/wsService.ts b/src/services/wsService.ts
 --- a/src/services/wsService.ts
 +++ b/src/services/wsService.ts
@@ -1577,7 +2777,39 @@ diff --git a/src/services/wsService.ts b/src/services/wsService.ts
 diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
 --- a/src/stores/appStore.ts
 +++ b/src/stores/appStore.ts
-@@ -1781,6 +1781,7 @@ export const useAppStore = create<AppState>()(
+@@ -269,6 +269,9 @@ const MAX_RECENTLY_CLOSED = 30;
+ // 任务折叠状态：本端视图与写回共享配置的值分开管理，见 TaskViewStateSync
+ const taskViewSync = new TaskViewStateSync();
+ 
++/** 配置里保存的、主窗口打开的实例 */
++let savedActiveInstanceId: string | undefined;
++
+ export const useAppStore = create<AppState>()(
+   subscribeWithSelector((set, get) => ({
+     // 启动流程完成前禁止落盘，避免空状态覆盖已有配置
+@@ -1554,6 +1557,7 @@ export const useAppStore = create<AppState>()(
+           isRunning: prevRunningByInstance.get(inst.id) ?? false,
+           schedulePolicies: normalizeSchedulePolicies(inst),
+           preActions: migratePreActions(inst),
++          origin: inst.origin,
+         };
+       });
+ 
+@@ -1632,7 +1636,12 @@ export const useAppStore = create<AppState>()(
+ 
+       // 恢复最后激活的实例
+       // ID，如果保存的实例仍存在则使用它，否则回退到第一个实例
+-      const savedActiveId = config.lastActiveInstanceId;
++      // 另一个窗口保存配置后会重新读入，不能跟着切换正在编辑的实例
++      const { activeInstanceId: openedId } = get();
++      savedActiveInstanceId = config.lastActiveInstanceId;
++      const savedActiveId = instances.some((i) => i.id === openedId)
++        ? openedId
++        : savedActiveInstanceId;
+       const activeInstanceId =
+         savedActiveId && instances.some((i) => i.id === savedActiveId)
+           ? savedActiveId
+@@ -1781,6 +1790,7 @@ export const useAppStore = create<AppState>()(
      instanceCurrentTaskId: {},
      instanceTaskStatus: {},
      instanceStarting: {},
@@ -1585,7 +2817,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
  
      setInstanceConnectionStatus: (instanceId, status) => {
        const previousStatus = get().instanceConnectionStatus[instanceId];
-@@ -2111,6 +2112,7 @@ export const useAppStore = create<AppState>()(
+@@ -2111,6 +2121,7 @@ export const useAppStore = create<AppState>()(
  
          return {
            instances: updatedInstances,
@@ -1593,7 +2825,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
            instanceConnectionStatus: connectionStatus,
            instanceResourceLoaded: resourceLoaded,
            instanceTaskStatus: taskStatus,
-@@ -2260,7 +2262,8 @@ export const useAppStore = create<AppState>()(
+@@ -2260,7 +2271,8 @@ export const useAppStore = create<AppState>()(
      // 后端真实 OS/架构（运行时从后端获取，不持久化；用于控制器平台过滤、更新资产匹配等）
      backendOS: '',
      backendArch: '',
@@ -1603,7 +2835,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
  
      // 是否为开机自启动模式
      isAutoStartMode: false,
-@@ -2533,6 +2536,19 @@ export const useAppStore = create<AppState>()(
+@@ -2533,6 +2545,19 @@ export const useAppStore = create<AppState>()(
      // 日志管理
      instanceLogs: {},
  
@@ -1623,7 +2855,25 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
      addLog: (instanceId, log) =>
        set((state) => {
          log = {
-@@ -2860,15 +2876,16 @@ export function captureConfigForDraft(): MxuConfig | null {
+@@ -2696,6 +2721,7 @@ function generateConfig(): MxuConfig {
+       ),
+       schedulePolicies: inst.schedulePolicies,
+       preActions: inst.preActions,
++      origin: inst.origin,
+     })),
+     // WebUI 模式下保留后端原始的外观 & 布局设置，避免覆盖桌面端偏好
+     ...(() => {
+@@ -2757,7 +2783,8 @@ function generateConfig(): MxuConfig {
+     })),
+     interfaceTaskSnapshot: state.projectInterface?.task.map((t) => t.name) || [],
+     newTaskNames: state.newTaskNames,
+-    lastActiveInstanceId: state.activeInstanceId || undefined,
++    // 网页里打开的实例只影响网页自己
++    lastActiveInstanceId: isTauri() ? state.activeInstanceId || undefined : savedActiveInstanceId,
+     // 保存预设初始化标记
+     presetInitialized: state.presetInitialized || undefined,
+   };
+@@ -2860,15 +2887,16 @@ export function captureConfigForDraft(): MxuConfig | null {
   * 取消待执行的防抖保存并立即执行一次保存。
   * 供 beforeunload 等需要确保最新状态落盘的场景使用。
   */
@@ -1644,142 +2894,6 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
 -  saveConfig(state.dataPath, config, projectName);
 +  return saveConfig(state.dataPath, config, projectName);
  }
-diff --git a/src/stores/remoteStore.ts b/src/stores/remoteStore.ts
-new file mode 100644
---- /dev/null
-+++ b/src/stores/remoteStore.ts
-@@ -0,0 +1,131 @@
-+import { invoke } from '@tauri-apps/api/core';
-+import { create } from 'zustand';
-+import { persist } from 'zustand/middleware';
-+import { isTauri } from '@/utils/paths';
-+import { loggers } from '@/utils/logger';
-+import { useAppStore } from './appStore';
-+
-+export interface Machine {
-+  name: string;
-+  host: string;
-+  folder: string;
-+}
-+
-+/** 含义见 src/remote/link.py 的 Link.fresh */
-+interface Link {
-+  state: 'idle' | 'working' | 'connected' | 'failed';
-+  name: string;
-+  text: string;
-+  url: string;
-+  times: number;
-+  note: string;
-+}
-+
-+const IDLE: Link = { state: 'idle', name: '', text: '', url: '', times: 0, note: '' };
-+
-+interface RemoteState {
-+  /** 要控制的电脑的名称，空的是本机 */
-+  target: string;
-+  machines: Machine[];
-+  link: Link;
-+}
-+
-+export const useRemoteStore = create<RemoteState>()(
-+  persist((): RemoteState => ({ target: '', machines: [], link: IDLE }), {
-+    name: 'maadna-remote',
-+    partialize: ({ target }) => ({ target }),
-+  }),
-+);
-+
-+const { getState: get, setState: set } = useRemoteStore;
-+
-+const call = <T>(name: string, asked: object = {}) =>
-+  invoke<T>('remote_call', { call: name, asked });
-+
-+/** 游戏只能在 Windows 上运行，在别的系统上只能控制别的电脑 */
-+export const cannotRunHere = (os: string) => os !== '' && os !== 'windows';
-+
-+/** 没有打开设置等页面时显示的页面 */
-+export const homePage = () =>
-+  isTauri() && (get().target || cannotRunHere(useAppStore.getState().backendOS))
-+    ? 'remote'
-+    : 'main';
-+
-+// 连着的就是所选的电脑，也要重新连接
-+let again = false;
-+
-+async function follow() {
-+  try {
-+    let got: Pick<RemoteState, 'machines' | 'link'>;
-+    for (;;) {
-+      got = await call('state');
-+      const { target } = get();
-+      if (!target) {
-+        got.link = IDLE;
-+        await invoke('remote_close');
-+        break;
-+      }
-+      if (!got.machines.some((m) => m.name === target)) {
-+        set({ target: '' });
-+        const { currentPage, setCurrentPage } = useAppStore.getState();
-+        if (currentPage === 'remote') setCurrentPage(homePage());
-+      } else if (got.link.name === target && !again) {
-+        break;
-+      } else {
-+        again = false;
-+        await call('connect', { name: target });
-+      }
-+    }
-+    const { machines, link } = get();
-+    if (JSON.stringify({ machines, link }) !== JSON.stringify(got)) set(got);
-+  } catch (e) {
-+    if (get().link.state === 'failed') return;
-+    loggers.ui.error('远程控制出错:', e);
-+    set({
-+      link: { ...IDLE, state: 'failed', text: '无法启动远程控制。请重新安装 MaaDNA。' },
-+    });
-+  }
-+}
-+
-+let following: Promise<void> | undefined;
-+
-+/** 读取连接状态。连着的不是所选的电脑时，改连所选的。同时只进行一次，否则会重复连接 */
-+export function refreshRemote() {
-+  following ??= follow().finally(() => {
-+    following = undefined;
-+  });
-+  return following;
-+}
-+
-+function connect(target: string) {
-+  again = true;
-+  set({ target, link: { ...IDLE, state: 'working', text: '正在连接' } });
-+  void refreshRemote();
-+}
-+
-+/** 选择要控制的电脑。已经连着时只回到它的界面，连接失败时重新连接 */
-+export function selectTarget(target: string) {
-+  if (!target) {
-+    set({ target, link: IDLE });
-+    void refreshRemote();
-+  } else if (target !== get().target || get().link.state === 'failed') {
-+    connect(target);
-+  }
-+  useAppStore.getState().setCurrentPage(homePage());
-+}
-+
-+/** 返回要告诉用户的问题，没有问题时是空的 */
-+export async function saveMachine(machine: Machine, old: string) {
-+  const selected = old !== '' && old === get().target;
-+  const { problem, name } = await call<{ problem: string; name: string }>('save', { machine, old });
-+  if (problem) return problem;
-+  // 地址可能也改了，要用新的重新连接
-+  if (selected) connect(name);
-+  await refreshRemote();
-+  return '';
-+}
-+
-+export async function removeMachine(name: string) {
-+  await call('remove', { name });
-+  await refreshRemote();
-+}
 diff --git a/src/stores/types.ts b/src/stores/types.ts
 --- a/src/stores/types.ts
 +++ b/src/stores/types.ts
@@ -1795,8 +2909,8 @@ diff --git a/src/stores/types.ts b/src/stores/types.ts
  
  export type Theme = 'light' | 'dark' | 'system';
  export type Language = 'system' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR';
--export type PageView = 'main' | 'settings' | 'inventory';
-+export type PageView = 'main' | 'settings' | 'inventory' | 'remote';
+-export type PageView = 'main' | 'settings';
++export type PageView = 'main' | 'settings' | 'inventory' | 'schedule' | 'history' | 'tools';
  
  // 定时执行状态信息
  export interface ScheduleExecutionInfo {
@@ -1837,6 +2951,55 @@ diff --git a/src/stores/types.ts b/src/stores/types.ts
    clearLogs: (instanceId: string) => void;
    clearControllerRuntimeState: (instanceId: string) => void;
  
+diff --git a/src/types/config.ts b/src/types/config.ts
+--- a/src/types/config.ts
++++ b/src/types/config.ts
+@@ -1,6 +1,6 @@
+ // MXU 配置文件结构 (mxu.json)
+ 
+-import type { ActionConfig, OptionValue, SavedDeviceInfo } from './interface';
++import type { ActionConfig, InstanceOrigin, OptionValue, SavedDeviceInfo } from './interface';
+ import type { AccentColor, CustomAccent } from '@/themes/types';
+ import type { BuiltinSkinId } from '@/skins/types';
+ 
+@@ -57,6 +57,7 @@ export interface SavedInstance {
+   // 定时执行策略列表
+   schedulePolicies?: SchedulePolicy[];
+   preActions?: ActionConfig[];
++  origin?: InstanceOrigin;
+   /** @deprecated 旧版单前置程序字段，仅用于向后兼容读取 */
+   preAction?: LegacyActionConfig;
+ }
+@@ -188,8 +189,8 @@ export interface MxuConfig {
+ 
+ // 默认窗口大小
+ export const defaultWindowSize: WindowSize = {
+-  width: 1000,
+-  height: 618,
++  width: 1100,
++  height: 700,
+ };
+ 
+ export const defaultScheduledUpdateCheckTime = '08:00';
+diff --git a/src/types/interface.ts b/src/types/interface.ts
+--- a/src/types/interface.ts
++++ b/src/types/interface.ts
+@@ -455,6 +455,15 @@ export interface Instance {
+   // 定时执行策略列表
+   schedulePolicies?: SchedulePolicy[];
+   preActions?: ActionConfig[];
++  origin?: InstanceOrigin;
++}
++
++/** 预设和工具所用的实例。没有时是用户自己的工作流 */
++export interface InstanceOrigin {
++  preset?: string;
++  /** 预设原本的步骤，用来判断用户是否改过 */
++  shipped?: SelectedTask[];
++  tools?: true;
+ }
+ 
+ /** v2.3.0: 预设中的任务配置 */
 diff --git a/src/utils/paths.ts b/src/utils/paths.ts
 --- a/src/utils/paths.ts
 +++ b/src/utils/paths.ts
@@ -1876,3 +3039,67 @@ diff --git a/src/utils/useMaaCallbackLogger.ts b/src/utils/useMaaCallbackLogger.
    const unlistenRef = useRef<(() => void) | null>(null);
    const agentFloodStateRef = useRef<
      Map<
+diff --git a/src/utils/windowUtils.ts b/src/utils/windowUtils.ts
+--- a/src/utils/windowUtils.ts
++++ b/src/utils/windowUtils.ts
+@@ -7,8 +7,8 @@ export { isTauri };
+ const log = loggers.app;
+ 
+ // 最小窗口尺寸（逻辑像素）
+-export const MIN_WINDOW_WIDTH = 800;
+-export const MIN_WINDOW_HEIGHT = 500;
++export const MIN_WINDOW_WIDTH = 900;
++export const MIN_WINDOW_HEIGHT = 600;
+ 
+ // 最大窗口尺寸（逻辑像素）
+ // 多屏/DPI 异常时可能出现离谱的尺寸回传，需在持久化与恢复前拦截
+diff --git a/tests/scheduleService.test.ts b/tests/scheduleService.test.ts
+--- a/tests/scheduleService.test.ts
++++ b/tests/scheduleService.test.ts
+@@ -218,3 +218,46 @@ test('invalid weekday data does not break other schedules', async () => {
+   assert.deepEqual(f.calls, ['daily 12:00']);
+   f.scheduler.stop();
+ });
++
++test('a slot that could not run is reported once with the reason', async () => {
++  const f = fixture();
++  const add = (id: string, time: string) =>
++    f.state.instances.push({
++      ...f.state.instances[0],
++      id,
++      name: id,
++      schedulePolicies: [{ ...f.policy, times: [time] }],
++    });
++  add('b', '12:00');
++  add('c', '12:01');
++  let finish!: () => void;
++  const started = new Promise<void>((resolve) => {
++    finish = resolve;
++  });
++  const missed: string[] = [];
++  f.scheduler.setTriggerCallback(
++    async (instance) => {
++      f.calls.push(instance.id);
++      await started;
++      return true;
++    },
++    (instance, reason) => missed.push(`${instance.id} ${reason}`),
++  );
++  f.scheduler.start(f.wait);
++  await f.tick(0);
++  f.at(2, 5);
++  finish();
++  await setImmediate();
++  await f.scheduler.check();
++  assert.deepEqual(f.calls, ['a']);
++  assert.deepEqual(missed, [
++    'b 到了 12:00，但正在启动「test」，未运行「b」。',
++    'c 到了 12:01，但正在启动「test」，未运行「c」。',
++  ]);
++  f.policy.times = ['12:02'];
++  f.state.instances[0].isRunning = true;
++  await f.scheduler.check();
++  await f.scheduler.check();
++  assert.deepEqual(missed.slice(2), ['a 到了 12:02，但「test」仍在运行，未再次运行。']);
++  f.scheduler.stop();
++});

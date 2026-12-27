@@ -1,0 +1,384 @@
+{
+    "$comment": "打开地图，传送到指定的传送点。每一帧该走哪个节点由 src/nav/teleport.py 决定。",
+    "TeleportMain": {
+        "desc": "传送到指定地点",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "TeleportStart",
+            "[JumpBack]SceneAnyEnterMap"
+        ]
+    },
+    "TeleportStart": {
+        "desc": "已打开「地图」",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InMap"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartTeleport"
+            }
+        },
+        "attach": {
+            "区域": "冰湖城东区",
+            "传送点": "冰湖城外围广场"
+        },
+        "next": [
+            "TeleportLoop"
+        ]
+    },
+    "TeleportLoop": {
+        "desc": "在地图上寻找传送点",
+        "timeout": 20000,
+        "rate_limit": 100,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "TeleportTab",
+            "TeleportList",
+            "TeleportRegion",
+            "TeleportArea",
+            "TeleportBack",
+            "TeleportZoom",
+            "TeleportLook",
+            "TeleportChoose",
+            "TeleportGo",
+            "TeleportStop"
+        ],
+        "on_error": [
+            "TeleportLost"
+        ]
+    },
+    "TeleportTab": {
+        "desc": "切换到「区域地图」",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "tab"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 800,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 10
+    },
+    "TeleportList": {
+        "desc": "打开区域列表",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "list"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 10
+    },
+    "TeleportRegion": {
+        "desc": "展开所在的地区",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "region"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 10
+    },
+    "TeleportArea": {
+        "desc": "选择区域",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "area"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 10
+    },
+    "TeleportBack": {
+        "desc": "返回地图",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "back"
+                }
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 27
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 60
+    },
+    "TeleportZoom": {
+        "desc": "缩小地图",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "zoom"
+                }
+            }
+        },
+        "action": {
+            "type": "Scroll",
+            "param": {
+                "target": [
+                    639,
+                    359,
+                    2,
+                    2
+                ],
+                "dy": -1200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 600,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 10
+    },
+    "TeleportLook": {
+        "desc": "查看传送点",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "look"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 300,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 60
+    },
+    "TeleportChoose": {
+        "desc": "选择重叠图标中的传送点",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "choose"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "TeleportLoop"
+        ],
+        "max_hit": 10
+    },
+    "TeleportGo": {
+        "desc": "传送",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "go"
+                }
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "pre_delay": 0,
+        "post_delay": 300,
+        "next": [
+            "TeleportWait"
+        ],
+        "max_hit": 3
+    },
+    "TeleportWait": {
+        "desc": "等待加载开始。点击后画面会先回到原来的地方",
+        "timeout": 20000,
+        "rate_limit": 300,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "TeleportLoading"
+        ],
+        "on_error": [
+            "TeleportNear",
+            "TeleportIdle"
+        ]
+    },
+    "TeleportNear": {
+        "desc": "传送完成。原来就在附近时没有加载界面",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InWorld"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Teleported"
+            }
+        },
+        "next": []
+    },
+    "TeleportLoading": {
+        "desc": "正在加载",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportLoading"
+            }
+        },
+        "timeout": 90000,
+        "rate_limit": 500,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "TeleportArrived"
+        ],
+        "on_error": [
+            "TeleportStuck"
+        ]
+    },
+    "TeleportArrived": {
+        "desc": "传送完成",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "InWorld"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Teleported"
+            }
+        },
+        "next": []
+    },
+    "TeleportStop": {
+        "desc": "无法继续",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeleportStep",
+                "custom_recognition_param": {
+                    "is": "stop"
+                }
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "TeleportStop"
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": []
+    },
+    "TeleportLost": {
+        "desc": "地图长时间没有进展",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "在地图界面长时间没有进展，任务已停止。请返回大世界后重试"
+        }
+    },
+    "TeleportIdle": {
+        "desc": "点击「传送」后没有开始加载",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "点击「传送」后没有开始加载，任务已停止。请查看游戏画面"
+        }
+    },
+    "TeleportStuck": {
+        "desc": "传送后没有回到大世界",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "Fail"
+            }
+        },
+        "focus": {
+            "Node.Action.Starting": "传送开始后 90 秒内未返回大世界，任务已停止。请查看游戏画面"
+        }
+    }
+}

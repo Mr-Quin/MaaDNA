@@ -23,11 +23,13 @@ def main():
 
     import custom
     from custom.notify import finished
+    from custom.report import refresh
     from steps import Steps, Tasks, record, trace
 
     custom.register(AgentServer, data)
     record.set_up(data)
     trace.set_up(data, next(p for p in PIPELINES if os.path.isdir(p)))
+    refresh(os.path.join(data, 'inventory'))
     AgentServer.add_context_sink(Steps())
     AgentServer.add_tasker_sink(Tasks())
     if not AgentServer.start_up(sys.argv[-1]):

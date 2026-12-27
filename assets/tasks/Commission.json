@@ -2,8 +2,8 @@
     "task": [
         {
             "name": "Commission",
-            "label": "委托",
-            "description": "挑战扼守或探险委托。\n\n技能在「设置 → 任务设置 → 战斗」中配置。",
+            "label": "挑战扼守或探险委托",
+            "description": "挑战扼守或探险委托。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "CommissionMain",
             "group": ["Mission"],
             "option": ["CommissionMode", "CommissionElement", "CommissionCount", "RunLimit"]

@@ -1,4 +1,4 @@
-from custom import assist, claim, collect, farm, forge, inventory, mission, notify, play, report, screen, session, unlock
+from custom import assist, claim, collect, farm, forge, inventory, mission, notify, play, report, screen, session, teleport, unlock
 
 
 def register(server, data):
@@ -53,6 +53,11 @@ def register(server, data):
     server.register_custom_action('StartUnlock', unlock.StartUnlock(data))
     server.register_custom_action('Unlocked', unlock.Unlocked())
     server.register_custom_action('UnlockDone', unlock.UnlockDone())
+    server.register_custom_recognition('TeleportStep', collect.ScanStep(teleport.ROUTE))
+    server.register_custom_recognition('TeleportLoading', teleport.TeleportLoading())
+    server.register_custom_action('StartTeleport', teleport.StartTeleport())
+    server.register_custom_action('Teleported', teleport.Teleported())
+    server.register_custom_action('TeleportStop', teleport.TeleportStop())
     server.register_custom_action('Advise', report.Advise(data))
     server.register_custom_recognition('WedgeStep', collect.ScanStep(collect.WEDGES))
     server.register_custom_action('StartWedges', collect.StartScan(collect.WEDGES, data))

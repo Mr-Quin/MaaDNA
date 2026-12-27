@@ -69,7 +69,7 @@ class TestNotice(CustomAction):
         if record.last:
             record.last['test'] = True
         if not record.address:
-            why = '请先在「设置 → 任务设置 → 通知」中填写通知地址'
+            why = '请先在「设置 → 通知」中填写通知地址'
         else:
             why = send(record.address, 'MaaDNA', '这是一条测试通知')
         say(context, f'测试通知发送失败：{why}' if why else '测试通知已发送，请在接收通知的设备上查看')

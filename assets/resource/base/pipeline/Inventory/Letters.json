@@ -1,7 +1,7 @@
 {
     "$comment": "在商店的「委托密函」页读清单、买密函。每一帧该走哪个节点由 src/inventory/errand.py 决定。",
     "InventoryMain": {
-        "desc": "更新持有清单",
+        "desc": "更新密函清单",
         "next": [
             "[JumpBack]PopupAntiCheat",
             "InventoryStart",

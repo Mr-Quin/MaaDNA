@@ -12,6 +12,9 @@ from pathlib import Path
 ASSETS = Path(__file__).resolve().parent.parent / 'assets'
 BASE = ASSETS / 'resource' / 'base'
 REGISTER = ASSETS.parent / 'agent' / 'custom' / '__init__.py'
+JOBS = ASSETS.parent / 'tools' / 'mxu' / 'ui' / 'jobs.ts'
+# 预设会带到每台电脑上，不能运行某个人的程序，也不能有本机路径和网址
+PERSONAL = re.compile(r'__MXU_|[A-Za-z]:[\\/]|\.exe\b|https?:', re.I)
 LINKS = ('next', 'on_error')
 GUARD = '[JumpBack]PopupAntiCheat'
 SPENDING = re.compile('购买|兑换|充值|签约|铸造确认|开始铸造|加速|追忆|根源|^\\^?解锁')
@@ -163,12 +166,19 @@ def check_interface(nodes, problems):
                 problems.append(f'入口 {task["entry"]} 的 desc 要和任务名「{task["label"]}」一样，运行记录用它命名')
         for preset in f.get('preset', []):
             problems += [f'预设 {preset["name"]} 引用了不存在的任务 {t["name"]}' for t in preset['task'] if t['name'] not in tasks]
+        problems += [
+            f'预设 {preset["name"]} 含有只属于某台电脑的内容' for preset in f.get('preset', []) if PERSONAL.search(json.dumps(preset))
+        ]
         # setting 分区和任务一样用 option 列出名字，option 本身的定义是字典
         for used in [*walk(f, 'option'), *walk(f, 'global_option')]:
             if isinstance(used, list):
                 problems += [f'引用了不存在的选项 {o}' for o in used if o not in options]
         for override in walk(f, 'pipeline_override'):
             problems += [f'选项覆盖了不存在的节点 {n}' for n in override if n not in nodes]
+    listed = set(re.findall(r'^  (\w+): \{', JOBS.read_text('utf-8').split('JOBS', 1)[1], re.M))
+    listed = {name for name in listed if not name.startswith('__MXU_')}
+    problems += [f'任务 {name} 没有写在 jobs.ts 中' for name in sorted(tasks - listed)]
+    problems += [f'jobs.ts 中的 {name} 不是任务' for name in sorted(listed - tasks)]
     check_inputs(options, nodes, problems)
     for name, option in options.items():
         cases = [c['name'] for c in option.get('cases', [])]

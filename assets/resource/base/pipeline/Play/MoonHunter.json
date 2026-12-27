@@ -1,7 +1,7 @@
 {
     "$comment": "狩月人之阶。认界面和点按钮在这里，走位和战斗在 src/play/moon_hunter.py。",
     "MoonHunterMain": {
-        "desc": "自动狩月人",
+        "desc": "挑战狩月人之阶",
         "action": {
             "type": "Custom",
             "param": {
