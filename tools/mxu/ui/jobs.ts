@@ -32,7 +32,7 @@ export const JOBS: Record<string, Job> = {
     manual: true,
     leaves: true,
     uses: () => ['密函'],
-    results: { no_mission: '没有合适的委托', no_letters: '密函已用完' },
+    results: { no_mission: '没有合适的委托', no_letters: '没有可用的密函' },
   },
   Farm: {
     fights: true,
