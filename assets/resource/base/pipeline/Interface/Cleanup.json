@@ -9,7 +9,6 @@
             "[JumpBack]AbortReward",
             "[JumpBack]AbortQuitRun",
             "[JumpBack]AbortMenuExit",
-            "[JumpBack]AbortTheatreLeave",
             "[JumpBack]AbortMoonHunterLeave",
             "[JumpBack]PopupGotItems",
             "[JumpBack]PopupBlankClose",
@@ -24,6 +23,7 @@
             "[JumpBack]__SceneTitle",
             "[JumpBack]__SceneLogin",
             "__SceneLoginNeeded",
+            "[JumpBack]__SceneLeaveChallenge",
             "[JumpBack]__SceneCloseMenu",
             "[JumpBack]__SceneBoot",
             "[JumpBack]__SceneLoading",
@@ -81,8 +81,10 @@
             "type": "Click",
             "param": { "target": [1183, 650] }
         },
-        "post_delay": 1500,
-        "next": ["[JumpBack]PopupAntiCheat", "AbortExitConfirm", "AbortNoConfirm"],
+        "post_delay": 500,
+        "timeout": 4000,
+        "next": ["[JumpBack]PopupAntiCheat", "AbortExitConfirm"],
+        "on_error": ["AbortNoConfirm"],
         "max_hit": 5
     },
     "AbortExitConfirm": {
@@ -95,30 +97,6 @@
         "post_delay": 3000
     },
     "AbortNoConfirm": { "desc": "没有出现确认弹窗" },
-    "AbortTheatreLeave": {
-        "desc": "在沉浸式戏剧的结算页点击「返回」",
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    {
-                        "recognition": "OCR",
-                        "expected": ["^挑战完成$"],
-                        "roi": [820, 25, 150, 50]
-                    },
-                    {
-                        "recognition": "OCR",
-                        "expected": ["^返回$"],
-                        "roi": [880, 650, 390, 50]
-                    }
-                ],
-                "box_index": 1
-            }
-        },
-        "action": { "type": "Click" },
-        "post_delay": 2000,
-        "max_hit": 5
-    },
     "AbortMoonHunterLeave": {
         "desc": "在狩月人的结算页点击「退出」",
         "recognition": {

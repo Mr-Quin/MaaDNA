@@ -300,6 +300,13 @@ def detect_exit_confirm(scr, atlas):
         return 'exit_confirm', {'cancel': scr.first(T.CANCEL), 'confirm': (scr.find(T.CONFIRM) or [None])[-1]}
 
 
+# 这一页按 Esc 没有反应，只能点「返回」。底栏的「Esc 返回」在它下面，不算
+@graph.detector(15)
+def detect_challenge_result(scr, atlas):
+    if scr.find(T.CHALLENGE_OVER, (0.64, 0.03, 0.76, 0.11)):
+        return 'challenge_result', {'back': scr.first(T.BACK, (0.68, 0.9, 1, 0.955), exact=True)}
+
+
 @graph.detector(20)
 def detect_result(scr, atlas):
     if scr.find(T.RESULT) and scr.has_any(T.RESULT_BUTTONS):

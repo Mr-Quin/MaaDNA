@@ -18,6 +18,7 @@
             "[JumpBack]__SceneLoginAsk",
             "[JumpBack]__SceneLoginWait",
             "__SceneLoginNeeded",
+            "[JumpBack]__SceneLeaveChallenge",
             "[JumpBack]__SceneCloseMenu",
             "[JumpBack]__SceneBoot",
             "[JumpBack]__SceneLoading",
@@ -44,6 +45,7 @@
             "[JumpBack]__SceneLoginAsk",
             "[JumpBack]__SceneLoginWait",
             "__SceneLoginNeeded",
+            "[JumpBack]__SceneLeaveChallenge",
             "[JumpBack]__SceneCloseMenu",
             "[JumpBack]__SceneBoot",
             "[JumpBack]__SceneLoading",
@@ -208,6 +210,22 @@
             "param": { "custom_action": "Fail" }
         },
         "focus": { "Node.Recognition.Succeeded": "游戏尚未登录，任务已停止。请手动登录游戏，然后重新运行任务" }
+    },
+    "__SceneLeaveChallenge": {
+        "desc": "在沉浸式戏剧的结算页点击「返回」。这一页按 Esc 没有反应",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": {
+                    "is": ["challenge_result"],
+                    "button": true
+                }
+            }
+        },
+        "action": { "type": "Click" },
+        "post_delay": 2000,
+        "max_hit": 5
     },
     "__SceneCloseMenu": {
         "desc": "按 Esc 关闭当前界面",

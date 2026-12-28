@@ -24,7 +24,7 @@ from src.session import view
 
 ATLAS = screens.load_atlas()
 # 这些信息是要点的那个字
-TARGETS = ('enter', 'confirm')
+TARGETS = ('enter', 'confirm', 'back')
 
 
 # 左上角返回标记右边的界面标题

@@ -464,11 +464,18 @@ class CleanupTest(unittest.TestCase):
 
     def test_the_theatre_when_the_exit_asks_first(self):
         asks = {
-            'pause': (*THEATRE['pause'][:2], {around(1183, 650): 'sure'}),
-            'sure': (shot('reset_confirm.png'), None, {around(772, 417): 'over'}),
+            'pause': (*THEATRE['pause'][:2], {around(1183, 650): 'fading'}),
+            # 弹窗是慢慢出来的，刚点完还读不到字
+            'fading': (*drawn(33), {'wait': 'sure'}),
+            'sure': (shot('reset_confirm.png'), None, {around(772, 417): 'over', around(512, 417): 'pause'}),
         }
         self.assertTrue(self.clean('stage', THEATRE, asks), self.said)
-        self.home('stage', 'pause', 'sure', 'over', 'lineup')
+        self.home('stage', 'pause', 'fading', 'sure', 'over', 'lineup')
+
+    def test_the_theatre_when_the_question_is_already_open(self):
+        sure = {'sure': (*RUN['ask'][:2], {around(772, 417): 'over'})}
+        self.assertTrue(self.clean('sure', THEATRE, sure), self.said)
+        self.home('sure', 'over', 'lineup')
 
     def test_a_question_left_open_is_cancelled(self):
         restart = {'restart': (shot('theatre_restart_confirm.png'), None, {around(772, 417): 'stage', around(512, 417): 'pause'})}

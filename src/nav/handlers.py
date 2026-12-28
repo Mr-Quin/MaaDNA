@@ -59,6 +59,15 @@ def on_result(nav, scr, info):
     return False
 
 
+@graph.handler('challenge_result')
+def on_challenge_result(nav, scr, info):
+    if not info['back']:
+        return None
+    nav.log('  退出挑战结算页')
+    nav.click(info['back'])
+    return False
+
+
 @graph.handler('exit_confirm')
 def on_exit_confirm(nav, scr, info):
     if nav.state.get('giving_up') and nav.state.get('no_reward_seen') and info['confirm']:

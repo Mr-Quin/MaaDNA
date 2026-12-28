@@ -30,6 +30,8 @@ EXIT_CONFIRM = '是否结束当前任务'
 CANCEL = '取消'
 RESULT = '委托完成'
 RESULT_BUTTONS = ('再次进行', '退出委托')
+# 沉浸式戏剧的结算页
+CHALLENGE_OVER, BACK = '挑战完成', '返回'
 RETREAT = '撤离'
 CONTINUE = '继续挑战'
 AUTO_RUNNING = '轮次中'

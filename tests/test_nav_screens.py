@@ -270,6 +270,13 @@ class TestKeptImages(unittest.TestCase):
         _, (screen, info) = read(IMAGES + 'start_screen_explore_attr.png')
         self.assertEqual((screen, info.get('element')), ('start', '水'))
 
+    def test_the_theatre_result_has_a_way_back(self):
+        for name in ('theatre_result_fail.png', 'theatre_result_win.png'):
+            with self.subTest(name):
+                _, (screen, info) = read(IMAGES + name)
+                self.assertEqual(screen, 'challenge_result')
+                self.assertAlmostEqual(info['back']['y'], 0.936, delta=0.01)
+
     def test_a_run_with_rewards_is_not_one_without(self):
         _, (screen, info) = read(IMAGES + 'esc_menu.png')
         self.assertEqual((screen, info['nothing_earned']), ('dungeon_menu', False))
