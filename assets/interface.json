@@ -58,6 +58,7 @@
         "tasks/Runs.json",
         "tasks/Letters.json",
         "tasks/Farm.json",
+        "tasks/Goal.json",
         "tasks/Nightbook.json",
         "tasks/Commission.json",
         "tasks/Theatre.json",

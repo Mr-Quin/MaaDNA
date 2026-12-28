@@ -41,12 +41,12 @@ class Desk:
         self.clock = FrameClock()
         self.start(None)
 
-    def start(self, store, brief=False, **options):
-        """options 交给 job。brief 是只看几个，不报进度。"""
+    def start(self, store, brief=False, then=None, **options):
+        """options 交给 job。brief 是只看几个，不报进度。then(context, job) 在顺利结束时代替平时的结果说明。"""
         # 沿用上一次的时钟，第一帧会像是等了很久
         self.clock = FrameClock()
         self.job, self.store, self.said = store and self.new_job(now=self.clock.now, **options), store, set()
-        self.brief = brief
+        self.brief, self.then = brief, then
         self.known = store.names() if store else set()
         # 同一帧里各个节点都要问一遍，只读一次
         self.frame, self.page = None, None

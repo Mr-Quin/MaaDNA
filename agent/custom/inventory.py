@@ -176,11 +176,14 @@ class LettersDone(CustomAction):
 
     @reported
     def run(self, context, argv):
-        errand = desk.job
+        errand, then = desk.job, desk.then
         desk.start(None)
         context.tasker.clear_cache()
         if errand.problem:
             raise Failed(f'{errand.problem}。任务已停止，请在游戏中确认')
+        if then:
+            then(context, errand)
+            return True
         kinds = '、'.join(LABELS[section] for section in errand.found)
         for name in errand.unfound:
             say(context, f'在{kinds}密函中没有找到未满级的「{name}」，已跳过')

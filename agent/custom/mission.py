@@ -154,7 +154,7 @@ class PlayLetters(PlayMission):
         session.letter_rank = self.order(session, use, names)
         columns = [settings.get('密函')]
         if use == ONLY:
-            session.letter_only = lambda name: None if (n := letter_among(name, names)) is None else n >= 0
+            session.letter_only = only(names)
             # 有合适委托的那一栏里不一定有指定的密函，要逐栏看
             columns = list(T.LETTER_COLUMNS) if columns == [ANY_COLUMN] else columns
         done, waited = 0, False
@@ -171,12 +171,7 @@ class PlayLetters(PlayMission):
                 say(session.context, f'{played.note}。任务结束，共挑战 {done} 局')
                 result(session.context, 'no_mission' if played.letters_left else 'no_letters')
                 return True
-            until = time.time() + until_refresh()
-            say(session.context, f'{played.note}。将在 {time.strftime("%H:%M", time.localtime(until))} 再次检查')
-            session.nav.go(World())
-            progress(session.context, [(done, most, '局')], until)
-            session.dev.sleep(until - time.time())
-            progress(session.context, [(done, most, '局')])
+            wait_for_refresh(session, played.note, done, most)
             waited = True
         return True
 
@@ -211,9 +206,23 @@ class PlayLetters(PlayMission):
         return None
 
 
+def only(names):
+    """只能用这些密函。认不出是哪一种的返回 None。"""
+    return lambda name: None if (n := letter_among(name, names)) is None else n >= 0
+
+
 def until_refresh(now=None):
     """到下一次整点刷新还有多少秒。多等一分钟，避开刚刷新时的提示。"""
     return 3660 - (time.time() if now is None else now) % 3600
+
+
+def wait_for_refresh(session, note, done, most):
+    until = time.time() + until_refresh()
+    say(session.context, f'{note}。将在 {time.strftime("%H:%M", time.localtime(until))} 再次检查')
+    session.nav.go(World())
+    progress(session.context, [(done, most, '局')], until)
+    session.dev.sleep(until - time.time())
+    progress(session.context, [(done, most, '局')])
 
 
 class Session:

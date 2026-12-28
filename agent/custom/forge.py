@@ -140,9 +140,12 @@ class WeaponMade(CustomAction):
 class MakingDone(CustomAction):
     @reported
     def run(self, context, argv):
-        smith = bench.job
+        smith, then = bench.job, bench.then
         bench.start(None)
         context.tasker.clear_cache()
+        if then and not smith.problem:
+            then(context, smith)
+            return True
         for line in outcome(smith):
             say(context, line)
         if smith.problem:

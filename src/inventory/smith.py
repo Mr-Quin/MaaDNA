@@ -111,6 +111,11 @@ class Smith(Survey):
         return len(self.made) >= self.most
 
     @property
+    def room(self):
+        """最多为几把武器准备共用材料。"""
+        return self.most
+
+    @property
     def finished(self):
         if self.starts is not None:
             return self.starts.keys() <= self.batches.keys()
@@ -270,7 +275,7 @@ class Smith(Survey):
                     plan.add(recipe(real))
         planned = 0
         for real, row in self.targets():
-            if planned >= self.most:
+            if planned >= self.room:
                 break
             before = dict(plan.orders)
             if lacks := plan.add(recipe(real)):

@@ -1,0 +1,288 @@
+{
+    "$comment": "获取角色和武器：先铸造或解锁已经集齐的，再买密函、打关卡，每打完一局重新核对。先做哪一步由 src/inventory/pursuit.py 决定。",
+    "GoalMain": {
+        "desc": "获取角色和武器",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CheckGoal",
+                "custom_action_param": { "nodes": ["GoalStart"] }
+            }
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]__MissionLeaveTitle",
+            "[JumpBack]__MissionUnread",
+            "[JumpBack]GoalClaim",
+            "[JumpBack]GoalRoster",
+            "[JumpBack]GoalLetters",
+            "GoalStart"
+        ]
+    },
+    "GoalClaim": {
+        "desc": "领取已完成的铸造",
+        "enabled": false,
+        "max_hit": 1,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ForgeMakeClaim",
+            "GoalClaimed",
+            "[JumpBack]SceneAnyEnterForge"
+        ]
+    },
+    "GoalClaimed": {
+        "desc": "已完成的铸造均已领取",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InForge"] }
+        }
+    },
+    "GoalRoster": {
+        "desc": "更新角色和武器清单",
+        "max_hit": 1,
+        "next": ["RosterMain"]
+    },
+    "GoalLetters": {
+        "desc": "更新密函清单",
+        "max_hit": 1,
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "LettersUnlisted" }
+        },
+        "next": ["InventoryMain"]
+    },
+    "GoalStart": {
+        "desc": "选择目标",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "StartGoal" }
+        },
+        "attach": {
+            "执行": false,
+            "指定": false,
+            "名称": "",
+            "角色": false,
+            "武器": false,
+            "最多完成": "1",
+            "最多局数": "5",
+            "每局轮次": "10",
+            "最多使用线索": "200",
+            "保留线索": "0",
+            "没有委托时": "结束任务"
+        },
+        "next": ["GoalLoop"]
+    },
+    "GoalLoop": {
+        "desc": "选择下一步",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]GoalForge",
+            "[JumpBack]GoalLoadout",
+            "[JumpBack]GoalBuy",
+            "GoalPlay",
+            "GoalWait",
+            "GoalFinish"
+        ]
+    },
+    "GoalForge": {
+        "desc": "核对并铸造武器",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "GoalStep", "custom_recognition_param": {"is": "forge"} }
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "[JumpBack]PopupBlankClose",
+            "[JumpBack]PopupGotItems",
+            "[JumpBack]ForgeMakeClaim",
+            "GoalForgeStart",
+            "[JumpBack]SceneAnyEnterForge"
+        ]
+    },
+    "GoalForgeStart": {
+        "desc": "已打开铸造列表",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InForge"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartGoalForge",
+                "custom_action_param": {
+                    "reset": [
+                        "ForgeMakeAdjust",
+                        "ForgeMakeCancel",
+                        "ForgeMakeClaim",
+                        "ForgeMakeClose",
+                        "ForgeMakeOpen",
+                        "ForgeMakeScroll",
+                        "ForgeMakeTab",
+                        "ForgeMakeTop",
+                        "PopupBlankClose",
+                        "PopupGotItems",
+                        "PopupLettersRefreshed",
+                        "PopupSplash",
+                        "__ForgeMenu",
+                        "__ForgeOpen",
+                        "__SceneBoot",
+                        "__SceneCloseMainMenu",
+                        "__SceneCloseMenu",
+                        "__SceneCloseWindow",
+                        "__SceneLeaveChallenge",
+                        "__SceneLeaveRun",
+                        "__SceneLoading",
+                        "__SceneLogin",
+                        "__SceneLoginAsk",
+                        "__SceneLoginWait",
+                        "__SceneOpenMainMenu",
+                        "__SceneStuck",
+                        "__SceneTitle"
+                    ]
+                }
+            }
+        },
+        "next": ["ForgeMakeLoop"]
+    },
+    "GoalLoadout": {
+        "desc": "核对并解锁角色",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "GoalStep", "custom_recognition_param": {"is": "loadout"} }
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "GoalLoadoutStart", "[JumpBack]SceneAnyEnterLoadout"]
+    },
+    "GoalLoadoutStart": {
+        "desc": "已打开「整备」",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InLoadout"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartGoalLoadout",
+                "custom_action_param": {
+                    "reset": [
+                        "PopupBlankClose",
+                        "PopupGotItems",
+                        "PopupLettersRefreshed",
+                        "PopupSplash",
+                        "UnlockBack",
+                        "UnlockNode",
+                        "UnlockPick",
+                        "UnlockPortrait",
+                        "UnlockScroll",
+                        "UnlockSource",
+                        "UnlockStats",
+                        "UnlockTop",
+                        "__LoadoutMenu",
+                        "__LoadoutOpen",
+                        "__SceneBoot",
+                        "__SceneCloseMainMenu",
+                        "__SceneCloseMenu",
+                        "__SceneCloseWindow",
+                        "__SceneLeaveChallenge",
+                        "__SceneLeaveRun",
+                        "__SceneLoading",
+                        "__SceneLogin",
+                        "__SceneLoginAsk",
+                        "__SceneLoginWait",
+                        "__SceneOpenMainMenu",
+                        "__SceneStuck",
+                        "__SceneTitle"
+                    ]
+                }
+            }
+        },
+        "next": ["UnlockLoop"]
+    },
+    "GoalBuy": {
+        "desc": "补充密函",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "GoalStep", "custom_recognition_param": {"is": "buy"} }
+        },
+        "next": ["[JumpBack]PopupAntiCheat", "GoalBuyStart", "[JumpBack]SceneAnyEnterLetterShop"]
+    },
+    "GoalBuyStart": {
+        "desc": "已打开密函列表",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InLetterShop"] }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StartGoalBuy",
+                "custom_action_param": {
+                    "reset": [
+                        "PopupBlankClose",
+                        "PopupLettersRefreshed",
+                        "PopupSplash",
+                        "__SceneBoot",
+                        "__SceneCloseMainMenu",
+                        "__SceneCloseMenu",
+                        "__SceneCloseWindow",
+                        "__SceneLeaveChallenge",
+                        "__SceneLeaveRun",
+                        "__SceneLoading",
+                        "__SceneLogin",
+                        "__SceneLoginAsk",
+                        "__SceneLoginWait",
+                        "__SceneOpenMainMenu",
+                        "__SceneStuck",
+                        "__SceneTitle",
+                        "__ShopMenu",
+                        "__ShopOpen",
+                        "__ShopOpenLetters"
+                    ]
+                }
+            }
+        },
+        "next": ["LettersLoop"]
+    },
+    "GoalPlay": {
+        "desc": "挑战一局",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "GoalStep", "custom_recognition_param": {"is": "play"} }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "PlayGoal" }
+        },
+        "attach": {
+            "来源": "委托密函",
+            "密函委托": "任意"
+        },
+        "next": ["GoalLoop"]
+    },
+    "GoalWait": {
+        "desc": "等待委托刷新",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "GoalStep", "custom_recognition_param": {"is": "wait"} }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "WaitGoal" }
+        },
+        "next": ["GoalLoop"]
+    },
+    "GoalFinish": {
+        "desc": "获取结束",
+        "recognition": {
+            "type": "Custom",
+            "param": { "custom_recognition": "GoalStep", "custom_recognition_param": {"is": "finish"} }
+        },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "GoalDone" }
+        }
+    }
+}

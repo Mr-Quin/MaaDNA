@@ -108,6 +108,8 @@ class Errand:
         self.settle, self.clicks, self.opened, self.waiting = SETTLE, 0, 0, False
         # 演练过的订单；还没找到的名称
         self.rehearsed, self.unfound = [], list(names)
+        # 要买的现在各有几张，没读出来的是 None
+        self.held = {}
         # 找到了但是不用买的，和原因
         self.skipped = []
         # 有想买但是线索不够的；有没能弄清要不要买的
@@ -263,6 +265,7 @@ class Errand:
             self.found[SECTIONS[todo.tab]][offer.name] = facts
         elif order := next((o for o in todo.orders if han(o.name) == han(offer.name)), None):
             todo.orders.remove(order)
+            self.held[order.name] = offer.held
             self.unfound = [n for n in self.unfound if n != order.name]
             self.passes = [p for p in self.passes if p is todo or [o.name for o in p.orders] != [order.name]]
             self.count = min(order.count, self.allowed(offer))
@@ -295,7 +298,7 @@ class Errand:
 
     def checked(self, offer):
         self.bought.append((self.order.section, self.order.name, self.count, offer.held))
-        self.clues, self.offer = offer.most * L.PRICE, offer
+        self.clues, self.offer, self.held[self.order.name] = offer.most * L.PRICE, offer, offer.held
         self.order, self.paid_from, self.others = None, None, []
 
     def next_pass(self):

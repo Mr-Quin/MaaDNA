@@ -1,4 +1,4 @@
-from custom import assist, claim, collect, farm, forge, inventory, mission, notify, play, report, screen, session, teleport, unlock
+from custom import assist, claim, collect, farm, forge, goal, inventory, mission, notify, play, report, screen, session, teleport, unlock
 
 
 def register(server, data):
@@ -28,6 +28,16 @@ def register(server, data):
     server.register_custom_action('StartFarmCheck', farm.StartFarmCheck())
     server.register_custom_action('PlayFarm', farm.PlayFarm(data))
     server.register_custom_action('FarmDone', farm.FarmDone())
+    server.register_custom_action('CheckGoal', goal.CheckGoal())
+    server.register_custom_recognition('LettersUnlisted', goal.LettersUnlisted(data))
+    server.register_custom_action('StartGoal', goal.StartGoal(data))
+    server.register_custom_recognition('GoalStep', goal.GoalStep())
+    server.register_custom_action('StartGoalForge', goal.StartGoalForge())
+    server.register_custom_action('StartGoalLoadout', goal.StartGoalLoadout())
+    server.register_custom_action('StartGoalBuy', goal.StartGoalBuy())
+    server.register_custom_action('PlayGoal', goal.PlayGoal(data))
+    server.register_custom_action('WaitGoal', goal.WaitGoal(data))
+    server.register_custom_action('GoalDone', goal.GoalDone())
     server.register_custom_recognition('Mark', play.Mark())
     server.register_custom_recognition('TheatreResult', play.TheatreResult())
     server.register_custom_recognition('Enough', play.Enough())

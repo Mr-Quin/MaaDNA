@@ -40,6 +40,25 @@ export const JOBS: Record<string, Job> = {
     leaves: true,
     results: { nothing: '没有需要刷取的魔之楔' },
   },
+  Goal: {
+    fights: true,
+    manual: true,
+    leaves: true,
+    uses: (v) =>
+      v.pick('GoalMode') === '直接执行'
+        ? ['线索', '密函', '材料', '设计稿', '铜币', '思绪片段']
+        : [],
+    abortable: (v) => v.pick('GoalMode') === '只列出计划',
+    results: {
+      nothing: '没有需要获取的目标',
+      waiting: '材料或武器制作中',
+      limit: '已达局数上限，未获得',
+      short: '线索不足或已限购',
+      no_mission: '没有合适的委托',
+      stuck: '目标无法继续',
+      plan: '已列出计划',
+    },
+  },
   Nightbook: { fights: true, manual: true, leaves: true },
   Commission: { fights: true, manual: true, leaves: true },
   Theatre: { first: true, fights: true, leaves: true },

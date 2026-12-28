@@ -48,9 +48,12 @@ class Unlocked(CustomAction):
 class UnlockDone(CustomAction):
     @reported
     def run(self, context, argv):
-        job = DESK.job
+        job, then = DESK.job, DESK.then
         DESK.start(None)
         context.tasker.clear_cache()
+        if then and not job.problem:
+            then(context, job)
+            return True
         for line in outcome(job):
             say(context, line)
         if job.problem:

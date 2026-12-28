@@ -14,7 +14,7 @@ ASSETS = Path(__file__).resolve().parent.parent / 'assets'
 BASE = ASSETS / 'resource' / 'base'
 REGISTER = ASSETS.parent / 'agent' / 'custom' / '__init__.py'
 # agent 里报告结果的文件各属于哪个任务，见 agent/custom/message.py 的 result()
-REPORTERS = {'mission': 'Letters', 'farm': 'Farm', 'inventory': 'LetterBuy', 'forge': 'ForgeMake', 'unlock': 'Unlock'}
+REPORTERS = {'mission': 'Letters', 'farm': 'Farm', 'goal': 'Goal', 'inventory': 'LetterBuy', 'forge': 'ForgeMake', 'unlock': 'Unlock'}
 # 每个任务都有的结果，不能用作某个任务自己的
 OUTCOMES = {'done', 'failed', 'skipped', 'aborted', 'blocked', 'stopped'}
 JOBS = ASSETS.parent / 'tools' / 'mxu' / 'ui' / 'jobs.ts'
@@ -35,7 +35,7 @@ PAY_STEPS = {'pay', 'start', 'recall', 'unlock'}
 INPUTS = ('Click', 'LongPress', 'Swipe', 'MultiSwipe', 'ClickKey', 'LongPressKey', 'InputText', 'Scroll', 'KeyDown', 'KeyUp', 'TouchDown')
 KEYS = ('ClickKey', 'LongPressKey', 'KeyDown', 'InputText')
 # 会进入关卡的动作。用到它们的任务中止以后还留在关卡中
-ENTERS = {'PlayMission', 'PlayLetters', 'PlayFarm', 'PlayTheatre', 'PlayMoonHunter', 'ReelIn'}
+ENTERS = {'PlayMission', 'PlayLetters', 'PlayFarm', 'PlayGoal', 'PlayTheatre', 'PlayMoonHunter', 'ReelIn'}
 
 
 def many(value):

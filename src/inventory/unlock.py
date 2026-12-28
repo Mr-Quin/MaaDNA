@@ -14,6 +14,7 @@ import numpy as np
 
 from src.inventory import roster
 from src.inventory.errand import TRIES, Wrong
+from src.inventory.match import near
 
 CENTER = (0.5, 0.5)
 TITLE = (0.04, 0, 0.1, 0.05)
@@ -192,10 +193,14 @@ def same_faces(a, b):
 
 
 class Unlock:
-    """kinds 里有 STATS 时解锁追忆，有 SOURCE 时解锁溯源。rehearse 时只看材料够不够，不点解锁。"""
+    """kinds 里有 STATS 时解锁追忆，有 SOURCE 时解锁溯源。rehearse 时只看材料够不够，不点解锁。
 
-    def __init__(self, kinds=(STATS, SOURCE), rehearse=True, now=time.monotonic):
+    给了 names 时只看这些角色。追忆和溯源合计最多解锁 most 项，不写就不限制。
+    """
+
+    def __init__(self, kinds=(STATS, SOURCE), rehearse=True, now=time.monotonic, names=(), most=None):
         self.kinds, self.rehearse, self.now, self.problem = kinds, rehearse, now, None
+        self.names, self.most = names, most
         self.top, self.before, self.still, self.moved = False, None, 0, False
         self.view, self.since = None, 0
         # 这一屏里看过的头像的高度；看过的角色
@@ -225,6 +230,10 @@ class Unlock:
             self.problem = str(e)
             return 'stop', CENTER
 
+    @property
+    def full(self):
+        return self.most is not None and len(self.recalled) + len(self.grown) >= self.most
+
     def waited(self):
         return self.now() - self.at
 
@@ -246,6 +255,8 @@ class Unlock:
             return self.late()
         if self.next:
             return self.open_node(page)
+        if self.full:
+            return 'finish', CENTER
         if page.tab != STATS:
             return self.click('stats', (TAB_X, TABS[STATS]))
         if self.name:
@@ -367,7 +378,8 @@ class Unlock:
             self.clicks = self.clicks + 1 if again else 1
         elif step == 'look':
             self.tried.append(self.face)
-            self.face, self.name = None, None if page.name in self.seen else page.name
+            asked = not self.names or any(near(page.name, name) for name in self.names)
+            self.face, self.name = None, page.name if asked and page.name not in self.seen else None
             self.seen.add(page.name)
             self.sourced = False
         elif step == 'source' and not self.next:
@@ -386,7 +398,7 @@ class Unlock:
             if step == 'unlocked':
                 self.grown.append((self.name, self.next))
                 self.paid_last, self.tried = self.paid, []
-            self.paid, self.next = None, self.next + 1
+            self.paid, self.next = None, TOP + 1 if self.full else self.next + 1
         elif step == 'spare':
             self.spare(page)
         elif step == 'back':
@@ -407,7 +419,8 @@ class Unlock:
             return
         have, need = page.panel.costs[0]
         for number in range(self.next, min(TOP, self.next + have // need - 1) + 1):
-            self.grown.append((self.name, number))
+            if not self.full:
+                self.grown.append((self.name, number))
         self.next = TOP + 1
 
 
