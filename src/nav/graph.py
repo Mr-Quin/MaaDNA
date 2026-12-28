@@ -59,14 +59,6 @@ class NotOffered(NavError):
         )
 
 
-class WrongMission(NavError):
-    """那一行存在，但进去是另一种委托。"""
-
-    def __init__(self, found, wanted):
-        self.found, self.wanted = found, wanted
-        super().__init__('当前关卡为「%s」，与目标关卡「%s」不符' % (found, wanted))
-
-
 def detector(order):
     def register(fn):
         DETECTORS.append((order, fn))

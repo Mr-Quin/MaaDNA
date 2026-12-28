@@ -206,7 +206,7 @@ class PlayLetters(PlayMission):
             store = Store(os.path.join(self.data, 'inventory', 'inventory.json'))
             items = store.items('characters') | store.items('weapons')
             if items:
-                return lambda name: rank(name, (), items)
+                return lambda name: rank(name, items)
             say(session.context, '还没有持有清单，本次按游戏内顺序使用密函。请先运行「更新密函清单」')
         return None
 

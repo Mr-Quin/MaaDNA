@@ -22,7 +22,7 @@ TABS = {
     '远程同律武器': (0.795, 41.6),
 }
 TAB_Y = 0.204
-BOOK, BOOK_AT = '魔之楔图鉴', (0.448, 0.133)
+BOOK = '魔之楔图鉴'
 GRID = Grid(
     left=0.1318, step=0.0583, columns=10, pitch=0.1349, first=0.359, last=0.6605, names=(0.25, 0.672), clear=(0.325, 0.672), jump=1.53
 )

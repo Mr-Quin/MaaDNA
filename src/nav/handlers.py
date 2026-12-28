@@ -7,7 +7,7 @@
 from src.nav import graph
 from src.nav import screens as S
 from src.nav import text_zh as T
-from src.nav.graph import NavError, NotOffered, WrongMission
+from src.nav.graph import NavError, NotOffered
 
 # 局内一直等不到弹窗或结算时，最多等这么多次（每次约 0.4 秒加一次识别）
 MAX_RUN_WAITS = 400
@@ -230,8 +230,6 @@ def on_start(nav, scr, info):
         return pick_letter_entry(nav, info)
     entered = nav.state.get('entered_row')
     ok = start_matches(info, g)
-    if entered and g['mode'] and info['mode'] and g['mode'] not in info['mode']:
-        raise WrongMission(info['mode'], g['mode'])
     if g['via'] == T.TABS[1] and entered is None:
         # 同一个副本可能出现在好几行里，只有从目标行进来的才算
         ok = False

@@ -76,7 +76,7 @@ class TestCorrected(unittest.TestCase):
         self.assertEqual(corrected(data, shop=False), data)
 
     def test_parts_without_items_are_left_alone(self):
-        data = {'version': 1, 'wedges': {}, 'roster': {'read_at': 1}, 'weapon_recipes': {'items': None}, 'bag': None}
+        data = {'version': 1, 'wedges': {}, 'roster': {'read_at': 1}, 'weapon_recipes': {'items': None}, 'material_recipes': None}
         self.assertEqual(corrected(data), data)
 
     def test_two_that_fit_equally_well_are_left_alone(self):

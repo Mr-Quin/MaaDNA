@@ -61,15 +61,6 @@
             "height": 900,
             "width": 1600,
             "date_captured": null,
-            "id": 6
-        },
-        {
-            "license": 0,
-            "url": null,
-            "file_name": "images/0.png",
-            "height": 900,
-            "width": 1600,
-            "date_captured": null,
             "id": 7
         },
         {
@@ -268,21 +259,6 @@
                 42
             ],
             "area": 2028,
-            "iscrowd": 0,
-            "ignore": 0,
-            "segmentation": []
-        },
-        {
-            "id": 7,
-            "image_id": 6,
-            "category_id": 8,
-            "bbox": [
-                827,
-                509,
-                30,
-                28
-            ],
-            "area": 840,
             "iscrowd": 0,
             "ignore": 0,
             "segmentation": []
@@ -767,11 +743,6 @@
         {
             "id": 7,
             "name": "esc_menu_settings",
-            "supercategory": ""
-        },
-        {
-            "id": 8,
-            "name": "reset_confirm_ok",
             "supercategory": ""
         },
         {

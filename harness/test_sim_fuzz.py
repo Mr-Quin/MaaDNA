@@ -44,7 +44,7 @@ class TestSimFuzz(unittest.TestCase):
                 random.Random(seed).shuffle(order)
                 nav = Nav(SimBackend(world, home), cache_path=cache, log=lambda m: None)
                 for entry in order:
-                    target = getattr(targets, entry['target'])(**entry['fields'])
+                    target = getattr(targets, entry['target'])(**{k: v for k, v in entry['fields'].items() if v is not None})
                     try:
                         nav.go(target)
                         counts['ok'] += 1

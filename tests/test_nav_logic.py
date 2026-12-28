@@ -6,7 +6,6 @@ import numpy as np
 
 from src.device import Device, Screen
 from src.nav import (
-    BookSection,
     CommissionTab,
     Letter,
     MainMenu,
@@ -19,7 +18,6 @@ from src.nav import (
     NotOffered,
     Page,
     World,
-    WrongMission,
     graph,
 )
 from src.nav import edges as E
@@ -415,9 +413,6 @@ class TestRoutes(unittest.TestCase):
     def test_page_goes_through_its_book_section(self):
         self.assertEqual(Page('boss_map').route(), [('world', None), ('book', '梦魔残声'), ('page', 'boss_map')])
 
-    def test_book_section_with_commissions_is_the_commission_page(self):
-        self.assertEqual(BookSection(T.SECTIONS[1]).route(), [('world', None), ('commission', None)])
-
 
 class TestRouteWalking(unittest.TestCase):
     def test_world_opens_the_book_or_the_main_menu(self):
@@ -460,13 +455,6 @@ class TestStartScreen(unittest.TestCase):
         info = {'via': T.TABS[0], 'mode': '扼守/无尽', 'lv': 50, 'tiers': [{'lv': 50, 'y': 0.3}, {'lv': 60, 'y': 0.35}]}
         self.assertIsNone(H.start_matches(info, Mission('扼守/无尽', lv=60).goal()))
         self.assertFalse(H.start_matches(info, Mission('驱离', lv=60).goal()))
-
-    def test_entry_opening_another_mission_is_reported(self):
-        nav, backend = navigator(Nightbook(20, 0, mode='扼守/无尽', lv=20))
-        nav.state['entered_row'] = '爆破疾冲秽兽'
-        info = {'via': T.TABS[1], 'mode': '驱离', 'lv': 10, 'tiers': [{'lv': 10, 'y': 0.22}], 'entries': [], 'column': None}
-        with self.assertRaises(WrongMission):
-            H.on_start(nav, screen(), info)
 
     def test_letter_goal_backs_out_of_another_start_screen(self):
         nav, backend = navigator(Letter('驱逐'))

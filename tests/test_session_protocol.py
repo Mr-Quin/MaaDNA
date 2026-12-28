@@ -112,7 +112,7 @@ class InventoryCase(unittest.TestCase):
                 'items': [wedge('重压', '金', 12), wedge('重压', '紫', 0), wedge('坚韧', '金', None), wedge('坚韧', '蓝', 1)],
             },
             'weapon_recipes': {'read_at': now, 'items': []},
-            'bag': {'items': [{'tab': '材料', 'name': f'材料{n}', 'count': n} for n in range(1, 81)]},
+            'material_recipes': {'items': [{'name': f'材料{n}', 'owned': n, 'costs': []} for n in range(1, 81)]},
         }
 
     def ask(self, save=True, **given):
@@ -127,7 +127,7 @@ class InventoryCase(unittest.TestCase):
 class InventoryTest(InventoryCase):
     def test_the_sections_are_the_ones_that_can_be_listed(self):
         self.assertEqual(set(SECTIONS), set(HELD))
-        self.assertLessEqual({scan for scan in SECTIONS.values() if scan}, set(SCANS))
+        self.assertLessEqual(set(SECTIONS.values()), set(SCANS))
 
     def test_the_summary_tells_missing_empty_and_old_apart(self):
         parts = self.ask()['sections']
@@ -136,7 +136,8 @@ class InventoryTest(InventoryCase):
         self.assertEqual((parts['weapon_recipes']['items'], parts['weapon_recipes']['scan']), (0, 'forge'))
         self.assertEqual((parts['characters']['items'], parts['characters']['hours_ago']), (3, 2))
         self.assertEqual(parts['wedges']['hours_ago'], 960)
-        self.assertEqual((parts['bag']['items'], parts['bag']['read_at']), (80, None))
+        self.assertNotIn('parts', parts['characters'])
+        self.assertEqual((parts['material_recipes']['items'], parts['material_recipes']['read_at']), (80, None))
 
     def test_what_could_not_be_read_is_neither_missing_nor_owned(self):
         for only, names in (('missing', ['乙乙']), ('owned', ['甲甲'])):
@@ -149,7 +150,7 @@ class InventoryTest(InventoryCase):
 
     def test_a_filter_the_section_cannot_answer_is_refused(self):
         self.assertIn('missing、owned', self.ask(section='characters', only='duplicates'))
-        self.assertIn('不支持', self.ask(section='bag', only='missing'))
+        self.assertIn('不支持', self.ask(section='material_recipes', only='duplicates'))
         self.assertIn('「roster」', self.ask(section='roster'))
 
     def test_the_same_name_is_listed_once_for_each_kind(self):
@@ -173,16 +174,11 @@ class InventoryTest(InventoryCase):
         self.assertEqual(got['hours_ago'], 960)
         self.assertEqual({k: at['hours_ago'] for k, at in got['parts'].items()}, {'角色': 0, '近战武器': 960, '远程武器': 960})
 
-    def test_without_times_for_the_tabs_the_totals_tell_which_were_read(self):
-        parts = self.ask(section='wedges')['parts']
-        self.assertEqual((parts['角色']['hours_ago'], parts['近战武器']), (960, None))
-        self.assertNotIn('parts', self.ask(section='characters'))
-
     def test_a_long_list_comes_in_parts_with_the_whole_count(self):
-        first, last = self.ask(section='bag'), self.ask(section='bag', offset=70, limit=50)
+        first, last = self.ask(section='material_recipes'), self.ask(section='material_recipes', offset=70, limit=50)
         self.assertEqual((len(first['items']), first['total']), (50, 80))
-        self.assertEqual((len(last['items']), last['total'], last['items'][0]['count']), (10, 80, 71))
-        self.assertEqual(self.ask(section='bag', offset=200)['items'], [])
+        self.assertEqual((len(last['items']), last['total'], last['items'][0]['owned']), (10, 80, 71))
+        self.assertEqual(self.ask(section='material_recipes', offset=200)['items'], [])
 
     def test_reading_changes_nothing_on_disk(self):
         self.assertTrue(all(part is None for part in self.ask(save=False)['sections'].values()))
@@ -294,13 +290,13 @@ class ScanTest(InventoryCase):
         self.assertEqual(self.runs, ['forge'])
 
     def test_the_file_is_left_alone_while_a_scan_may_replace_it(self):
-        self.ask(section='bag')
+        self.ask(section='material_recipes')
         self.start()
         with mock.patch('builtins.open', side_effect=PermissionError):
-            self.assertEqual(self.ask(save=False, section='bag')['total'], 80)
+            self.assertEqual(self.ask(save=False, section='material_recipes')['total'], 80)
         self.finished()
-        self.data['bag']['items'].clear()
-        self.assertEqual(self.ask(section='bag')['total'], 0)
+        self.data['material_recipes']['items'].clear()
+        self.assertEqual(self.ask(section='material_recipes')['total'], 0)
 
 
 class ServerTest(unittest.TestCase):

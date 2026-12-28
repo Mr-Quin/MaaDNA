@@ -31,7 +31,6 @@ HELD = {
     'wedges': ('held', ('missing', 'owned', 'duplicates')),
     'weapon_recipes': ('owned', ('missing', 'owned', 'duplicates')),
     'material_recipes': ('owned', ('missing', 'owned')),
-    'bag': ('count', ('owned',)),
 }
 # 这两个部分每读完一个分类就保存一次，可能只读过几个分类
 PARTS = {'roster': tuple(KINDS), 'wedges': tuple(TABS)}
@@ -71,7 +70,7 @@ def read_when(section, part, now):
     told = when(part.get('read_at'), now)
     if section not in PARTS:
         return told
-    read = part.get('read') or dict.fromkeys(part.get('totals') or {}, part.get('read_at'))
+    read = part.get('read') or {}
     return {**told, 'parts': {name: when(read[name], now) if name in read else None for name in PARTS[section]}}
 
 
@@ -87,8 +86,7 @@ def summary(data, now):
 def listed(data, section, search, only, limit, offset, now):
     part = data.get(section)
     if not part:
-        scan = SECTIONS[section]
-        raise Refused(f'「{section}」尚未扫描。' + (f'可使用 run_scan 运行「{scan}」。' if scan else ''))
+        raise Refused(f'「{section}」尚未扫描。可使用 run_scan 运行「{SECTIONS[section]}」。')
     field, filters = HELD[section]
     if only and only not in filters:
         raise Refused(f'「{section}」不支持筛选「{only}」，可用：{"、".join(filters)}')

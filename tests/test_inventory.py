@@ -508,11 +508,10 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan(found, Limits(2, 100), 500), orders)
         self.assertEqual(plan(found, Limits(2, 100), 500, ['characters']), orders[:1])
 
-    def test_letters_are_used_in_the_order_given_and_then_unfinished_first(self):
+    def test_letters_of_the_unfinished_are_used_first(self):
         items = {'煜明': {'finished': True}, '止流': {'finished': False}}
-        used = lambda names, *wanted: sorted(names, key=lambda n: rank(n, wanted, items))
-        self.assertEqual(used(['煜明', '', '止流', '苏乙']), ['止流', '', '苏乙', '煜明'])
-        self.assertEqual(used(['止流', '苏乙', '煜明'], '煜明', '苏乙'), ['煜明', '苏乙', '止流'])
+        used = sorted(['煜明', '', '止流', '苏乙'], key=lambda n: rank(n, items))
+        self.assertEqual(used, ['止流', '', '苏乙', '煜明'])
 
     def test_center_is_in_the_list(self):
         self.assertTrue(L.LIST[0] < CENTER[1] < L.LIST[1])

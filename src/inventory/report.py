@@ -10,7 +10,7 @@ from html import escape
 from src.inventory.catalog import icon
 from src.inventory.craft import lacking, unread
 from src.inventory.goals import arms_of, read_at, still_wanted
-from src.inventory.match import alike, exact, near, pair
+from src.inventory.match import alike, pair
 from src.inventory.ranks import FULL, TOP
 
 DAY = 24 * 3600
@@ -60,7 +60,7 @@ def page(data, now, goals=None, picture=lambda name: None):
             MATERIALS,
             materials,
             [*HELD_STATES, ('short', '不足')],
-            [stamp('bag', '背包'), stamp('material_recipes', '材料铸造'), stamp('weapon_recipes', '武器铸造')],
+            [stamp('material_recipes', '材料铸造'), stamp('weapon_recipes', '武器铸造')],
             '「不足」表示持有数少于单次铸造所需。铸造清单只读取部分材料的名称，其余材料的铸造需要和获取途径显示为「未列出」。',
         ),
         panel(
@@ -92,7 +92,7 @@ def page(data, now, goals=None, picture=lambda name: None):
 <div class="bar"><div class="tabs" role="tablist" aria-label="分类">{tabs}</div>
 <div class="choices" id="view" role="group" aria-label="显示方式" hidden><button type="button" value="grid">图标</button><button type="button" value="list">列表</button></div></div>
 {''.join(panels)}<section class="panel" id="list-summary" role="tabpanel" aria-labelledby="tab-summary">
-{advice(goals)}{overview(data, now, people, weapons, wedges, materials, recipes)}</section>
+{advice(goals)}{overview(data, now, people, weapons, wedges, recipes)}</section>
 </main>
 <div id="detail" popover tabindex="-1" autofocus role="dialog" aria-labelledby="detail-name"></div>
 <script>{SCRIPT}</script>
@@ -281,7 +281,6 @@ def sources(wedge):
 
 MATERIALS = [
     ('名称', 'name'),
-    ('分类', ''),
     ('持有数', 'key num tile'),
     ('铸造需要', 'tell'),
     ('铸造', ''),
@@ -290,27 +289,17 @@ MATERIALS = [
 
 
 def material_rows(data):
-    """背包里的，加上铸造清单里提到的。很多材料的名称本来就只差一个字，所以差一个字的不能当成同一种。"""
-    bag, forge = section(data, 'bag'), section(data, 'material_recipes')
-    items = list(bag.get('items') or [])
-    recipes = pair([i.get('name') for i in items], named(forge.get('items')), (exact, alike))
-    rows = {r['name']: name for name, r in recipes.items() if r}
-    recipes.update({r['name']: r for r in named(forge.get('items')) if r['name'] not in rows})
-    rows.update({name: name for name in [*recipes, *(i['name'] for i in named(items))]})
+    """铸造清单里提到的材料。很多材料的名称本来就只差一个字，所以差一个字的不能当成同一种。"""
+    forge = section(data, 'material_recipes')
+    recipes = {r['name']: r for r in named(forge.get('items'))}
+    rows = {name: name for name in recipes}
     costs = {}
     for part in ('weapon_recipes', 'material_recipes'):
         at = section(data, part).get('read_at')
         for cost in (c for r in section(data, part).get('items') or [] for c in named(r['costs'])):
             name = rows.setdefault(cost['name'], row_of(cost['name'], rows))
             costs.setdefault(name, []).append((at, cost))
-    listed = {i.get('name') for i in items}
-    # 背包里还没对上的，可能就是名称读错了的那一种
-    loose = [n for n in listed if not n or not recipes.get(n) and n not in costs]
-    for name in dict.fromkeys(rows.values()):
-        if name not in listed:
-            gone = 'read_at' in bag and all(n and not near(n, name) for n in loose)
-            items.append({'name': name, 'count': 0 if gone else None, 'gone': gone})
-    return [material_row(i, bag, recipes.get(i.get('name'), {}), costs.get(i.get('name'), []), forge) for i in items]
+    return [material_row(name, recipes.get(name), costs.get(name, []), forge) for name in dict.fromkeys(rows.values())]
 
 
 def row_of(name, rows):
@@ -319,11 +308,10 @@ def row_of(name, rows):
     return found.pop() if len(found) == 1 else name
 
 
-def material_row(item, bag, recipe, costs, forge):
-    """recipe 是 {} 时没有配方，是 None 时不知道是哪一个。"""
-    made = '<span class="dim">无配方</span>' if recipe == {} and 'read_at' in forge else ready_text(recipe or {})
+def material_row(name, recipe, costs, forge):
+    made = '<span class="dim">无配方</span>' if recipe is None and 'read_at' in forge else ready_text(recipe or {})
     seen = [(at, c['have']) for at, c in costs]
-    held = newest((bag.get('read_at'), item.get('count')), (forge.get('read_at'), (recipe or {}).get('owned')), *seen)
+    held = newest((forge.get('read_at'), (recipe or {}).get('owned')), *seen)
     need = max((c['need'] for _, c in costs if c['need'] is not None), default=None)
     short = None if None in (held, need) else max(0, need - held)
     places = list(dict.fromkeys(place for _, c in costs for place in c.get('from') or []))
@@ -334,15 +322,14 @@ def material_row(item, bag, recipe, costs, forge):
     else:
         needs = '<span class="dim">未列出</span>'
     cells = [
-        text(item.get('name')),
-        '<span class="dim">不在背包</span>' if item.get('gone') and not held else text(item.get('tab')),
+        text(name),
         f'<b>{text(held)}</b>',
         needs,
         made,
         '、'.join(map(escape, places)) or '<span class="dim">未列出</span>',
     ]
     states = [s for s in held_states(held) if s != 'dup'] + (['short'] if short else [])
-    return row(states, cells, item.get('tab'), part='materials', name=item.get('name'))
+    return row(states, cells, part='materials', name=name)
 
 
 RECIPES = [('名称', 'name'), ('分类', ''), ('已拥有', 'tell num'), ('设计稿', 'tell num'), ('状态', 'key tile'), ('还差', 'tell wide')]
@@ -431,7 +418,7 @@ def advice(goals):
     return f'<details class="advice" open><summary>建议</summary>{parts}</details>\n'
 
 
-def overview(data, now, people, weapons, wedges, materials, recipes):
+def overview(data, now, people, weapons, wedges, recipes):
     stamp = lambda name, label: read_note(data, name, label, now)
     totals = section(data, 'roster').get('totals') or {}
     kinds = [('角色', people), *((k, [r for r in weapons if r['category'] == k]) for k in ('近战武器', '远程武器'))]
@@ -440,8 +427,6 @@ def overview(data, now, people, weapons, wedges, materials, recipes):
     tabs = list(dict.fromkeys([*found, *(r['category'] for r in wedges if r['category'])]))
     collected = [total_line(t, found.get(t), [r for r in wedges if r['category'] == t], '未收集') for t in tabs]
     rest = []
-    if 'read_at' in section(data, 'bag'):
-        rest.append(('背包物品', f'<b>{len(section(data, "bag").get("items") or [])}</b> 种', count(materials, 'short', '材料不足')))
     for name, label in (('weapon_recipes', '武器'), ('material_recipes', '材料')):
         if 'read_at' in section(data, name):
             rows = [r for r in recipes if r['category'] == label]
@@ -458,7 +443,6 @@ def overview(data, now, people, weapons, wedges, materials, recipes):
                     '材料与铸造',
                     '数量',
                     [
-                        stamp('bag', '背包'),
                         stamp('weapon_recipes', '武器铸造'),
                         stamp('material_recipes', '材料铸造'),
                         stamp('clues', '密函线索'),

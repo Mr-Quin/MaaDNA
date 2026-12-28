@@ -49,11 +49,10 @@ def plan(sections, limits, clues, new_only=(), missing=None):
     return orders
 
 
-def rank(name, wanted, items):
-    """先用哪种密函，小的先用：先按 wanted 里的顺序，再按清单 items，没满级的在前，满级的在后。
+def rank(name, items):
+    """先用哪种密函，小的先用：清单 items 里没满级的在前，满级的在后。
 
     只读过没满级的时候，清单里没有的多半已经满级；没读出名称的也算不在清单里，都排在中间。
     """
-    place = next((n for n, w in enumerate(wanted) if same(name, w)), len(wanted))
     known = [facts['finished'] for other, facts in items.items() if same(name, other)]
-    return place, 1 if not known else 2 if any(known) else 0
+    return 1 if not known else 2 if any(known) else 0

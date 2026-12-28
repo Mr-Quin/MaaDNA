@@ -178,47 +178,46 @@ class ForgeTest(unittest.TestCase):
         self.assertEqual([c[4] for _, c in found], ['不可铸造', UNREAD, '可铸造', '不可铸造'])
         self.assertEqual([s & {'craft', 'short', 'unread'} for s, _ in found], [{'short'}, {'unread'}, {'craft'}, {'short'}])
 
-    def test_materials_join_the_bag_with_what_the_recipes_need(self):
-        bag = section([{'tab': '材料', 'name': '银石', 'count': 4}, {'tab': '材料', 'name': '铜石', 'count': None}], age=1)
-        recipes = section([recipe('罐子', costs=[self.ore], plans='unlimited', ready=False)])
-        found = rows(page({'bag': bag, 'material_recipes': recipes}, NOW), 'materials')
-        self.assertEqual(found[0], ({'owned', 'short'}, ['银石', '材料', '4', '单次 10，还差 6', '无配方', '旧矿采集']))
-        self.assertEqual((found[1][0], found[1][1][2]), ({'unread'}, UNREAD))
-        self.assertEqual(found[2], ({'lack'}, ['罐子', '不在背包', '0', '未列出', '不可铸造', '未列出']))
+    def materials(self, *recipes):
+        return rows(page({'material_recipes': section(list(recipes))}, NOW), 'materials')
+
+    def test_materials_tell_what_the_recipes_need(self):
+        ore, jar = self.materials(recipe('银石', owned=4), recipe('罐子', costs=[self.ore], plans='unlimited', ready=False))
+        self.assertEqual(ore, ({'owned', 'short'}, ['银石', '4', '单次 10，还差 6', '可铸造', '旧矿采集']))
+        self.assertEqual(jar, ({'lack'}, ['罐子', '0', '未列出', '不可铸造', '未列出']))
+
+    def test_a_material_without_a_recipe(self):
+        found = self.materials(recipe('罐子', costs=[self.ore], ready=False))
+        self.assertEqual(found[1], ({'owned', 'short'}, ['银石', '2', '单次 10，还差 8', '无配方', '旧矿采集']))
 
     def test_enough_materials_but_not_craftable(self):
         rich = {'have': 3, 'need': 1}
         ((_, cells),) = rows(page({'weapon_recipes': section([recipe('甲', costs=[rich], ready=False)])}, NOW), 'recipes')
         self.assertEqual(cells[4:], ['不可铸造', '材料足够，铜币可能不足'])
 
-    def materials(self, bag, recipes=(), age=1):
-        bag = section([{'tab': '材料', 'name': n, 'count': c} for n, c in bag], age=age)
-        return rows(page({'bag': bag, 'material_recipes': section(list(recipes))}, NOW), 'materials')
+    def test_an_unread_count_is_not_zero(self):
+        ((states, cells),) = self.materials(recipe('铜石', owned=None))
+        self.assertEqual((states, cells[1]), ({'unread'}, UNREAD))
 
-    def test_an_item_gone_from_a_newer_bag_is_not_held(self):
-        need = recipe('罐子', costs=[self.ore], ready=False)
-        ore = lambda found: next((s, c[1:4]) for s, c in found if c[0] == '银石')
-        self.assertEqual(ore(self.materials([], [need])), ({'lack', 'short'}, ['不在背包', '0', '单次 10，还差 10']))
-        self.assertEqual(ore(self.materials([], [need], age=999)), ({'owned', 'short'}, [UNREAD, '2', '单次 10，还差 8']))
-        # 名称没读出来或者只差一个字的，可能就是它
-        for name in (None, '银右石', '银石右'):
-            self.assertEqual(ore(self.materials([(name, 9)], [need]))[1][1], '2')
+    def test_the_newest_count_of_a_material_wins(self):
+        for age, held in ((1, '2'), (999, '4')):
+            weapons = section([recipe('甲', costs=[self.ore], ready=False)], age=age)
+            materials = section([recipe('银石', owned=4)], age=100)
+            ((_, cells),) = rows(page({'weapon_recipes': weapons, 'material_recipes': materials}, NOW), 'materials')
+            self.assertEqual(cells[1], held)
 
     def test_a_stray_letter_does_not_split_a_material(self):
         jars = [
-            recipe('银石D', owned=4),
+            recipe('银石', owned=4),
             recipe('罐子', costs=[self.ore], ready=False),
             recipe('瓶子', costs=[{**self.ore, 'name': '银石·'}]),
         ]
-        found = self.materials([('银石', 4)], jars)
-        self.assertEqual([c[0] for _, c in found], ['银石', '罐子', '瓶子'])
-        self.assertEqual(found[0][1], ['银石', '材料', '4', '单次 10，还差 6', '可铸造', '旧矿采集'])
+        self.assertEqual([c[0] for _, c in self.materials(*jars)], ['银石', '罐子', '瓶子'])
 
     def test_materials_one_character_or_numeral_apart_stay_apart(self):
-        found = self.materials([('旧枪管', 1), ('书Ⅰ', 2)], [recipe('旧枪身', 5), recipe('书II', 6)])
-        self.assertEqual(
-            [(c[0], c[4]) for _, c in found], [('旧枪管', '无配方'), ('书Ⅰ', '无配方'), ('旧枪身', '可铸造'), ('书II', '可铸造')]
-        )
+        costs = [{**self.ore, 'name': name} for name in ('旧枪管', '书Ⅰ')]
+        found = self.materials(recipe('旧枪身', 5), recipe('书II', 6), recipe('罐子', costs=costs))
+        self.assertEqual([c[0] for _, c in found], ['旧枪身', '书II', '罐子', '旧枪管', '书Ⅰ'])
 
 
 class PageTest(unittest.TestCase):
@@ -229,9 +228,9 @@ class PageTest(unittest.TestCase):
 
     def test_old_and_empty_sections(self):
         for age, late in ((24 * 3600, False), (24 * 3600 + 1, True)):
-            text = page({'bag': section([], age=age)}, NOW)
-            self.assertEqual(any(n.startswith('背包') and n.endswith('已超过一天') for n in notes(text)), late)
-            self.assertFalse(any(n.startswith('背包') and n.endswith('尚未读取') for n in notes(text)))
+            text = page({'material_recipes': section([], age=age)}, NOW)
+            self.assertEqual(any(n.startswith('材料铸造') and n.endswith('已超过一天') for n in notes(text)), late)
+            self.assertFalse(any(n.startswith('材料铸造') and n.endswith('尚未读取') for n in notes(text)))
 
     def test_everything_from_outside_is_escaped(self):
         bad = '</script><img src=x onerror="a">\'&'
@@ -240,7 +239,7 @@ class PageTest(unittest.TestCase):
             'wedges': section(
                 [wedge(bad, tab=bad, color=bad, kind=bad, stat=bad, craft=bad, letters=bad, **{'from': [bad]})], totals={bad: [1, 2]}
             ),
-            'bag': section([{'tab': bad, 'name': bad, 'count': 1}, {'tab': '材料', 'name': '甲', 'count': 1}]),
+            'material_recipes': section([recipe(bad)]),
             'weapon_recipes': section([recipe(bad, costs=[{'have': 0, 'need': 2, 'name': bad, 'from': [bad]}], ready=False)]),
         }
         text = page(data, NOW, goals=[(bad, [bad])])
@@ -259,7 +258,7 @@ class PageTest(unittest.TestCase):
         self.assertNotIn('<summary>建议', page({}, NOW))
 
     def test_the_app_can_tell_when_the_list_was_read(self):
-        read = page({'version': 1, 'roster': {'read_at': 5, 'items': []}, 'bag': {'read_at': 9, 'items': []}}, NOW)
+        read = page({'version': 1, 'roster': {'read_at': 5, 'items': []}, 'wedges': {'read_at': 9, 'items': []}}, NOW)
         self.assertIn('data-read="9"', read)
         self.assertIn('data-read=""', page({}, NOW))
 

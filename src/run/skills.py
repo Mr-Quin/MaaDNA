@@ -3,8 +3,6 @@
 import random
 import re
 
-from src.run.observe import in_team
-
 SLOTS = 4
 NOT_USED = "不使用"
 COMBAT = "战技"
@@ -36,12 +34,6 @@ class Skills:
     def reset(self):
         """下一拍每个槽都放一次。"""
         self.due = [float('-inf')] * SLOTS
-
-    def ready(self, in_combat, detect_combat):
-        """现在能不能放。开着「战斗侦测」时只认战斗判据；关着时在局内就放。"""
-        if in_combat:
-            return True
-        return not detect_combat and in_team(self.dev, self.dev.frame())
 
     def tick(self):
         for n in range(SLOTS):

@@ -36,7 +36,6 @@ SECTIONS = {
     'wedges': 'wedges',
     'weapon_recipes': 'forge',
     'material_recipes': 'forge',
-    'bag': None,
 }
 
 

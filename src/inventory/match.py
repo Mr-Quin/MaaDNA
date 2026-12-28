@@ -31,10 +31,10 @@ def near(a, b):
     return one_off(a, b) or same(a, b) or a.startswith(f'{b}与') or b.startswith(f'{a}与')
 
 
-def pair(names, items, rules=(exact, alike, near)):
+def pair(names, items):
     """{名称: items 里的同一项}。像的先配，每一步都要两边各只有一个相像的；不知道是哪一项的是 None，没有的不在里面。"""
     found, left, unsure = {}, list(dict.fromkeys(n for n in names if n)), set()
-    for rule in rules:
+    for rule in (exact, alike, near):
         hits = [(name, k) for name in left for k, item in enumerate(items) if rule(name, item['name'])]
         by_name, by_item = Counter(name for name, _ in hits), Counter(k for _, k in hits)
         sure = {name: k for name, k in hits if by_name[name] == by_item[k] == 1}

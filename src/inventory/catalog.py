@@ -14,7 +14,7 @@ FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'catalog.json')
 # 像到这个程度，并且比第二像的多出这么多，才算是读错了字
 ALIKE, CLEAR = 0.6, 0.1
 # 条目里有名称的部分
-NAMED = ('wedges', 'roster', 'characters', 'weapons', 'weapon_recipes', 'material_recipes', 'bag')
+NAMED = ('wedges', 'roster', 'characters', 'weapons', 'weapon_recipes', 'material_recipes')
 
 
 @lru_cache(1)
@@ -125,7 +125,7 @@ def wedges(items):
 def recipes(data, held):
     crafts = [p for p in ('weapon_recipes', 'material_recipes') if p in held]
     used = [c.get('name') for p in crafts for r in data[p]['items'] for c in r['costs']]
-    made = [i['name'] for p in ('material_recipes', 'bag') if p in held for i in data[p]['items']]
+    made = [i['name'] for i in data['material_recipes']['items']] if 'material_recipes' in held else []
     materials = match([*made, *used], known('materials'))
     for p in crafts:
         own = materials if p == 'material_recipes' else match([r['name'] for r in data[p]['items']], known('weapons'))
@@ -137,8 +137,6 @@ def recipes(data, held):
             }
             for r in data[p]['items']
         ]
-    if 'bag' in held:
-        data['bag']['items'] = [{**i, 'name': materials.get(i['name'], i['name'])} for i in data['bag']['items']]
     return data
 
 

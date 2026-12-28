@@ -7,8 +7,8 @@ goals() 的每一项：
     name    名称。武器另有 kind_of（近战武器、远程武器）；魔之楔另有 tab、color、kind_of、stat、cap、seen，合起来才认得出是哪一个
     owned   现在有没有
     have, want, short    角色是溯源等级，武器是熔炼等级，魔之楔是个数
-    usable, to_get       只有武器有：已有的副本现在能用掉几个；用完以后还要获取几把，没有的武器包括第一把。
-                         副本数比等级读得早时可能已经用掉了，两个都是 None
+    to_get  只有武器有：用完已有的副本以后还要获取几把，没有的武器包括第一把。
+            副本数比等级读得早时可能已经用掉了，是 None
     ways    获取方式，先做的在前。to_get 是 0，或者没有读到任何途径时为空
 
 ways 的每一项按 do 区分：
@@ -35,7 +35,7 @@ ARMS = tuple(kind for kind in KINDS if kind != CHARACTERS)
 MAX_LEVEL = {'character': 6, 'weapon': 5}
 COLORS = ('金', '紫', '蓝', '绿', '白')
 WEDGE_ID = ('tab', 'name', 'color', 'kind_of', 'stat')
-SECTIONS = ('roster', 'characters', 'weapons', 'weapon_recipes', 'material_recipes', 'wedges', 'bag', 'clues')
+SECTIONS = ('roster', 'characters', 'weapons', 'weapon_recipes', 'material_recipes', 'wedges', 'clues')
 
 # 手册最后两页的关卡和敌人的等级对不上：Lv.75 的敌人有一半在 Lv.80 那一页，Lv.80 的也有在 Lv.75 那一页的
 PAGES = {
@@ -114,30 +114,6 @@ def stages(data, copies=1, names=()):
             if dropped:
                 found.append({'level': level['level'], 'enemy': enemy, 'wedges': dropped})
     return sorted(found, key=lambda s: (-len(s['wedges']), s['level'], s['enemy'] or ''))
-
-
-def summary(data):
-    """{'character' | 'weapon' | 'wedge': {owned, total, missing, duplicates, unread, complete, tabs} 或 None（没有读过）}。
-
-    魔之楔的 owned 和游戏一样按收集过算，现在一个都没有的也算，goals() 里的 owned 是现在有没有。
-    duplicates 是多出来的个数，不算第一个；unread 是没读出来或者已经过时的有几个，不是 0 时 duplicates 只是下限。
-    读过铸造清单、里面却没有的武器，不知道有几把，也没有算进 unread：再读一遍也不会有。
-    complete 为 False 时还有分类没有读过，不知道一共有多少，其他数也都是下限。
-    """
-    totals = section(data, 'roster').get('totals') or {}
-    people, _ = people_of(data)
-    wedges = section(data, 'wedges')
-    seen = {}
-    for item in wedges.get('items') or []:
-        owned = holding(item) if item['seen'] is None else item['seen']
-        spare = None if item['held'] is None else max(0, item['held'] - 1)
-        seen.setdefault(item['tab'], []).append({'owned': owned, 'spare': spare, 'unread': None in (owned, spare)})
-    known = parts(data, 'roster', 'kind')
-    return {
-        'character': count_up({CHARACTERS: people}, totals, known, (CHARACTERS,)),
-        'weapon': count_up(by_kind(arms_of(data)), totals, known, ARMS),
-        'wedge': count_up(seen, wedges.get('totals') or {}, parts(data, 'wedges', 'tab'), tuple(TABS)),
-    }
 
 
 def stale(data, age, now=None, sections=SECTIONS):
@@ -234,7 +210,7 @@ def people_of(data):
     for item in items:
         offer = sold.get(item['name'])
         owned, level = merged(item, offer, MAX_LEVEL['character'])
-        people.append({'name': item['name'], 'owned': owned, 'level': level, 'offer': offer, 'spare': 0, 'unread': owned is None})
+        people.append({'name': item['name'], 'owned': owned, 'level': level, 'offer': offer})
     return people, rows
 
 
@@ -250,7 +226,7 @@ def character_goals(data):
 
 
 def arms_of(data):
-    """每把武器的 {name, kind_of, owned, level, spare, unread, offer, recipe}。spare 是正在用的那把以外的副本。
+    """每把武器的 {name, kind_of, owned, level, spare, offer, recipe}。spare 是正在用的那把以外的副本。
 
     近战武器和远程武器没有都读过时，用铸造清单和商店里的补上，补上的不知道是哪一种。
     """
@@ -279,8 +255,7 @@ def arms_of(data):
         if spare and level is not None and min((at for facts, at in sightings if facts.get('level') == level), default=0) > counted:
             spare = None
         arm = {'name': item['name'], 'kind_of': kind, 'owned': owned, 'level': level, 'spare': spare}
-        unread = owned is None or spare is None and not (recipes and item['name'] and item['name'] not in made)
-        arms.append({**arm, 'unread': unread, 'offer': offer, 'recipe': recipe})
+        arms.append({**arm, 'offer': offer, 'recipe': recipe})
     return arms
 
 
@@ -292,7 +267,6 @@ def weapon_goals(data):
         if goal['short'] == 0:
             continue
         spare, short = arm['spare'], goal['short']
-        goal['usable'] = spare if None in (spare, short) else min(spare, short)
         goal['to_get'] = None if None in (spare, short, arm['owned']) else max(0, short + (not arm['owned']) - spare)
         found.append({**goal, 'ways': [] if goal['to_get'] == 0 else weapon_ways(arm, rows, materials)})
     return sorted(found, key=weapon_order)
@@ -409,41 +383,3 @@ def way_order(way):
 
 def progress(have, want):
     return {'have': have, 'want': want, 'short': None if have is None else max(0, want - have)}
-
-
-def by_kind(arms):
-    kinds = {}
-    for arm in arms:
-        kinds.setdefault(arm['kind_of'], []).append(arm)
-    return kinds
-
-
-def count_up(rows, totals, known, every):
-    """rows 是 {分类: [{owned, spare, unread}]}，totals 是游戏里显示的 {分类: [已有, 全部]}，known 是读过的分类，every 是全部分类。"""
-    shown = {tab: totals.get(tab) or (None, None) for tab in {**dict.fromkeys(every), **rows}}
-    tabs = {tab: count_tab(rows.get(tab, []), numbers, tab in known) for tab, numbers in shown.items()}
-    tabs = {tab: numbers for tab, numbers in tabs.items() if rows.get(tab) or numbers['total']}
-    if not tabs:
-        return None
-    complete = known.issuperset(every)
-    whole = {key: total(t[key] for t in tabs.values()) for key in ('owned', 'total', 'missing', 'duplicates', 'unread')}
-    whole['total'] = whole['total'] if complete else None
-    return {**whole, 'complete': complete, 'tabs': {tab: numbers for tab, numbers in tabs.items() if tab}}
-
-
-def count_tab(rows, shown, complete):
-    known = [r['owned'] for r in rows if r['owned'] is not None]
-    spare = [r['spare'] for r in rows if r['spare'] is not None]
-    owned, every = shown
-    if owned is None and (len(known) == len(rows) or not complete):
-        owned = sum(known)
-    if every is None and complete:
-        every = len(rows)
-    missing = every - owned if None not in (owned, every) else None if complete else known.count(False)
-    unread = sum(r['unread'] for r in rows)
-    return {'owned': owned, 'total': every, 'missing': missing, 'duplicates': sum(spare) if spare else None, 'unread': unread}
-
-
-def total(numbers):
-    numbers = list(numbers)
-    return None if None in numbers else sum(numbers)

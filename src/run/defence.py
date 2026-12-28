@@ -52,18 +52,17 @@ class Defence:
         if wave != self.wave:
             self.wave, self.wave_since = wave, self.clock()
         # 读不出波次时也要计时，不然一直读不出就永远不会超时
-        detect = settings.get("战斗侦测", True)
         timeout, waited = settings.get("超时时间", 120), self.clock() - self.wave_since
         # 放弃后的截图看不到卡波时的现场，先留一张
-        if detect and waited >= timeout / 2 and self.noted_since != self.wave_since:
+        if waited >= timeout / 2 and self.noted_since != self.wave_since:
             self.noted_since = self.wave_since
             self.kit.checkpoint(
                 'wave-slow', f"波次 {wave} 已有 {int(waited)} 秒未变化" if wave != NO_WAVE else f"连续 {int(waited)} 秒未识别到波次"
             )
-        if detect and waited >= timeout:
+        if waited >= timeout:
             self.kit.give_up("波次超时，放弃这一局")
             return False
-        if self.skills.ready(in_combat, detect):
+        if in_combat:
             self.skills.tick()
         return True
 

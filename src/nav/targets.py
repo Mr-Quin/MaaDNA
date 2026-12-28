@@ -102,21 +102,16 @@ class Mission(Target):
 
 @dataclass(frozen=True)
 class Nightbook(Target):
-    """夜航手册的一行：等级页加行号（从上往下，0 起）或行名的一部分。
-
-    给了 mode / lv 时会在开始界面上核对。
-    """
+    """夜航手册的一行：等级页加行号（从上往下，0 起）或行名的一部分。"""
 
     level: int
     row: int | str = 0
-    mode: str | None = None
-    lv: int | None = None
 
     def __str__(self):
         return f'夜航手册 Lv.{self.level} ' + (f'第 {self.row + 1} 个关卡' if isinstance(self.row, int) else f'「{self.row}」')
 
     def goal(self):
-        return {'screen': 'start', 'via': T.TABS[1], 'book': self.level, 'row': self.row, 'mode': self.mode, 'lv': self.lv}
+        return {'screen': 'start', 'via': T.TABS[1], 'book': self.level, 'row': self.row, 'mode': None, 'lv': None}
 
 
 @dataclass(frozen=True)

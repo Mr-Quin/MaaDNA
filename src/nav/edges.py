@@ -58,8 +58,6 @@ def route(goal):
     if g == 'menu':
         return [WORLD, ('main_menu', None), ('menu', goal['name'])]
     if g == 'book':
-        if goal['section'] == T.SECTIONS[1]:
-            return [WORLD, ('commission', None)]
         return [WORLD, ('book', goal['section'])]
     if g == 'page':
         return [WORLD, ('book', T.PAGE_ENTRY[goal['name']][0]), ('page', goal['name'])]

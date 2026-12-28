@@ -19,7 +19,6 @@ class Ui:
     LETTER_SELECT_NOT_USE = 'letter_select_not_use'
     LETTER_REWARD_CONFIRM = 'letter_reward_confirm'
     ESC_MENU_SETTINGS = 'esc_menu_settings'
-    RESET_CONFIRM_OK = 'reset_confirm_ok'
     RESULT_AGAIN_BTN = 'result_again_btn'
 
 
@@ -55,7 +54,6 @@ DISCRIMINATORS = {
     Ui.LETTER_SELECT_NOT_USE: ((720, 340, 810, 465), 'letter_select', '卡牌矩阵第 1 格 ⊘ 图标 -> 密函选择（两套布局位置相同，是主判据）'),
     Ui.LETTER_REWARD_CONFIRM: ((665, 720, 730, 775), 'letter_reward', '「确认选择」按钮左侧 ◯ 图标 -> 密函奖励'),
     Ui.ESC_MENU_SETTINGS: ((1129, 780, 1215, 850), 'esc_menu', '「设置」齿轮图标 -> 局内 ESC 菜单（右下 4 按钮之一）'),
-    Ui.RESET_CONFIRM_OK: ((815, 495, 875, 560), 'reset_confirm', '「确定」按钮左侧金色 ◯ 图标 -> 重置位置二次确认弹窗'),
     Ui.RESULT_AGAIN_BTN: ((1027, 769, 1099, 835), 'result', '「再次进行」按钮左侧金色环形图标 -> 任务结算（5 张结算界面位置一致）'),
 }
 
@@ -113,7 +111,6 @@ class COORD:
 
     ACTION_RETREAT = (515, 619)
     RESULT_AGAIN = (1122, 796)
-    ESC_SETTINGS = (1170, 814)
 
     # ---- 密函选择 ----
     # 第 1 格固定是「不使用」，第一个可选的密函在第 2 格

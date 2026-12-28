@@ -10,10 +10,9 @@ KEYS = {'combat': 'e', 'ultimate': 'q', 'geniemon': 'z'}
 
 
 class Hands(Device):
-    def __init__(self, shown=(), cost=None, in_run=True):
+    def __init__(self, shown=(), cost=None):
         self.shown = set(shown)
         self.cost = cost
-        self.in_run = in_run
         self.now = 0.0
         self.did = []
 
@@ -21,7 +20,7 @@ class Hands(Device):
         return np.zeros((90, 160, 3), np.uint8)
 
     def find(self, img, label, region=None, threshold=None):
-        return label in self.shown or (label == 'lv_text' and self.in_run)
+        return label in self.shown
 
     def ocr(self, img, threshold=None):
         return []
@@ -112,17 +111,6 @@ class TestCasting(unittest.TestCase):
         self.assertEqual(self.cast(K.KEEP_ON, Hands(cost=0)), [])
         self.assertEqual(self.cast(K.KEEP_ON, Hands()), [])
         self.assertEqual(self.cast(K.KEEP_ON, Hands()), [])
-
-
-class TestReady(unittest.TestCase):
-    def test_combat_detection_waits_for_the_fight(self):
-        s = skills(Hands())
-        self.assertTrue(s.ready(True, True))
-        self.assertFalse(s.ready(False, True))
-
-    def test_without_combat_detection_being_in_the_run_is_enough(self):
-        self.assertTrue(skills(Hands()).ready(False, False))
-        self.assertFalse(skills(Hands(in_run=False)).ready(False, False))
 
 
 if __name__ == '__main__':

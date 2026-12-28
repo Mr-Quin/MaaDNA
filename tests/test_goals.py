@@ -10,7 +10,6 @@ from src.inventory import advice as A  # noqa: E402
 from src.inventory import goals as G  # noqa: E402
 
 NOW = 1_800_000_000
-WEDGE_TOTALS = {'角色': [250, 347], '近战武器': [74, 92], '远程武器': [1, 1], '近战同律武器': [1, 1], '远程同律武器': [2, 2]}
 
 
 def recipe(name, plans=1, owned=0, costs=((2, 2, '爆弹'), (1, 1)), ready=None, batch=1):
@@ -142,7 +141,7 @@ class WeaponTest(unittest.TestCase):
     def test_one_recipe_is_not_given_to_two_weapons(self):
         roster = [person(n, level=2, kind='近战武器') for n in ('长夜之刃', '长夜之刀')]
         found = G.goals(held('roster', roster) | held('weapon_recipes', [recipe('长夜之力', owned=4)]))
-        self.assertEqual([(g['name'], g['usable'], g['to_get']) for g in found], [('长夜之刃', None, None), ('长夜之刀', None, None)])
+        self.assertEqual([(g['name'], g['to_get']) for g in found], [('长夜之刃', None), ('长夜之刀', None)])
 
     def test_unowned_first_and_the_nearest_of_them(self):
         recipes = [
@@ -151,32 +150,31 @@ class WeaponTest(unittest.TestCase):
         shop = {r['name']: offer(0 if r['owned'] else None, 0, r['owned'] > 0) for r in recipes}
         self.assertEqual(names(G.goals(held('weapon_recipes', recipes) | held('weapons', shop))), ['能铸造', '差一样', '差得远', '有一把'])
 
-    def test_spare_copies_are_usable_now(self):
+    def test_spare_copies_count(self):
         roster = lambda level: held('roster', [person('甲甲甲', level=level, kind='近战武器')])
         copies = lambda n: held('weapon_recipes', [recipe('甲甲甲', owned=n)])
         goal = self.one(roster(1), copies(3))
-        self.assertEqual((goal['kind_of'], goal['short'], goal['usable'], goal['to_get']), ('近战武器', 4, 2, 2))
+        self.assertEqual((goal['kind_of'], goal['short'], goal['to_get']), ('近战武器', 4, 2))
         goal = self.one(roster(4), copies(3))
-        self.assertEqual((goal['usable'], goal['to_get'], goal['ways']), (1, 0, []))
+        self.assertEqual((goal['to_get'], goal['ways']), (0, []))
         goal = self.one(roster(1), copies(None))
-        self.assertEqual((goal['usable'], goal['to_get']), (None, None))
+        self.assertIsNone(goal['to_get'])
         goal = self.one(roster(None), copies(2))
-        self.assertEqual((goal['have'], goal['usable'], goal['to_get']), (None, 1, None))
+        self.assertEqual((goal['have'], goal['to_get']), (None, None))
         self.assertEqual(G.goals(roster(5) | copies(9)), [])
 
     def test_copies_counted_before_the_level_went_up_may_be_gone(self):
         copies = lambda n: held('weapon_recipes', [recipe('甲甲甲', owned=n)], NOW - 9)
         roster = held('roster', [person('甲甲甲', level=3, kind='近战武器')])
         goal = self.one(roster, copies(3))
-        self.assertEqual((goal['short'], goal['usable'], goal['to_get']), (2, None, None))
+        self.assertEqual((goal['short'], goal['to_get']), (2, None))
         self.assertTrue(goal['ways'])
-        self.assertEqual(G.summary(roster | copies(3))['weapon']['unread'], 1)
         # 只有正在用的那把，用不掉
-        self.assertEqual(self.one(roster, copies(1))['usable'], 0)
+        self.assertEqual(self.one(roster, copies(1))['to_get'], 2)
         # 数副本以前商店里已经是这个等级，副本没有用过
         shop = lambda level: held('weapons', {'甲甲甲': offer(level)}, NOW - 20)
-        self.assertEqual(self.one(roster, copies(3), shop(3))['usable'], 2)
-        self.assertIsNone(self.one(roster, copies(3), shop(1))['usable'])
+        self.assertEqual(self.one(roster, copies(3), shop(3))['to_get'], 0)
+        self.assertIsNone(self.one(roster, copies(3), shop(1))['to_get'])
 
     def test_a_roster_with_only_one_kind_read(self):
         roster = held('roster', [person('近近近', level=1, kind='近战武器')], totals={'近战武器': [1, 1]}, read={'近战武器': NOW})
@@ -185,17 +183,13 @@ class WeaponTest(unittest.TestCase):
         self.assertEqual(
             {g['name']: g['kind_of'] for g in G.goals(data)}, {'近近近': '近战武器', '远远远': None, '远远二': None, '店店店': None}
         )
-        got = G.summary(data)['weapon']
-        self.assertEqual([got[k] for k in ('owned', 'total', 'missing', 'complete')], [2, None, 2, False])
-        self.assertEqual((list(got['tabs']), got['tabs']['近战武器']['total']), (['近战武器'], 1))
         # 两种都读过以后，清单里多出来的不再算
         data['roster'] = data['roster'] | {'totals': {'近战武器': [1, 1], '远程武器': [0, 0]}}
         self.assertEqual(names(G.goals(data)), ['近近近'])
-        self.assertTrue(G.summary(data)['weapon']['complete'])
 
     def test_the_first_copy_counts_too(self):
         goal = self.one(held('roster', [person('甲甲甲', False, kind='近战武器')]), held('weapon_recipes', [recipe('甲甲甲')], NOW - 9))
-        self.assertEqual((goal['short'], goal['usable'], goal['to_get']), (5, 0, 6))
+        self.assertEqual((goal['short'], goal['to_get']), (5, 6))
 
     def test_a_weapon_crafted_after_the_roster_was_read(self):
         roster, crafted = [person('甲甲甲', False, kind='近战武器')], [recipe('甲甲甲', owned=1)]
@@ -312,45 +306,6 @@ class FarmTest(unittest.TestCase):
                          [('Lv.70', 2, ['甲', '乙']), ('Lv.40', 1, ['己']), ('Lv.75', 1, ['戊']), ('Lv.55', 1, ['乙'])])  # fmt: skip
         self.assertEqual((found[0]['wedges'][0]['enemies'], found[0]['wedges'][1]['craft']), (['浴血精锐士官'], 1))
         self.assertEqual([(r['level'], r['count']) for r in G.farm(data, 10)], [('Lv.55', 2), ('Lv.70', 2), ('Lv.40', 1), ('Lv.75', 1)])
-
-
-class SummaryTest(unittest.TestCase):
-    def test_the_game_totals_are_used(self):
-        roster = [person('甲甲'), person('乙乙', False), person('丙丙丙', kind='近战武器'), person('丁丁丁', False, kind='远程武器')]
-        totals = {'角色': [26, 31], '近战武器': [19, 32], '远程武器': [20, 38]}
-        wedges = [wedge('甲', held=4), wedge('乙', held=0, seen=True), wedge('丙', held=None, seen=True), wedge('丁', tab='近战武器')]
-        data = held('roster', roster, totals=totals) | held('wedges', wedges, totals=WEDGE_TOTALS)
-        got = G.summary(data | held('weapon_recipes', [recipe('丙丙丙', owned=3), recipe('丁丁丁')]))
-        self.assertEqual(got['character'] | {'tabs': 0},
-                         {'owned': 26, 'total': 31, 'missing': 5, 'duplicates': 0, 'unread': 0, 'complete': True, 'tabs': 0})  # fmt: skip
-        self.assertEqual([got['weapon'][k] for k in ('owned', 'total', 'missing', 'duplicates', 'unread')], [39, 70, 31, 2, 0])
-        self.assertEqual(got['weapon']['tabs']['近战武器']['duplicates'], 2)
-        self.assertEqual([got['wedge']['tabs']['角色'][k] for k in ('owned', 'missing', 'duplicates', 'unread')], [250, 97, 3, 1])
-        self.assertEqual((got['wedge']['owned'], got['wedge']['total']), (328, 443))
-        self.assertTrue(got['wedge']['complete'])
-
-    def test_without_totals_the_items_are_counted(self):
-        tab = G.summary(held('wedges', [wedge('甲', held=2), wedge('乙')], totals={'角色': None}))['wedge']['tabs']['角色']
-        self.assertEqual((tab['owned'], tab['total'], tab['missing'], tab['duplicates']), (1, 2, 1, 1))
-        items = [wedge('甲', held=None) | {'seen': None}, wedge('乙')]
-        tab = G.summary(held('wedges', items))['wedge']['tabs']['角色']
-        self.assertEqual((tab['owned'], tab['total'], tab['missing'], tab['unread']), (None, 2, None, 1))
-
-    def test_wedge_tabs_that_were_not_read_yet(self):
-        got = G.summary(held('wedges', [wedge('甲', held=1)], totals={'角色': [1, 1]}))['wedge']
-        self.assertEqual([got[k] for k in ('owned', 'total', 'missing', 'complete')], [1, None, 0, False])
-        self.assertEqual(got['tabs']['角色']['total'], 1)
-
-    def test_a_weapon_that_cannot_be_crafted_is_not_unread(self):
-        roster = held('roster', [person('甲甲甲', level=3, kind='近战武器')])
-        got = G.summary(roster | held('weapon_recipes', [recipe('乙乙丙')]))['weapon']['tabs']['近战武器']
-        self.assertEqual((got['duplicates'], got['unread']), (None, 0))
-        self.assertEqual(G.summary(roster)['weapon']['unread'], 1)
-
-    def test_a_partial_list_does_not_know_the_total(self):
-        got = G.summary(held('characters', {'甲甲': offer(3), '乙乙': offer(None, 0, False)}))['character']
-        self.assertEqual((got['owned'], got['total'], got['missing'], got['complete']), (1, None, 1, False))
-        self.assertIsNone(G.summary(held('weapons', {'甲甲甲': offer(3)}))['weapon']['duplicates'])
 
 
 class StageTest(unittest.TestCase):
@@ -480,12 +435,11 @@ class DataTest(unittest.TestCase):
         bare = {name: {'read_at': NOW, 'items': {} if name in ('characters', 'weapons') else []} for name in G.SECTIONS}
         for data in ({}, empty, bare, {name: None for name in G.SECTIONS}):
             self.assertEqual((G.goals(data, 10), G.farm(data)), ([], []))
-            self.assertEqual(G.summary(data), {'character': None, 'weapon': None, 'wedge': None})
 
     def test_old_and_missing_sections_are_stale(self):
-        data = held('wedges', [], NOW - 7200) | held('roster', [], NOW - 60) | held('bag', [], None)
-        sections = ('wedges', 'roster', 'bag', 'weapons')
-        self.assertEqual(G.stale(data, 3600, NOW, sections), {'wedges': 7200, 'bag': None, 'weapons': None})
+        data = held('wedges', [], NOW - 7200) | held('roster', [], NOW - 60) | held('weapon_recipes', [], None)
+        sections = ('wedges', 'roster', 'weapon_recipes', 'weapons')
+        self.assertEqual(G.stale(data, 3600, NOW, sections), {'wedges': 7200, 'weapon_recipes': None, 'weapons': None})
 
     def test_results_are_ready_for_json_and_the_data_is_left_alone(self):
         data = held('roster', [person(None, None, None), person('甲甲甲', kind='近战武器')]) | held(
@@ -493,7 +447,7 @@ class DataTest(unittest.TestCase):
         )
         data |= held('characters', {'乙乙': offer()}) | held('wedges', [wedge(None, None, None, craft=1, sources=['夜航手册 Lv.70'])])
         before = json.dumps(data)
-        for result in (G.goals(data, 10), G.farm(data, 10), G.summary(data), G.stale(data, 1)):
+        for result in (G.goals(data, 10), G.farm(data, 10), G.stale(data, 1)):
             self.assertEqual(json.loads(json.dumps(result)), result)
         self.assertEqual(json.dumps(data), before)
 

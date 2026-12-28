@@ -61,9 +61,6 @@ class Skills:
     def tick(self):
         self.ticks += 1
 
-    def ready(self, in_combat, detect):
-        return in_combat
-
 
 class Waves:
     """readings 是每次读到的波次，用完后重复最后一个。"""

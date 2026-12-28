@@ -13,7 +13,7 @@ class Kit:
     skills: object
     # {'combat', 'ultimate', 'geniemon', 'dodge', 'interact'} 对应的按键
     keys: dict
-    # 任务自己的设置：超时时间、战斗侦测
+    # 任务自己的设置：超时时间
     settings: dict = field(default_factory=dict)
     clock: object = time.time
     log: object = print
