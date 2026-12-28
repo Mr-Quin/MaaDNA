@@ -1,7 +1,21 @@
 diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
 --- a/src-tauri/Cargo.toml
 +++ b/src-tauri/Cargo.toml
-@@ -98,6 +98,7 @@ windows = { version = "0.61.3", features = [
+@@ -70,11 +70,13 @@ sentry = { version = "0.49.1", default-features = false, features = [
+ sysinfo = "0.32"
+ machine-uid = "0.5"
+ sha2 = "0.10"
++getrandom = "0.3"
+ cap-std = "3"
+ cap-fs-ext = "3"
+ 
+ [dev-dependencies]
+ sentry = { version = "0.49.1", default-features = false, features = ["logs", "test"] }
++tower = { version = "0.5", features = ["util"] }
+ 
+ [profile.release]
+ # 保留调试符号以生成 PDB 文件，便于崩溃分析
+@@ -98,6 +100,7 @@ windows = { version = "0.61.3", features = [
      "Win32_Media_Audio",
      "Win32_Media_Audio_Endpoints",
      "Win32_System_Com",
@@ -1329,7 +1343,7 @@ diff --git a/src-tauri/src/commands/utils.rs b/src-tauri/src/commands/utils.rs
 diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
 --- a/src-tauri/src/lib.rs
 +++ b/src-tauri/src/lib.rs
-@@ -3,6 +3,8 @@ pub mod early_log;
+@@ -3,10 +3,13 @@ pub mod early_log;
  #[cfg(windows)]
  pub mod elevation;
  mod mxu_actions;
@@ -1338,7 +1352,12 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
  pub mod screenshot_service;
  #[cfg(windows)]
  pub mod single_instance;
-@@ -20,6 +22,23 @@ use ws_broadcast::WsBroadcast;
+ mod tray;
++mod web_access;
+ mod web_server;
+ pub mod ws_broadcast;
+ 
+@@ -20,6 +23,23 @@ use ws_broadcast::WsBroadcast;
  /// Tauri 应用构建完成的时刻，用于统计主 WebView 创建耗时
  static BUILD_DONE_AT: OnceLock<Instant> = OnceLock::new();
  
@@ -1362,7 +1381,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
  #[cfg_attr(mobile, tauri::mobile_entry_point)]
  pub fn run() {
      // 日志目录：exe 目录/debug/logs（与前端日志同目录）
-@@ -287,9 +306,8 @@ pub fn run() {
+@@ -287,9 +307,8 @@ pub fn run() {
  
              Ok(())
          })
@@ -1373,7 +1392,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::system::wait_for_schedule_minute,
              commands::focus::pending_focus,
              commands::focus::acknowledge_focus,
-@@ -314,6 +332,8 @@ pub fn run() {
+@@ -314,6 +333,8 @@ pub fn run() {
              commands::maa_core::maa_run_task,
              commands::maa_core::maa_get_task_status,
              commands::maa_core::maa_stop_task,
@@ -1382,7 +1401,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::maa_core::maa_override_pipeline,
              commands::maa_core::maa_is_running,
              commands::maa_core::maa_post_click,
-@@ -338,6 +358,7 @@ pub fn run() {
+@@ -338,6 +359,7 @@ pub fn run() {
              // 状态查询命令
              commands::state::maa_get_instance_state,
              commands::state::maa_get_all_states,
@@ -1390,7 +1409,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::state::maa_get_cached_adb_devices,
              commands::state::maa_get_cached_win32_windows,
              commands::state::maa_get_cached_wlroots_sockets,
-@@ -348,6 +369,7 @@ pub fn run() {
+@@ -348,6 +370,7 @@ pub fn run() {
              commands::state::clear_instance_logs,
              // 运行历史记录
              commands::run_history::get_run_history,
@@ -1398,7 +1417,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::run_history::save_run_history,
              commands::run_history::clear_run_history,
              // 更新安装命令
-@@ -370,6 +392,10 @@ pub fn run() {
+@@ -370,6 +393,10 @@ pub fn run() {
              commands::system::is_workstation_locked,
              commands::system::is_autostart,
              commands::system::starts_in_tray,
@@ -1409,7 +1428,16 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::system::get_start_instance,
              commands::system::has_quit_after_run_flag,
              commands::system::should_skip_startup_tasks,
-@@ -407,7 +433,7 @@ pub fn run() {
+@@ -392,6 +419,8 @@ pub fn run() {
+             commands::system::get_system_info,
+             commands::system::get_web_server_port,
+             commands::system::get_local_lan_ip,
++            web_access::web_access_code,
++            web_access::web_access_reset,
+             commands::system::get_webview2_dir,
+             // 托盘相关命令
+             commands::tray::set_minimize_to_tray,
+@@ -407,7 +436,7 @@ pub fn run() {
              // 匿名遥测命令
              commands::telemetry::telemetry_init,
              commands::telemetry::telemetry_set_enabled,
@@ -1418,7 +1446,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
          .on_window_event(|window, event| {
              match event {
                  #[cfg(target_os = "macos")]
-@@ -480,6 +506,10 @@ pub fn run() {
+@@ -480,6 +509,10 @@ pub fn run() {
          if matches!(event, tauri::RunEvent::Exit) {
              log::info!("[exit] Event loop exiting, running final cleanup");
              commands::focus::cancel_all();
@@ -1530,7 +1558,40 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  
  /// Web 服务器默认监听端口
  pub const DEFAULT_PORT: u16 = 12701;
-@@ -260,6 +263,10 @@ pub async fn start_web_server(
+@@ -67,8 +70,30 @@ static LOCAL_LAN_IP: OnceLock<Option<String>> = OnceLock::new();
+ fn detect_local_ip() -> Option<String> {
+     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+     socket.connect("223.5.5.5:80").ok()?;
+-    let addr = socket.local_addr().ok()?;
+-    Some(addr.ip().to_string())
++    let std::net::IpAddr::V4(routed) = socket.local_addr().ok()?.ip() else {
++        return None;
++    };
++    let cards = sysinfo::Networks::new_with_refreshed_list();
++    let own: Vec<_> = cards
++        .values()
++        .filter(|card| !card.mac_address().is_unspecified())
++        .flat_map(|card| card.ip_networks())
++        .filter_map(|network| match network.addr {
++            std::net::IpAddr::V4(ip) if ip.is_private() => Some(ip),
++            _ => None,
++        })
++        .collect();
++    Some(lan_ip(routed, &own).to_string())
++}
++
++/// VPN 和加速器会接管默认路由，但局域网内的其他设备打不开它们的地址。它们的网卡没有 MAC 地址，
++/// 不在 own 里。虚拟机的网卡有 MAC 地址，本机在那里的地址一般以 .1 结尾。
++fn lan_ip(routed: std::net::Ipv4Addr, own: &[std::net::Ipv4Addr]) -> std::net::Ipv4Addr {
++    if own.contains(&routed) {
++        return routed;
++    }
++    let outside = own.iter().find(|ip| ip.octets()[3] != 1);
++    *outside.unwrap_or(&routed)
+ }
+ 
+ pub fn get_local_ip() -> Option<&'static str> {
+@@ -260,6 +285,10 @@ pub async fn start_web_server(
              "/maa/instances/:id/resource/load",
              axum::routing::post(handle_load_resource),
          )
@@ -1541,7 +1602,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          .route(
              "/maa/instances/:id/tasks/run",
              axum::routing::post(handle_run_task),
-@@ -272,6 +279,14 @@ pub async fn start_web_server(
+@@ -272,6 +301,14 @@ pub async fn start_web_server(
              "/maa/instances/:id/tasks/stop",
              axum::routing::post(handle_stop_task),
          )
@@ -1556,7 +1617,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          .route(
              "/maa/instances/:id/tasks/:task_id/pipeline",
              axum::routing::post(handle_override_pipeline),
-@@ -304,6 +319,7 @@ pub async fn start_web_server(
+@@ -304,6 +341,7 @@ pub async fn start_web_server(
              "/history/:id",
              get(handle_get_run_history).delete(handle_clear_run_history),
          )
@@ -1564,8 +1625,12 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          // 心跳
          .route("/heartbeat", get(handle_heartbeat))
          // 系统信息
-@@ -373,12 +389,20 @@ pub async fn start_web_server(
-     let app = app
+@@ -370,15 +408,23 @@ pub async fn start_web_server(
+         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+         .allow_headers(Any);
+ 
+-    let app = app
++    let app = crate::web_access::protect(app, &crate::web_access::ACCESS)
          .layer(axum::middleware::from_fn(
              move |request: axum::extract::Request, next: axum::middleware::Next| async move {
 -                if web_request_allowed(request.headers(), allow_lan_access, cfg!(debug_assertions))
@@ -1588,7 +1653,55 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
              },
          ))
          .layer(cors);
-@@ -600,6 +624,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
+@@ -454,6 +500,7 @@ pub async fn start_web_server(
+                     actual_port
+                 );
+             }
++            let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+             if let Err(e) = axum::serve(listener, app).await {
+                 log::error!("Web server error: {}", e);
+             }
+@@ -477,6 +524,7 @@ pub async fn start_web_server(
+ async fn handle_ws_upgrade(
+     ws: WebSocketUpgrade,
+     State(state): State<WebState>,
++    axum::Extension(caller): axum::Extension<crate::web_access::Caller>,
+     _headers: HeaderMap,
+ ) -> impl IntoResponse {
+     #[cfg(not(debug_assertions))]
+@@ -484,7 +532,7 @@ async fn handle_ws_upgrade(
+         return StatusCode::FORBIDDEN.into_response();
+     }
+ 
+-    ws.on_upgrade(move |socket| handle_ws_connection(socket, state))
++    ws.on_upgrade(move |socket| handle_ws_connection(socket, state, caller))
+         .into_response()
+ }
+ 
+@@ -511,8 +559,12 @@ fn is_same_origin_ws_request(headers: &HeaderMap) -> bool {
+ ///
+ /// - 将 broadcast channel 中的事件序列化为 JSON 文本帧后发送
+ /// - 每 30 秒发送一次 Ping 保活
+-/// - 客户端断开或发送 Close 帧后退出
+-async fn handle_ws_connection(mut socket: WebSocket, state: WebState) {
++/// - 客户端断开、发送 Close 帧或访问码更换后退出
++async fn handle_ws_connection(
++    mut socket: WebSocket,
++    state: WebState,
++    mut caller: crate::web_access::Caller,
++) {
+     let mut rx = state.ws_broadcast.subscribe();
+     let mut ping_interval = tokio::time::interval(std::time::Duration::from_secs(30));
+     // 跳过第一次立即触发
+@@ -544,6 +596,7 @@ async fn handle_ws_connection(mut socket: WebSocket, state: WebState) {
+                     }
+                 }
+             }
++            _ = caller.signed_out() => break,
+             // 发送心跳 Ping
+             _ = ping_interval.tick() => {
+                 if socket.send(Message::Ping(vec![].into())).await.is_err() {
+@@ -600,6 +653,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
              "webServerPort": get_actual_port(),
              "backendOS": std::env::consts::OS,
              "backendArch": std::env::consts::ARCH,
@@ -1596,7 +1709,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          }))
          .into_response(),
          None => (
-@@ -665,7 +690,15 @@ async fn handle_put_config(
+@@ -665,7 +719,15 @@ async fn handle_put_config(
  /// 返回所有 Maa 实例状态快照（与 maa_get_all_states invoke 命令返回格式相同）
  async fn handle_get_maa_state(State(state): State<WebState>) -> impl IntoResponse {
      match crate::commands::state::get_all_states(state.maa_state).await {
@@ -1613,7 +1726,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          Err(err) => {
              log::warn!("Failed to get Maa state snapshot: {err}");
              (
-@@ -774,7 +807,14 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
+@@ -774,7 +836,14 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
      dev && source.port_u16() == Some(1420) && source.host().eq_ignore_ascii_case(target.host())
  }
  
@@ -1629,7 +1742,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  const WEB_GUARD: &str = "mxu-web-guard: request from another site refused";
  
  /// 这些接口能运行任意程序，只接受本程序页面和非浏览器客户端的请求。
-@@ -1014,8 +1054,25 @@ async fn handle_load_resource(
+@@ -1014,8 +1083,25 @@ async fn handle_load_resource(
      }
  }
  
@@ -1656,7 +1769,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  /// Body: `[{"entry": "TaskName", "pipelineOverride": "{}", "selected_task_id": "..." }]`
  async fn handle_run_task(
      State(state): State<WebState>,
-@@ -1025,15 +1082,9 @@ async fn handle_run_task(
+@@ -1025,15 +1111,9 @@ async fn handle_run_task(
      let mut task_ids = Vec::new();
      let maa = state.maa_state;
  
@@ -1675,7 +1788,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
              Ok(id) => task_ids.push(id),
              Err(e) => {
                  return (
-@@ -1067,6 +1118,9 @@ struct StartTasksRequest {
+@@ -1067,6 +1147,9 @@ struct StartTasksRequest {
      /// 当前 controller 描述，仅用于遥测埋点
      #[serde(default)]
      controller_info: Option<ControllerInfo>,
@@ -1685,7 +1798,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  }
  
  /// POST /api/maa/instances/:id/tasks/start
-@@ -1104,6 +1158,7 @@ async fn handle_start_tasks(
+@@ -1104,6 +1187,7 @@ async fn handle_start_tasks(
          body.reset_state.unwrap_or(true),
          body.controller_info,
          false,
@@ -1693,7 +1806,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
      )
      .await
      {
-@@ -1135,6 +1190,52 @@ async fn handle_stop_task(
+@@ -1135,6 +1219,52 @@ async fn handle_stop_task(
      }
  }
  
@@ -1746,7 +1859,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  /// POST /api/maa/instances/:id/tasks/:task_id/pipeline 请求体
  #[derive(serde::Deserialize)]
  #[serde(rename_all = "camelCase")]
-@@ -1430,7 +1531,7 @@ async fn handle_clear_instance_logs(
+@@ -1430,7 +1560,7 @@ async fn handle_clear_instance_logs(
      }
  }
  
@@ -1755,7 +1868,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  async fn handle_get_run_history(
      axum::extract::Path(instance_id): axum::extract::Path<String>,
  ) -> impl IntoResponse {
-@@ -1440,6 +1541,16 @@ async fn handle_get_run_history(
+@@ -1440,6 +1570,16 @@ async fn handle_get_run_history(
      }
  }
  
@@ -1772,7 +1885,32 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  /// DELETE /api/history/:id — 清空指定实例的运行历史
  async fn handle_clear_run_history(
      axum::extract::Path(instance_id): axum::extract::Path<String>,
-@@ -1680,7 +1791,7 @@ mod web_request_tests {
+@@ -1626,7 +1766,7 @@ mod controller_origin_tests {
+ 
+ #[cfg(test)]
+ mod web_request_tests {
+-    use super::web_request_allowed;
++    use super::{lan_ip, web_request_allowed};
+     use axum::http::{header, HeaderMap, HeaderValue};
+ 
+     fn allowed(host: &str, origin: Option<&str>, lan: bool) -> bool {
+@@ -1659,6 +1799,15 @@ mod web_request_tests {
+         ));
+     }
+ 
++    #[test]
++    fn shows_an_address_that_other_devices_can_reach() {
++        let ip = |text: &str| text.parse().unwrap();
++        let (vpn, card, virtual_card) = (ip("198.51.100.7"), ip("192.0.2.20"), ip("203.0.113.1"));
++        assert_eq!(lan_ip(card, &[virtual_card, card]), card);
++        assert_eq!(lan_ip(vpn, &[virtual_card, card]), card);
++        assert_eq!(lan_ip(vpn, &[virtual_card]), vpn);
++    }
++
+     #[test]
+     fn accepts_names_of_this_network_in_lan_mode() {
+         assert!(allowed("my-pc:12701", Some("http://my-pc:12701"), true));
+@@ -1680,7 +1829,7 @@ mod web_request_tests {
          ));
          assert!(!allowed(
              "127.0.0.1:12701",
@@ -3817,21 +3955,38 @@ diff --git a/src/components/app/LoadingScreen.tsx b/src/components/app/LoadingSc
 diff --git a/src/components/settings/WebServerSection.tsx b/src/components/settings/WebServerSection.tsx
 --- a/src/components/settings/WebServerSection.tsx
 +++ b/src/components/settings/WebServerSection.tsx
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
 +import { embedded, openOutside } from '@/maadna/remote';
++import { WebAccess } from '@/maadna/WebAccess';
  import { useTranslation } from 'react-i18next';
  import { Globe, Server, EthernetPort, ExternalLink } from 'lucide-react';
  import { useCallback, useEffect, useState } from 'react';
-@@ -107,7 +108,8 @@ export function WebServerSection() {
+@@ -105,11 +107,13 @@ export function WebServerSection() {
+     if (!webServerAddress) return;
+     if (isTauri()) {
        const { openUrl } = await import('@tauri-apps/plugin-opener');
-       await openUrl(webServerAddress);
+-      await openUrl(webServerAddress);
++      // 用 localhost 打开时不需要访问码
++      await openUrl(`http://localhost:${webServerPort}`);
      } else {
 -      window.open(webServerAddress, '_blank');
 +      if (embedded) openOutside(webServerAddress);
 +      else window.open(webServerAddress, '_blank');
      }
-   }, [webServerAddress]);
+-  }, [webServerAddress]);
++  }, [webServerAddress, webServerPort]);
  
+   return (
+     <section id="section-webserver" className="space-y-4 scroll-mt-4">
+@@ -189,6 +193,8 @@ export function WebServerSection() {
+             <SwitchButton value={allowLanAccess} onChange={handleLanAccessToggle} />
+           </div>
+ 
++          {allowLanAccess && <WebAccess />}
++
+           {/* 重启提示 */}
+           {showRestartPrompt && (
+             <div className="flex items-center justify-between ml-8 p-2.5 bg-bg-tertiary rounded-lg text-sm">
 diff --git a/src/i18n/index.ts b/src/i18n/index.ts
 --- a/src/i18n/index.ts
 +++ b/src/i18n/index.ts
@@ -3996,6 +4151,15 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
      program: '程序路径',
      programPlaceholder: '输入程序路径或点击右侧浏览...',
      args: '附加参数',
+@@ -678,7 +675,7 @@ export default {
+     port: 'Web 服务端口',
+     portHint: '自定义 Web 服务器监听端口（默认 12701，重启生效）',
+     allowLanAccess: '允许局域网访问',
+-    allowLanAccessHint: '启用后 Web UI 将监听 0.0.0.0，允许局域网内其他设备访问',
++    allowLanAccessHint: '允许局域网内的其他设备使用访问码打开网页界面（重启生效）',
+     restartMessage: '更改 Web 服务设置需要重启才能生效，是否立即重启？',
+     restartLater: '稍后重启',
+     restartNow: '立即重启',
 diff --git a/src/services/interfaceLoader.ts b/src/services/interfaceLoader.ts
 --- a/src/services/interfaceLoader.ts
 +++ b/src/services/interfaceLoader.ts
@@ -4700,10 +4864,12 @@ diff --git a/src/services/scheduleService.ts b/src/services/scheduleService.ts
 diff --git a/src/services/wsService.ts b/src/services/wsService.ts
 --- a/src/services/wsService.ts
 +++ b/src/services/wsService.ts
-@@ -10,6 +10,9 @@ import { createLogger } from '@/utils/logger';
+@@ -9,7 +9,10 @@
+ import { createLogger } from '@/utils/logger';
  import { suspendConfigSync } from '@/services/configService';
  import type { ConfigChangedEvent } from '@/utils/configSync';
- import { getWebSocketUrl } from '@/utils/backendApi';
+-import { getWebSocketUrl } from '@/utils/backendApi';
++import { getApiBase, getWebSocketUrl } from '@/utils/backendApi';
 +import { useAppStore } from '@/stores/appStore';
 +import type { LogEntryDto } from '@/utils/logStdout';
 +import type { StepProgress } from '@/stores/types';
@@ -4748,7 +4914,28 @@ diff --git a/src/services/wsService.ts b/src/services/wsService.ts
  const connectionStatusHandlers = new Set<ConnectionStatusHandler>();
  
  /** 当前是否处于已连接状态（用于去重通知） */
-@@ -156,6 +170,12 @@ function onMessage(event: MessageEvent) {
+@@ -112,6 +126,12 @@ function onOpen() {
+   }
+ }
+ 
++/** 访问码更换后要重新登录，刷新后服务器会返回登录页面 */
++async function reloadIfSignedOut() {
++  const answer = await fetch(`${getApiBase()}/heartbeat`).catch(() => null);
++  if (answer?.status === 401) window.location.reload();
++}
++
+ function onClose(event: CloseEvent) {
+   suspendConfigSync();
+   ws = null;
+@@ -121,6 +141,7 @@ function onClose(event: CloseEvent) {
+     const shouldForceNotify = !hasUnexpectedDisconnect;
+     hasUnexpectedDisconnect = true;
+     notifyConnectionStatus(false, shouldForceNotify);
++    void reloadIfSignedOut();
+     scheduleReconnect();
+   }
+ }
+@@ -156,6 +177,12 @@ function onMessage(event: MessageEvent) {
      case 'state-changed':
        stateChangedHandlers.forEach((h) => h(msg.payload.instance_id, msg.payload.kind));
        break;
@@ -4761,7 +4948,7 @@ diff --git a/src/services/wsService.ts b/src/services/wsService.ts
      default:
        log.debug('收到未知 WS 消息类型:', (msg as { type: string }).type);
    }
-@@ -230,6 +250,12 @@ export function onStateChanged(handler: StateChangedHandler): () => void {
+@@ -230,6 +257,12 @@ export function onStateChanged(handler: StateChangedHandler): () => void {
    return () => stateChangedHandlers.delete(handler);
  }
  

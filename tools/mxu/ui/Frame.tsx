@@ -194,6 +194,7 @@ export function Frame({ children, toaster }: { children: ReactNode; toaster: Rea
           id="remote"
           aria-label={`「${target}」的界面`}
           src={link.url}
+          allow="clipboard-write"
           inert={link.state !== 'connected'}
           onLoad={() => setOpened(link.times)}
           className={clsx('fill', link.state !== 'connected' && 'faded')}

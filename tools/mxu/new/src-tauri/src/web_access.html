@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MaaDNA</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: light-dark(#fafbfa, #1b1f1f);
+        --card: light-dark(#fff, #242929);
+        --line: light-dark(#dde1e0, #343b3b);
+        --ink: light-dark(#1a1e1e, #eceeef);
+        --dim: light-dark(#5a6363, #a2acac);
+        --acc: light-dark(#166e69, #5fc9bf);
+        --onacc: light-dark(#fff, #0b2422);
+        --bad: light-dark(#b8322a, #f08a80);
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: var(--page);
+        color: var(--ink);
+        font:
+          14px/20px 'PingFang SC',
+          'Microsoft YaHei UI',
+          'Noto Sans SC',
+          system-ui,
+          sans-serif;
+      }
+      form {
+        box-sizing: border-box;
+        width: min(360px, calc(100vw - 32px));
+        padding: 24px;
+        display: grid;
+        gap: 12px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        line-height: 26px;
+      }
+      p {
+        margin: 0;
+        color: var(--dim);
+      }
+      label {
+        font-weight: 600;
+      }
+      input,
+      button {
+        box-sizing: border-box;
+        width: 100%;
+        height: 44px;
+        border-radius: 8px;
+        font: inherit;
+      }
+      input {
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        background: var(--page);
+        color: var(--ink);
+        font: 16px/20px ui-monospace, Consolas, monospace;
+      }
+      button {
+        border: 0;
+        background: var(--acc);
+        color: var(--onacc);
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      :is(input, button):focus-visible {
+        outline: 2px solid var(--acc);
+        outline-offset: 2px;
+      }
+      #said {
+        color: var(--bad);
+      }
+      #said:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <form>
+      <h1>连接到 MaaDNA</h1>
+      <p>请在运行 MaaDNA 的电脑上打开「设置」，在「Web 服务」中查看访问码。</p>
+      <label for="code">访问码</label>
+      <input
+        id="code"
+        required
+        autofocus
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        placeholder="XXXX-XXXX-XXXX"
+      />
+      <p id="said" role="alert"></p>
+      <button>连接</button>
+    </form>
+    <script>
+      const form = document.querySelector('form');
+      const input = document.querySelector('input');
+      const button = document.querySelector('button');
+      const said = document.querySelector('#said');
+
+      async function signIn() {
+        button.disabled = true;
+        said.textContent = '';
+        try {
+          const answer = await fetch('/api/access', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: input.value }),
+          });
+          if (answer.ok) return location.reload();
+          said.textContent =
+            answer.status === 403 ? '访问码不正确，请重新输入。' : '连接失败，请稍后重试。';
+        } catch {
+          said.textContent = '无法连接到 MaaDNA，请确认它正在运行。';
+        }
+        button.disabled = false;
+        input.select();
+      }
+
+      function readLink() {
+        const code = new URLSearchParams(location.hash.slice(1)).get('code');
+        if (!code) return;
+        // 不把访问码留在地址栏和浏览记录里
+        history.replaceState(null, '', location.pathname + location.search);
+        input.value = code;
+        signIn();
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        signIn();
+      });
+      addEventListener('hashchange', readLink);
+      readLink();
+    </script>
+  </body>
+</html>

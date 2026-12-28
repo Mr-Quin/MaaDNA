@@ -179,7 +179,9 @@ Run these in the app folder. They also work after signing in to the computer ove
 
 MXU's web interface is disabled by default. You can find it under Web 服务 (Web service) in settings. Starting MaaDNA through [remote control](#remote-control) enables it automatically. Unless you turn on 允许局域网访问 (Allow LAN access), the web interface accepts connections only from the computer running MaaDNA.
 
-The web interface has no password protection and can run programs on that computer. MXU built with the patches in this repository rejects requests from other websites, but other programs on the same computer can still use the web interface. With LAN access enabled, every device on the local network can use it as well, and can see the run history with its game screenshots. **Do not enable LAN access on a network you do not trust.**
+With LAN access enabled, other devices on the network must enter an access code (访问码) to open the web interface. The code is under 允许局域网访问 in the Web 服务 section of settings. Click 复制链接 (Copy link) and open that link on another device to sign in without typing the code. Each browser signs in once. 重置 (Reset) changes the code and signs out every device. The computer running MaaDNA itself and remote control connections need no code.
+
+The web interface can run programs on that computer, and signed-in devices can see the run history with its game screenshots. MXU built with the patches in this repository rejects requests from other websites, but other programs on the same computer can still use the web interface. The page uses unencrypted HTTP, so someone on the same network could intercept the code. **Do not enable LAN access on a network you do not trust.**
 
 ### Viewing run history
 

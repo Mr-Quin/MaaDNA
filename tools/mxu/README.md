@@ -17,6 +17,8 @@
 
 `web-remote.patch` 将主界面替换为 `ui/` 中的界面，只保留简体中文，去掉不再使用的页面入口，在窗口右上角添加电脑选择菜单并支持管理远程电脑，同时将网页界面的任务启停操作交由 MXU 主窗口处理。在原版 MXU 中，网页界面负责运行前置程序、建立连接和启动任务，若中途断开连接，任务便无法启动。应用补丁后，网页界面只向主窗口发送请求，即使主窗口已隐藏到系统托盘，也能启动和停止任务。若 MXU 已在运行，再次使用 `--autostart` 启动时，现有实例会启动任务。定时任务改用系统计时器，窗口隐藏后仍可按时执行。
 
+`new/src-tauri/src/web_access.rs` 负责检查访问码。局域网内的其他设备必须先提交访问码，来自本机的请求（包括远程控制的 SSH 隧道）不检查。访问码保存在用户文件夹的 `.config/MaaDNA/web-access`，不在 `config` 中，因此不会随「导出日志」打包。
+
 1. 在 Windows 上安装 Node.js、pnpm、Rust 和 MSVC 构建工具。
 2. 打开 PowerShell，下载 MXU v2.13.1 的源码并进入源码目录。
 
@@ -53,7 +55,7 @@ pnpm tauri build --bundles app --no-sign
 ```sh
 pnpm build
 node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts
-cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history
+cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history web_access web_server
 ```
 
 MXU 和这些补丁均采用 AGPL-3.0 许可证。
