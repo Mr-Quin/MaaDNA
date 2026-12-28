@@ -153,7 +153,7 @@ class SmithPipelineTest(SpendCase):
     def test_a_new_run_does_not_count_the_time_since_the_last_one(self):
         desk = Desk(None, None, None, Mock())
         desk.start(Mock())
-        desk.clock.looked()
+        desk.clock.idle -= 99
         ended = desk.clock.idle
         desk.start(Mock())
         desk.clock.look(object(), '')
