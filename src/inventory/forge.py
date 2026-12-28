@@ -137,9 +137,16 @@ def read_page(scr, line=None):
         return Page(None, (), None, ask)
     if not scr.find('铸造', TITLE) or scr.find(PATH, (0.04, 0.16, 0.16, 0.21)):
         return None
-    tab = next((t for t in TABS if scr.first(t, TAB_NAME, exact=True)), None)
+    tab = read_tab(scr, line)
     tip = read_tip(scr, line)
     return Page(tab, () if tip else tuple(read_row(scr, y, line) for y in lines(scr)), tip)
+
+
+def read_tab(scr, line):
+    """分类名称的字很小，后面是会动的场景，灯光正好在字后面时整屏读不出来。"""
+    if found := next((t for t in TABS if scr.first(t, TAB_NAME, exact=True)), None):
+        return found
+    return next((t for t, x in TABS.items() if line and line((x - 0.025, 0.062, x + 0.025, 0.09)) == t), None)
 
 
 def read_ask(scr):

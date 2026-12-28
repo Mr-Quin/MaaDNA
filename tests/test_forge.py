@@ -213,6 +213,13 @@ class PageTest(unittest.TestCase):
         scr = Screen(np.zeros((720, 1280, 3), np.uint8), [item(*t) for t in texts])
         self.assertEqual(F.read_page(scr, lambda region: '持有数：1').tip, F.Tip('莲草', 1, ()))
 
+    def test_a_tab_name_lost_in_the_background_is_read_again(self):
+        scr = Screen(np.zeros((720, 1280, 3), np.uint8), [item('铸造', 0.071, 0.026)])
+        for tab, x in F.TABS.items():
+            enlarged = lambda region: tab if region[0] < x < region[2] and region[1] < 0.075 < region[3] else ''
+            self.assertEqual(F.read_page(scr, enlarged).tab, tab)
+        self.assertIsNone(F.read_page(scr, lambda region: '').tab)
+
     def test_one_reading_is_not_enough(self):
         def reading(*reads):
             reads = iter(reads)
