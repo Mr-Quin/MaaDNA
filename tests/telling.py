@@ -16,7 +16,7 @@ class Reports:
             self.results.append(value)
         else:
             parts = [(p['done'], p['total'], p['unit']) for p in value['parts']]
-            if parts != self.parts[-1:] or value['until'] != self.until[-1]:
+            if [parts] != self.parts[-1:] or value['until'] != self.until[-1]:
                 self.parts.append(parts)
                 self.until.append(value['until'])
 

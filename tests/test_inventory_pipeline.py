@@ -171,13 +171,14 @@ class LettersTest(BuyPipelineTest):
 
     def test_buying_nothing_is_told_apart(self):
         self.assertTrue(self.run_task(shop()))
-        self.assertEqual((self.told.parts[0], self.told.parts[-1]), ([(0, 15, '张')], [(15, 15, '张')]))
+        read = [[(n, None, '种')] for n in range(5)]
+        self.assertEqual((self.told.parts[:5], self.told.parts[5], self.told.parts[-1]), (read, [(0, 15, '张')], [(15, 15, '张')]))
         self.assertEqual(self.told.clear(), [])
         self.assertTrue(self.run_task(shop(), buying=False))
         self.assertEqual(self.told.clear(), ['plan'])
         plenty = Shop({L.CHARACTERS: [['甲甲', 5, 12, False]], L.WEAPONS: [['丙丙', 6, 12, False]]}, 999)
         self.assertTrue(self.run_task(plenty))
-        self.assertEqual((self.told.parts, self.told.clear()), ([], ['nothing']))
+        self.assertEqual((list(self.told.parts), self.told.clear()), (read[:3], ['nothing']))
         poor = shop()
         poor.clues = 1
         self.assertTrue(self.run_task(poor))

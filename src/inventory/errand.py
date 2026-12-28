@@ -125,6 +125,8 @@ class Errand:
                 self.passes.append(Pass(tab, True, orders=mine))
 
     def progress(self):
+        if not self.planned:
+            return [(sum(map(len, self.found.values())), None, '种')]
         done = sum(count for _, _, count, _ in self.bought) + sum(count for _, _, count in self.rehearsed)
         return [(done, self.wanted, '张')] if self.wanted else []
 

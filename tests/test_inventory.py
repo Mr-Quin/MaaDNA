@@ -155,6 +155,7 @@ class ReadTest(unittest.TestCase):
                 for n, lv, held, f in shop.stock[tab]
             }
             self.assertEqual(errand.found[section], want)
+        self.assertEqual(errand.progress(), [(50, None, '种')])
         self.assertEqual(errand.clues, 12340)
         self.assertEqual(shop.paid, [])
         self.assertNotIn('pay', shop.log)
