@@ -1726,12 +1726,10 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          Err(err) => {
              log::warn!("Failed to get Maa state snapshot: {err}");
              (
-@@ -774,7 +836,14 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
-     dev && source.port_u16() == Some(1420) && source.host().eq_ignore_ascii_case(target.host())
+@@ -775,6 +837,13 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
  }
  
--/// MaaDNA 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
-+/// DNA Autopilot 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
+ /// MaaDNA 在程序文件中查找这段文字，确认有这项检查后才会启用网页界面
 +/// 只有本程序的窗口能把网页放进框架里，否则别的网站可以骗用户点击其中的按钮。
 +const WEB_FRAMES: &str = if cfg!(debug_assertions) {
 +    "frame-ancestors 'self' tauri://localhost http://tauri.localhost https://tauri.localhost http://localhost:1420"
@@ -1910,15 +1908,6 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
      #[test]
      fn accepts_names_of_this_network_in_lan_mode() {
          assert!(allowed("my-pc:12701", Some("http://my-pc:12701"), true));
-@@ -1680,7 +1829,7 @@ mod web_request_tests {
-         ));
-         assert!(!allowed(
-             "127.0.0.1:12701",
--            Some("http://127.0.0.1:9000"),
-+            Some("http://127.0.0.1:9000"),
-             false
-         ));
-         assert!(!allowed("127.0.0.1:12701", Some("null"), false));
 diff --git a/src-tauri/src/ws_broadcast.rs b/src-tauri/src/ws_broadcast.rs
 --- a/src-tauri/src/ws_broadcast.rs
 +++ b/src-tauri/src/ws_broadcast.rs
