@@ -3,7 +3,7 @@ import { useAppStore } from '@/stores/appStore';
 import { PageHead } from './parts';
 import { resultText } from './progress';
 import { RecordPage } from './Record';
-import { loadRecords, useRun } from './run';
+import { loadRecords, useFullRecord, useRun } from './run';
 import { duration, moment } from './time';
 import { useUi } from './ui';
 
@@ -16,8 +16,8 @@ export function HistoryPage() {
     for (const id of ids.split('\n').filter(Boolean)) void loadRecords(id);
   }, [ids]);
 
-  const opened = chosen && records[chosen.instanceId]?.find((r) => r.id === chosen.id);
-  if (opened) {
+  const opened = useFullRecord(chosen?.instanceId, chosen?.id);
+  if (chosen && opened) {
     const name = instances.find((i) => i.id === chosen.instanceId)?.name;
     return <RecordPage key={opened.id} name={name ?? '运行记录'} record={opened} />;
   }

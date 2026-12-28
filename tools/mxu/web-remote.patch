@@ -453,975 +453,99 @@ diff --git a/src-tauri/src/commands/run_completion.rs b/src-tauri/src/commands/r
  }
  
  /// None while any framework task is pending; otherwise whether all succeeded.
-diff --git a/src-tauri/src/commands/run_plan.rs b/src-tauri/src/commands/run_plan.rs
-new file mode 100644
---- /dev/null
-+++ b/src-tauri/src/commands/run_plan.rs
-@@ -0,0 +1,966 @@
-+//! 一次运行的步骤图：同一时间只有一步在运行，这里选出下一步并记录每一步的结果。
-+//!
-+//! 不依赖 MaaFramework 和界面，时间与任务 ID 都由调用方给出。
-+
-+use std::collections::HashMap;
-+
-+use super::run_completion::TaskOutcome;
-+use super::types::{StepProgress, StepState, TaskConfig, TaskRunState};
-+
-+const DONE: &str = "done";
-+const FAILED: &str = "failed";
-+const SKIPPED: &str = "skipped";
-+const ABORTED: &str = "aborted";
-+const BLOCKED: &str = "blocked";
-+const STOPPED: &str = "stopped";
-+
-+/// MXU 自带的步骤（等待、通知、关闭程序等）不操作游戏
-+pub fn is_builtin(entry: &str) -> bool {
-+    entry.starts_with("MXU_")
+diff --git a/src-tauri/src/commands/run_history.rs b/src-tauri/src/commands/run_history.rs
+--- a/src-tauri/src/commands/run_history.rs
++++ b/src-tauri/src/commands/run_history.rs
+@@ -6,7 +6,7 @@
+ use std::path::PathBuf;
+ use std::sync::Mutex;
+ 
+-use serde_json::Value;
++use serde_json::{json, Value};
+ 
+ use super::utils::get_app_data_dir;
+ 
+@@ -24,7 +24,12 @@ fn history_file(instance_id: &str) -> Result<PathBuf, String> {
+     if !valid {
+         return Err(format!("非法的实例 ID: {}", instance_id));
+     }
+-    Ok(get_app_data_dir()?
++    let data_dir = if cfg!(test) {
++        std::env::temp_dir().join("mxu-test")
++    } else {
++        get_app_data_dir()?
++    };
++    Ok(data_dir
+         .join("history")
+         .join(format!("{}.json", instance_id)))
+ }
+@@ -48,8 +53,24 @@ fn write_records(path: &PathBuf, records: &[Value]) -> Result<(), String> {
+     std::fs::rename(&tmp_path, path).map_err(|e| format!("写入历史记录失败: {}", e))
+ }
+ 
+-/// 读取实例的运行历史（按写入顺序，最新的在最后）
++/// 读取实例的运行历史（按写入顺序，最新的在最后）。日志可能有几十 MB，这里留空，由 `load_one` 读取
+ pub fn load(instance_id: &str) -> Result<Vec<Value>, String> {
++    let mut records = read_all(instance_id)?;
++    for logs in records.iter_mut().filter_map(|r| r.get_mut("logs")) {
++        *logs = json!([]);
++    }
++    Ok(records)
 +}
 +
-+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-+pub enum Turn {
-+    Step(usize),
-+    Cleanup,
++/// 读取一条完整的运行记录
++pub fn load_one(instance_id: &str, record_id: &str) -> Result<Value, String> {
++    read_all(instance_id)?
++        .into_iter()
++        .find(|r| r.get("id").and_then(Value::as_str) == Some(record_id))
++        .ok_or_else(|| format!("没有这条运行记录: {}", record_id))
 +}
 +
-+struct Step {
-+    task: TaskConfig,
-+    skip: bool,
-+    result: Option<String>,
-+    began: Option<i64>,
-+    ended: Option<i64>,
-+    progress: Option<StepProgress>,
-+    /// Agent 报告的结果，框架任务成功时才采用
-+    reported: Option<String>,
++fn read_all(instance_id: &str) -> Result<Vec<Value>, String> {
+     let path = history_file(instance_id)?;
+     let _guard = HISTORY_LOCK.lock().map_err(|e| e.to_string())?;
+     read_records(&path)
+@@ -103,6 +124,11 @@ pub fn get_run_history(instance_id: String) -> Result<Vec<Value>, String> {
+     load(&instance_id)
+ }
+ 
++#[tauri::command]
++pub fn get_run_record(instance_id: String, record_id: String) -> Result<Value, String> {
++    load_one(&instance_id, &record_id)
 +}
 +
-+impl Step {
-+    fn id(&self) -> &str {
-+        self.task.selected_task_id.as_deref().unwrap_or_default()
-+    }
-+
-+    fn passed_over(&self) -> bool {
-+        self.task.off || self.skip
-+    }
-+
-+    fn end(&mut self, result: &str, now: i64) {
-+        self.result = Some(result.to_string());
-+        self.ended = Some(now);
-+    }
-+
-+    fn status(&self) -> &'static str {
-+        match self.result.as_deref() {
-+            Some(FAILED) => "failed",
-+            Some(SKIPPED) => "skipped",
-+            Some(ABORTED) => "aborted",
-+            Some(BLOCKED) => "blocked",
-+            Some(STOPPED) => "cancelled",
-+            Some(_) => "succeeded",
-+            None if self.began.is_some() => "running",
-+            None if self.task.off => "idle",
-+            None => "pending",
-+        }
-+    }
-+}
-+
-+struct Abort {
-+    step: usize,
-+    /// 我们自己提交的 MaaTaskerPostStop；它结束之前框架拒绝新任务
-+    marker: i64,
-+}
-+
-+#[derive(Default)]
-+pub struct RunPlan {
-+    steps: Vec<Step>,
-+    cleanup: Option<TaskConfig>,
-+    needs_cleanup: bool,
-+    current: Option<(Turn, i64)>,
-+    abort: Option<Abort>,
-+    began: Option<i64>,
-+    stopped: bool,
-+}
-+
-+impl RunPlan {
-+    pub fn append(&mut self, tasks: Vec<TaskConfig>, cleanup: Option<TaskConfig>, now: i64) {
-+        self.began.get_or_insert(now);
-+        if cleanup.is_some() {
-+            self.cleanup = cleanup;
-+        }
-+        self.steps.extend(tasks.into_iter().map(|task| Step {
-+            task,
-+            skip: false,
-+            result: None,
-+            began: None,
-+            ended: None,
-+            progress: None,
-+            reported: None,
-+        }));
-+    }
-+
-+    /// 还有步骤没有结果，或者框架还在处理我们提交的任务
-+    pub fn is_open(&self) -> bool {
-+        !self.stopped
-+            && (self.current.is_some()
-+                || self.abort.is_some()
-+                || self.needs_cleanup
-+                || self.steps.iter().any(|step| step.result.is_none()))
-+    }
-+
-+    /// 没有步骤时返回 None
-+    pub fn succeeded(&self) -> Option<bool> {
-+        (!self.steps.is_empty()).then(|| {
-+            !self.stopped
-+                && !self
-+                    .steps
-+                    .iter()
-+                    .any(|step| step.result.as_deref() == Some(FAILED))
-+        })
-+    }
-+
-+    fn named<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Step> {
-+        self.steps.iter().filter(move |step| step.id() == id)
-+    }
-+
-+    fn needs_ended(&self, step: &Step) -> bool {
-+        let ended = |id: &str| self.named(id).all(|step| step.result.is_some());
-+        match &step.task.needs {
-+            Some(needs) => needs.iter().all(|need| ended(&need.step)),
-+            None => step.task.after.as_deref().is_none_or(ended),
-+        }
-+    }
-+
-+    fn needs_met(&self, step: &Step) -> bool {
-+        step.task.needs.iter().flatten().all(|need| {
-+            let Some(on) = &need.on else {
-+                return true;
-+            };
-+            self.named(&need.step)
-+                .all(|step| step.result.as_ref().is_some_and(|r| on.contains(r)))
-+        })
-+    }
-+
-+    /// 结束所有不用运行的步骤，返回下一个要提交的任务。
-+    /// 调用方必须接着调用 `posted`、`rejected` 或 `stop`。
-+    pub fn next(&mut self, now: i64) -> Option<(Turn, TaskConfig)> {
-+        if self.stopped || self.current.is_some() || self.abort.is_some() {
-+            return None;
-+        }
-+        loop {
-+            let ready = self
-+                .steps
-+                .iter()
-+                .position(|step| step.result.is_none() && self.needs_ended(step));
-+            let Some(index) = ready else {
-+                // 剩下的步骤互相等待
-+                for step in self.steps.iter_mut().filter(|s| s.result.is_none()) {
-+                    step.end(if step.passed_over() { SKIPPED } else { BLOCKED }, now);
-+                }
-+                // 中止后没有别的步骤要操作游戏，也要退出关卡。游戏已关闭时框架会拒绝
-+                if !std::mem::take(&mut self.needs_cleanup) {
-+                    return None;
-+                }
-+                return self.cleanup.clone().map(|task| (Turn::Cleanup, task));
-+            };
-+            let met = self.needs_met(&self.steps[index]);
-+            let step = &mut self.steps[index];
-+            if step.passed_over() {
-+                step.end(SKIPPED, now);
-+            } else if !met {
-+                step.end(BLOCKED, now);
-+            } else {
-+                if self.needs_cleanup && !is_builtin(&step.task.entry) {
-+                    self.needs_cleanup = false;
-+                    if let Some(cleanup) = &self.cleanup {
-+                        return Some((Turn::Cleanup, cleanup.clone()));
-+                    }
-+                }
-+                return Some((Turn::Step(index), self.steps[index].task.clone()));
-+            }
-+        }
-+    }
-+
-+    pub fn posted(&mut self, turn: Turn, task_id: i64) {
-+        self.current = Some((turn, task_id));
-+    }
-+
-+    pub fn rejected(&mut self, turn: Turn, now: i64) {
-+        if let Turn::Step(index) = turn {
-+            self.steps[index].end(FAILED, now);
-+        }
-+    }
-+
-+    pub fn start(&mut self, task_id: i64, now: i64) {
-+        if let Some((Turn::Step(index), id)) = self.current {
-+            let step = &mut self.steps[index];
-+            if id == task_id && step.result.is_none() {
-+                step.began.get_or_insert(now);
-+            }
-+        }
-+    }
-+
-+    pub fn finish(&mut self, task_id: i64, outcome: TaskOutcome, now: i64) {
-+        let Some((turn, _)) = self.current.take_if(|(_, id)| *id == task_id) else {
-+            return;
-+        };
-+        let Turn::Step(index) = turn else {
-+            return;
-+        };
-+        let aborted = self.abort.as_ref().is_some_and(|a| a.step == index);
-+        let step = &mut self.steps[index];
-+        let reported = step.reported.take();
-+        let result = match outcome {
-+            TaskOutcome::Succeeded => reported.as_deref().unwrap_or(DONE),
-+            TaskOutcome::Failed => FAILED,
-+            TaskOutcome::Cancelled if aborted => ABORTED,
-+            TaskOutcome::Cancelled => STOPPED,
-+        };
-+        step.end(result, now);
-+        self.needs_cleanup |= result == ABORTED && step.task.leaves;
-+    }
-+
-+    /// 停止整个运行。正在运行的步骤可能恰好自己结束，那时 `finish` 会改写它的结果。
-+    pub fn stop(&mut self, now: i64) {
-+        let running = match self.current {
-+            Some((Turn::Step(index), _)) => Some(index),
-+            _ => None,
-+        };
-+        for (index, step) in self.steps.iter_mut().enumerate() {
-+            if step.result.is_none() {
-+                let passed_over = step.passed_over() && running != Some(index);
-+                step.end(if passed_over { SKIPPED } else { STOPPED }, now);
-+            }
-+        }
-+        self.stopped = true;
-+        self.abort = None;
-+    }
-+
-+    /// 步骤已经提交、结束或被关闭时返回 false
-+    pub fn set_skip(&mut self, id: &str, skip: bool) -> bool {
-+        let current = match self.current {
-+            Some((Turn::Step(index), _)) => Some(index),
-+            _ => None,
-+        };
-+        let step = self.steps.iter_mut().enumerate().find(|(index, step)| {
-+            step.id() == id && step.result.is_none() && !step.task.off && current != Some(*index)
-+        });
-+        match step {
-+            Some((_, step)) => {
-+                step.skip = skip;
-+                true
-+            }
-+            None => false,
-+        }
-+    }
-+
-+    fn abortable(&self, id: &str) -> Option<usize> {
-+        let Some((Turn::Step(index), _)) = self.current else {
-+            return None;
-+        };
-+        let step = &self.steps[index];
-+        (!self.stopped && self.abort.is_none() && step.task.abortable && step.id() == id)
-+            .then_some(index)
-+    }
-+
-+    pub fn can_abort(&self, id: &str) -> bool {
-+        self.abortable(id).is_some()
-+    }
-+
-+    pub fn begin_abort(&mut self, id: &str, marker: i64) {
-+        if let Some(step) = self.abortable(id) {
-+            self.abort = Some(Abort { step, marker });
-+        }
-+    }
-+
-+    /// 返回这个停止任务是不是我们为中止步骤提交的
-+    pub fn end_abort(&mut self, marker: i64) -> bool {
-+        self.abort.take_if(|a| a.marker == marker).is_some()
-+    }
-+
-+    pub fn is_aborting(&self) -> bool {
-+        self.abort.is_some()
-+    }
-+
-+    fn running_step(&mut self) -> Option<&mut Step> {
-+        match self.current {
-+            Some((Turn::Step(index), _)) if !self.stopped => Some(&mut self.steps[index]),
-+            _ => None,
-+        }
-+    }
-+
-+    /// 返回当前步骤的 ID
-+    pub fn report_progress(&mut self, progress: StepProgress) -> Option<String> {
-+        let step = self.running_step()?;
-+        step.progress = Some(progress);
-+        step.task.selected_task_id.clone()
-+    }
-+
-+    pub fn report_result(&mut self, result: String) {
-+        if let Some(step) = self.running_step() {
-+            step.reported = Some(result);
-+        }
-+    }
-+
-+    pub fn statuses(&self) -> HashMap<String, String> {
-+        self.steps
-+            .iter()
-+            .filter(|step| !step.id().is_empty())
-+            .map(|step| (step.id().to_string(), step.status().to_string()))
-+            .collect()
-+    }
-+
-+    pub fn describe(&self, state: &mut TaskRunState) {
-+        state.statuses.extend(self.statuses());
-+        state.began = self.began;
-+        state.cleaning = matches!(self.current, Some((Turn::Cleanup, _)));
-+        state.aborting = self
-+            .abort
-+            .as_ref()
-+            .map(|abort| self.steps[abort.step].id().to_string());
-+        state.steps = self
-+            .steps
-+            .iter()
-+            .filter(|step| !step.id().is_empty())
-+            .map(|step| StepState {
-+                id: step.id().to_string(),
-+                status: step.status().to_string(),
-+                result: step.result.clone(),
-+                began: step.began,
-+                ended: step.ended,
-+                skip: step.skip,
-+                abortable: step.task.abortable,
-+                off: step.task.off,
-+                progress: step.progress.clone(),
-+            })
-+            .collect();
-+    }
-+}
+ #[tauri::command]
+ pub fn save_run_history(instance_id: String, record: Value) -> Result<(), String> {
+     save(&instance_id, record)
+@@ -112,3 +138,30 @@ pub fn save_run_history(instance_id: String, record: Value) -> Result<(), String
+ pub fn clear_run_history(instance_id: String) -> Result<(), String> {
+     clear(&instance_id)
+ }
 +
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
-+    use crate::commands::types::{ProgressPart, StepNeed};
-+
-+    const CLEANUP: &str = "AbortCleanup";
-+
-+    fn step(id: &str) -> TaskConfig {
-+        TaskConfig {
-+            entry: format!("{id}Main"),
-+            selected_task_id: Some(id.into()),
-+            abortable: true,
-+            ..Default::default()
-+        }
-+    }
-+
-+    fn need(id: &str, on: Option<&[&str]>) -> StepNeed {
-+        StepNeed {
-+            step: id.into(),
-+            on: on.map(|results| results.iter().map(|r| r.to_string()).collect()),
-+        }
-+    }
-+
-+    fn needing(id: &str, needs: Vec<StepNeed>) -> TaskConfig {
-+        TaskConfig {
-+            needs: Some(needs),
-+            ..step(id)
-+        }
-+    }
-+
-+    /// 像前端那样，让每一步默认接在列表里的上一步后面
-+    fn chain(mut tasks: Vec<TaskConfig>) -> Vec<TaskConfig> {
-+        for index in 1..tasks.len() {
-+            tasks[index].after = tasks[index - 1].selected_task_id.clone();
-+        }
-+        tasks
-+    }
-+
-+    /// 任务 ID 和时间都用同一个递增的计数
-+    struct Run {
-+        plan: RunPlan,
-+        clock: i64,
-+        posted: Vec<String>,
-+    }
-+
-+    impl Run {
-+        fn new(tasks: Vec<TaskConfig>) -> Self {
-+            let mut plan = RunPlan::default();
-+            let cleanup = TaskConfig {
-+                entry: CLEANUP.into(),
-+                ..Default::default()
-+            };
-+            plan.append(chain(tasks), Some(cleanup), 0);
-+            let mut run = Self {
-+                plan,
-+                clock: 0,
-+                posted: Vec::new(),
-+            };
-+            run.advance();
-+            run
-+        }
-+
-+        fn advance(&mut self) {
-+            self.clock += 1;
-+            if let Some((turn, task)) = self.plan.next(self.clock) {
-+                self.posted.push(match turn {
-+                    Turn::Step(_) => task.selected_task_id.unwrap_or(task.entry),
-+                    Turn::Cleanup => task.entry,
-+                });
-+                self.plan.posted(turn, self.clock);
-+                self.plan.start(self.clock, self.clock);
-+            }
-+        }
-+
-+        fn task_id(&self) -> i64 {
-+            self.plan.current.expect("a task is running").1
-+        }
-+
-+        fn end(&mut self, outcome: TaskOutcome) {
-+            let id = self.task_id();
-+            self.clock += 1;
-+            self.plan.finish(id, outcome, self.clock);
-+        }
-+
-+        fn finish(&mut self, outcome: TaskOutcome) {
-+            self.end(outcome);
-+            self.advance();
-+        }
-+
-+        fn succeed(&mut self) {
-+            self.finish(TaskOutcome::Succeeded);
-+        }
-+
-+        fn abort(&mut self, id: &str) {
-+            assert!(self.plan.can_abort(id));
-+            self.plan.begin_abort(id, -1);
-+            self.end(TaskOutcome::Cancelled);
-+            assert!(self.plan.next(self.clock).is_none());
-+            assert!(self.plan.end_abort(-1));
-+            self.advance();
-+        }
-+
-+        fn state(&self) -> TaskRunState {
-+            let mut state = TaskRunState::default();
-+            self.plan.describe(&mut state);
-+            state
-+        }
-+
-+        fn results(&self) -> Vec<String> {
-+            self.state()
-+                .steps
-+                .into_iter()
-+                .map(|s| s.result.unwrap_or_else(|| "-".into()))
-+                .collect()
-+        }
-+    }
-+
-+    use TaskOutcome::{Cancelled, Failed, Succeeded};
 +
 +    #[test]
-+    fn steps_run_in_list_order_however_the_previous_one_ended() {
-+        let mut run = Run::new(vec![step("a"), step("b"), step("c")]);
-+        assert_eq!(run.posted, ["a"]);
-+        assert_eq!(run.state().statuses["a"], "running");
-+        assert_eq!(run.state().statuses["c"], "pending");
-+        run.finish(Failed);
-+        assert_eq!(run.posted, ["a", "b"]);
-+        run.succeed();
-+        assert!(run.plan.is_open());
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "b", "c"]);
-+        assert_eq!(run.results(), ["failed", "done", "done"]);
-+        assert!(!run.plan.is_open());
-+        assert_eq!(run.plan.succeeded(), Some(false));
-+    }
++    fn loading_leaves_out_logs_and_saving_keeps_them() {
++        let instance = format!("history-{}", std::process::id());
++        clear(&instance).unwrap();
++        let record =
++            |id: &str| json!({ "id": id, "tasks": [{ "name": id }], "logs": [{ "message": id }] });
++        save(&instance, record("1")).unwrap();
 +
-+    #[test]
-+    fn times_are_kept_for_every_step() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        run.succeed();
-+        let state = run.state();
-+        assert_eq!(state.began, Some(0));
++        let listed = load(&instance).unwrap();
 +        assert_eq!(
-+            (state.steps[0].began, state.steps[0].ended),
-+            (Some(1), Some(2))
++            listed,
++            [json!({ "id": "1", "tasks": [{ "name": "1" }], "logs": [] })]
 +        );
-+        assert_eq!(
-+            (state.steps[1].began, state.steps[1].ended),
-+            (Some(3), None)
-+        );
-+    }
 +
-+    #[test]
-+    fn needs_without_on_only_set_the_order() {
-+        let mut run = Run::new(vec![
-+            needing("a", vec![need("c", None)]),
-+            needing("b", vec![need("a", None), need("c", None)]),
-+            needing("c", vec![]),
-+        ]);
-+        assert_eq!(run.posted, ["c"]);
-+        run.finish(Failed);
-+        run.succeed();
-+        run.succeed();
-+        assert_eq!(run.posted, ["c", "a", "b"]);
-+    }
-+
-+    #[test]
-+    fn a_step_waits_for_all_of_its_needs() {
-+        let mut run = Run::new(vec![
-+            needing("last", vec![need("a", Some(&["done"])), need("b", None)]),
-+            needing("a", vec![]),
-+            needing("b", vec![]),
-+        ]);
-+        run.finish(Failed);
-+        assert_eq!(run.posted, ["a", "b"]);
-+        assert_eq!(run.results()[0], "-");
-+        run.succeed();
-+        assert_eq!(run.results(), ["blocked", "failed", "done"]);
-+    }
-+
-+    #[test]
-+    fn needs_with_on_choose_a_branch() {
-+        for (outcome, expected) in [(Succeeded, "good"), (Failed, "bad")] {
-+            let mut run = Run::new(vec![
-+                step("a"),
-+                needing("good", vec![need("a", Some(&["done"]))]),
-+                needing("bad", vec![need("a", Some(&["failed", "aborted"]))]),
-+            ]);
-+            run.finish(outcome);
-+            assert_eq!(run.posted, ["a", expected]);
-+            run.succeed();
-+            assert!(!run.plan.is_open());
-+            let blocked = if expected == "good" { 2 } else { 1 };
-+            assert_eq!(run.results()[blocked], "blocked");
-+            assert_eq!(run.state().steps[blocked].status, "blocked");
-+            assert!(run.state().steps[blocked].ended.is_some());
-+        }
-+    }
-+
-+    #[test]
-+    fn named_results_replace_done_only() {
-+        let branches = || {
-+            vec![
-+                step("a"),
-+                needing("none", vec![need("a", Some(&["no_mission"]))]),
-+                needing("done", vec![need("a", Some(&["done"]))]),
-+            ]
-+        };
-+        let mut run = Run::new(branches());
-+        run.plan.report_result("no_mission".into());
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "none"]);
-+        assert_eq!(run.results()[0], "no_mission");
-+        assert_eq!(run.state().steps[0].status, "succeeded");
-+        run.succeed();
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+
-+        let mut run = Run::new(branches());
-+        run.plan.report_result("no_mission".into());
-+        run.finish(Failed);
-+        assert_eq!(run.results(), ["failed", "blocked", "blocked"]);
-+    }
-+
-+    #[test]
-+    fn steps_switched_off_end_as_skipped_when_their_turn_comes() {
-+        let off = |id| TaskConfig {
-+            off: true,
-+            entry: String::new(),
-+            ..step(id)
-+        };
-+        let mut run = Run::new(vec![
-+            step("a"),
-+            off("b"),
-+            step("c"),
-+            needing("d", vec![need("b", Some(&["skipped"]))]),
-+            needing("e", vec![need("b", Some(&["done"]))]),
-+        ]);
-+        let state = run.state();
-+        assert_eq!(state.steps[1].status, "idle");
-+        assert!(state.steps[1].off && state.steps[1].result.is_none());
-+        assert!(!run.plan.set_skip("b", true));
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "c"]);
-+        assert_eq!(run.state().steps[1].status, "skipped");
-+        run.succeed();
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "c", "d"]);
-+        assert_eq!(run.results()[4], "blocked");
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+    }
-+
-+    #[test]
-+    fn a_run_with_nothing_to_post_ends_cleanly() {
-+        let off = |id| TaskConfig {
-+            off: true,
-+            ..step(id)
-+        };
-+        let run = Run::new(vec![
-+            off("a"),
-+            needing("b", vec![need("a", Some(&["done"]))]),
-+            off("c"),
-+        ]);
-+        assert!(run.posted.is_empty());
-+        assert!(!run.plan.is_open());
-+        assert_eq!(run.results(), ["skipped", "blocked", "skipped"]);
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+    }
-+
-+    #[test]
-+    fn a_need_outside_this_run_counts_as_met() {
-+        let run = Run::new(vec![needing("a", vec![need("gone", Some(&["done"]))])]);
-+        assert_eq!(run.posted, ["a"]);
-+        let mut alone = step("b");
-+        alone.after = Some("gone".into());
-+        assert_eq!(Run::new(vec![alone]).posted, ["b"]);
-+    }
-+
-+    #[test]
-+    fn steps_waiting_for_each_other_end_as_blocked() {
-+        let mut run = Run::new(vec![
-+            step("a"),
-+            needing("b", vec![need("c", None)]),
-+            needing("c", vec![need("b", None)]),
-+            needing("d", vec![need("d", None)]),
-+        ]);
-+        assert!(run.plan.set_skip("c", true));
-+        run.succeed();
-+        assert_eq!(run.results(), ["done", "blocked", "skipped", "blocked"]);
-+        assert!(!run.plan.is_open());
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+    }
-+
-+    #[test]
-+    fn a_pending_step_can_be_skipped_until_it_is_posted() {
-+        let mut run = Run::new(vec![step("a"), step("b"), step("c")]);
-+        assert!(!run.plan.set_skip("a", true));
-+        assert!(!run.plan.set_skip("unknown", true));
-+        assert!(run.plan.set_skip("b", true));
-+        assert!(run.state().steps[1].skip);
-+        assert_eq!(run.state().steps[1].status, "pending");
-+        assert!(run.plan.set_skip("c", true));
-+        assert!(run.plan.set_skip("c", false));
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "c"]);
-+        assert!(!run.plan.set_skip("b", false));
-+        assert!(!run.plan.set_skip("c", true));
-+        assert_eq!(run.results(), ["done", "skipped", "-"]);
-+    }
-+
-+    #[test]
-+    fn a_posted_step_cannot_be_skipped_before_it_starts() {
-+        let mut plan = RunPlan::default();
-+        plan.append(vec![step("a")], None, 0);
-+        let (turn, _) = plan.next(1).unwrap();
-+        plan.posted(turn, 7);
-+        assert_eq!(plan.statuses()["a"], "pending");
-+        assert!(!plan.set_skip("a", true));
-+        assert!(plan.can_abort("a"));
-+    }
-+
-+    #[test]
-+    fn an_aborted_step_is_followed_by_the_next_one() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        run.plan.begin_abort("a", 90);
-+        assert_eq!(run.state().aborting.as_deref(), Some("a"));
-+        run.end(Cancelled);
-+        assert!(run.plan.next(5).is_none());
-+        assert!(!run.plan.end_abort(91));
-+        assert!(run.plan.is_open());
-+        assert!(run.plan.end_abort(90));
-+        run.advance();
-+        assert_eq!(run.posted, ["a", "b"]);
-+        assert_eq!(run.state().aborting, None);
-+        assert_eq!(run.state().steps[0].status, "aborted");
-+        run.succeed();
-+        assert_eq!(run.results(), ["aborted", "done"]);
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+    }
-+
-+    #[test]
-+    fn aborting_the_last_step_keeps_the_run_open_until_the_stop_has_ended() {
-+        let mut run = Run::new(vec![step("a")]);
-+        run.plan.begin_abort("a", 90);
-+        run.end(Cancelled);
-+        assert!(run.plan.is_open());
-+        assert!(run.plan.end_abort(90));
-+        run.advance();
-+        assert_eq!(run.posted, ["a"]);
-+        assert!(!run.plan.is_open());
-+    }
-+
-+    #[test]
-+    fn clean_up_runs_once_before_the_next_step_that_plays() {
-+        let leaves = |id| TaskConfig {
-+            leaves: true,
-+            ..step(id)
-+        };
-+        let builtin = TaskConfig {
-+            entry: "MXU_SLEEP".into(),
-+            ..step("wait")
-+        };
-+        let mut run = Run::new(vec![
-+            leaves("a"),
-+            builtin,
-+            step("b"),
-+            leaves("c"),
-+            step("d"),
-+        ]);
-+        run.abort("a");
-+        assert_eq!(run.posted, ["a", "wait"]);
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "wait", CLEANUP]);
-+        let state = run.state();
-+        assert!(state.cleaning);
-+        assert_eq!(state.steps[2].status, "pending");
-+        assert!(!run.plan.can_abort("b"));
-+        assert!(run.plan.report_progress(StepProgress::default()).is_none());
-+        run.finish(Failed);
-+        assert!(!run.state().cleaning);
-+        assert_eq!(run.posted[3..], ["b"]);
-+        run.succeed();
-+        run.abort("c");
-+        assert_eq!(run.posted[4..], ["c", CLEANUP]);
-+        run.succeed();
-+        run.succeed();
-+        assert_eq!(run.posted.last().unwrap(), "d");
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+    }
-+
-+    #[test]
-+    fn an_aborted_last_step_is_still_cleaned_up() {
-+        let leaves = TaskConfig {
-+            leaves: true,
-+            ..step("a")
-+        };
-+        let mut run = Run::new(vec![leaves, needing("b", vec![need("a", Some(&["done"]))])]);
-+        run.abort("a");
-+        assert_eq!(run.posted, ["a", CLEANUP]);
-+        assert!(run.plan.is_open());
-+        assert_eq!(run.state().steps[1].status, "blocked");
-+        run.succeed();
-+        assert!(!run.plan.is_open());
-+        assert_eq!(run.plan.succeeded(), Some(true));
-+    }
-+
-+    #[test]
-+    fn no_clean_up_when_nothing_was_left_behind() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        run.abort("a");
-+        assert_eq!(run.posted, ["a", "b"]);
-+
-+        let leaves = TaskConfig {
-+            leaves: true,
-+            ..step("a")
-+        };
-+        let mut run = Run::new(vec![leaves.clone(), step("b")]);
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "b"]);
-+
-+        let mut plan = RunPlan::default();
-+        plan.append(chain(vec![leaves, step("b")]), None, 0);
-+        let (turn, _) = plan.next(1).unwrap();
-+        plan.posted(turn, 1);
-+        plan.begin_abort("a", 2);
-+        plan.finish(1, Cancelled, 2);
-+        plan.end_abort(2);
-+        assert_eq!(plan.next(3).unwrap().0, Turn::Step(1));
-+    }
-+
-+    #[test]
-+    fn a_step_can_be_skipped_while_the_clean_up_runs() {
-+        let mut run = Run::new(vec![
-+            TaskConfig {
-+                leaves: true,
-+                ..step("a")
-+            },
-+            step("b"),
-+            step("c"),
-+        ]);
-+        run.abort("a");
-+        assert_eq!(run.posted, ["a", CLEANUP]);
-+        assert!(run.plan.set_skip("b", true));
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", CLEANUP, "c"]);
-+    }
-+
-+    #[test]
-+    fn only_the_current_abortable_step_can_be_aborted() {
-+        let fixed = TaskConfig {
-+            abortable: false,
-+            ..step("b")
-+        };
-+        let mut run = Run::new(vec![step("a"), fixed, step("c")]);
-+        assert!(!run.plan.can_abort("c"));
-+        assert!(!run.plan.can_abort("unknown"));
-+        assert!(run.plan.can_abort("a"));
-+        run.plan.begin_abort("a", 90);
-+        assert!(!run.plan.can_abort("a"));
-+        run.end(Cancelled);
-+        run.plan.end_abort(90);
-+        assert!(!run.plan.can_abort("a"));
-+        run.advance();
-+        assert!(!run.plan.can_abort("a"));
-+        assert!(!run.plan.can_abort("b"));
-+        assert!(!run.state().steps[1].abortable);
-+        run.plan.begin_abort("b", 91);
-+        assert!(!run.plan.is_aborting());
-+        run.succeed();
-+        run.plan.stop(20);
-+        assert!(!run.plan.can_abort("c"));
-+    }
-+
-+    #[test]
-+    fn a_step_that_ended_by_itself_keeps_its_result() {
-+        for (outcome, result) in [(Succeeded, "done"), (Failed, "failed")] {
-+            let mut run = Run::new(vec![
-+                TaskConfig {
-+                    leaves: true,
-+                    ..step("a")
-+                },
-+                step("b"),
-+            ]);
-+            run.plan.begin_abort("a", 90);
-+            run.end(outcome);
-+            assert!(run.plan.next(5).is_none());
-+            assert!(run.plan.end_abort(90));
-+            run.advance();
-+            assert_eq!(run.posted, ["a", "b"]);
-+            assert_eq!(run.results()[0], result);
-+        }
-+    }
-+
-+    #[test]
-+    fn a_stop_wins_over_everything() {
-+        let mut run = Run::new(vec![
-+            step("a"),
-+            step("b"),
-+            TaskConfig {
-+                off: true,
-+                ..step("c")
-+            },
-+            step("d"),
-+            step("e"),
-+        ]);
-+        run.succeed();
-+        run.plan.set_skip("d", true);
-+        run.plan.begin_abort("b", 90);
-+        run.plan.stop(20);
-+        assert!(!run.plan.is_open());
-+        assert_eq!(run.state().aborting, None);
-+        run.end(Cancelled);
-+        assert!(!run.plan.end_abort(90));
-+        assert!(run.plan.next(21).is_none());
-+        assert!(!run.plan.set_skip("e", true));
-+        assert_eq!(
-+            run.results(),
-+            ["done", "stopped", "skipped", "skipped", "stopped"]
-+        );
-+        assert_eq!(run.state().steps[4].status, "cancelled");
-+        assert_eq!(run.state().steps[4].began, None);
-+        assert_eq!(run.plan.succeeded(), Some(false));
-+    }
-+
-+    #[test]
-+    fn a_step_that_ended_just_before_the_stop_keeps_its_result() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        run.plan.stop(20);
-+        run.end(Succeeded);
-+        assert_eq!(run.results(), ["done", "stopped"]);
-+        assert_eq!(run.plan.succeeded(), Some(false));
-+    }
-+
-+    #[test]
-+    fn a_step_cancelled_by_someone_else_was_not_aborted() {
-+        let mut run = Run::new(vec![
-+            TaskConfig {
-+                leaves: true,
-+                ..step("a")
-+            },
-+            step("b"),
-+        ]);
-+        run.end(Cancelled);
-+        run.plan.stop(20);
-+        assert_eq!(run.results(), ["stopped", "stopped"]);
-+    }
-+
-+    #[test]
-+    fn a_foreign_stop_during_an_abort_ends_the_run() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        run.plan.begin_abort("a", 90);
-+        run.end(Cancelled);
-+        assert!(!run.plan.end_abort(89));
-+        run.plan.stop(20);
-+        assert_eq!(run.results(), ["aborted", "stopped"]);
-+        assert!(run.plan.next(21).is_none());
-+    }
-+
-+    #[test]
-+    fn a_rejected_step_fails_and_the_rest_continues() {
-+        let mut plan = RunPlan::default();
-+        plan.append(chain(vec![step("a"), step("b")]), None, 0);
-+        let (turn, _) = plan.next(1).unwrap();
-+        plan.rejected(turn, 1);
-+        assert_eq!(plan.statuses()["a"], "failed");
-+        assert_eq!(plan.next(2).unwrap().0, Turn::Step(1));
-+    }
-+
-+    #[test]
-+    fn appended_steps_join_the_end() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        run.plan.append(vec![step("c")], None, 50);
-+        assert!(run.plan.next(51).is_none());
-+        run.succeed();
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "b", "c"]);
-+        assert_eq!(run.state().began, Some(0));
-+        run.succeed();
-+        assert!(!run.plan.is_open());
-+        run.plan.append(vec![step("d")], None, 60);
-+        assert!(run.plan.is_open());
-+        run.advance();
-+        assert_eq!(run.posted.last().unwrap(), "d");
-+    }
-+
-+    #[test]
-+    fn steps_without_an_id_run_but_are_not_shown() {
-+        let raw = TaskConfig {
-+            entry: "Raw".into(),
-+            ..Default::default()
-+        };
-+        let mut run = Run::new(vec![step("a"), raw]);
-+        run.succeed();
-+        assert_eq!(run.posted, ["a", "Raw"]);
-+        assert_eq!(run.state().steps.len(), 1);
-+        run.finish(Failed);
-+        assert_eq!(run.plan.succeeded(), Some(false));
-+    }
-+
-+    #[test]
-+    fn late_or_foreign_events_do_not_change_the_current_step() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        let first = run.task_id();
-+        run.succeed();
-+        run.plan.finish(first, Failed, 30);
-+        run.plan.finish(999, Failed, 30);
-+        assert_eq!(run.results(), ["done", "-"]);
-+    }
-+
-+    #[test]
-+    fn progress_belongs_to_the_current_step() {
-+        let mut run = Run::new(vec![step("a"), step("b")]);
-+        let progress = StepProgress {
-+            parts: vec![ProgressPart {
-+                done: 1,
-+                total: None,
-+                unit: "局".into(),
-+            }],
-+            until: Some(5),
-+        };
-+        let id = run.plan.report_progress(progress.clone());
-+        assert_eq!(id.as_deref(), Some("a"));
-+        run.succeed();
-+        let state = run.state();
-+        assert_eq!(state.steps[0].progress, Some(progress));
-+        assert_eq!(state.steps[1].progress, None);
++        save(&instance, record("2")).unwrap();
++        assert_eq!(load_one(&instance, "1").unwrap(), record("1"));
++        assert_eq!(load_one(&instance, "2").unwrap(), record("2"));
++        assert!(load_one(&instance, "3").is_err());
++        clear(&instance).unwrap();
++        assert!(load(&instance).unwrap().is_empty());
 +    }
 +}
 diff --git a/src-tauri/src/commands/state.rs b/src-tauri/src/commands/state.rs
@@ -1488,620 +612,6 @@ diff --git a/src-tauri/src/commands/state.rs b/src-tauri/src/commands/state.rs
      let mut buffer = state.log_buffer.lock().map_err(|e| e.to_string())?;
      buffer.push(&instance_id, entry);
      Ok(())
-diff --git a/src-tauri/src/commands/steps.rs b/src-tauri/src/commands/steps.rs
-new file mode 100644
---- /dev/null
-+++ b/src-tauri/src/commands/steps.rs
-@@ -0,0 +1,609 @@
-+//! 逐个提交步骤，跳过或中止某一步
-+
-+use std::sync::Arc;
-+
-+use log::{info, warn};
-+use maa_framework::controller::Controller;
-+use maa_framework::custom_controller::CustomControllerCallback;
-+use maa_framework::tasker::Tasker;
-+use tauri::State;
-+
-+use super::callback_lifecycle::CallbackGuard;
-+use super::run_completion::RunCompletion;
-+use super::run_plan::is_builtin;
-+use super::telemetry::{PostingGuard, TaskMeta};
-+use super::types::{InstanceRuntime, MaaState, StepProgress};
-+use super::utils::{emit_state_changed, emit_step_progress};
-+
-+pub(super) fn now_ms() -> i64 {
-+    chrono::Utc::now().timestamp_millis()
-+}
-+
-+#[derive(Debug, Eq, PartialEq)]
-+pub(super) enum Advance {
-+    Posted(i64),
-+    /// 当前步骤或中止还没有结束
-+    Waiting,
-+    Finished,
-+    /// 有人停止了 Tasker，整个运行都要结束
-+    Stopped,
-+}
-+
-+/// 顶替已失效的控制器，只为让框架继续接受任务
-+struct NoWindow;
-+
-+impl CustomControllerCallback for NoWindow {
-+    fn connect(&self) -> bool {
-+        true
-+    }
-+    fn request_uuid(&self) -> Option<String> {
-+        Some("no-window".into())
-+    }
-+}
-+
-+fn uses_own_controller(instance: &InstanceRuntime, tasker: &Tasker) -> bool {
-+    let bound = tasker.controller().map(|c| c.raw());
-+    bound.is_some() && bound == instance.controller.as_ref().map(|c| c.raw())
-+}
-+
-+/// 空闲的 Tasker 如果未初始化，或绑定的不是实例当前的控制器，就要重建
-+pub(super) fn needs_new_tasker(instance: &InstanceRuntime) -> bool {
-+    instance.tasker.as_ref().is_none_or(|tasker| {
-+        !tasker.running() && (!tasker.inited() || !uses_own_controller(instance, tasker))
-+    })
-+}
-+
-+fn bind_no_window(tasker: &Tasker) -> Result<(), String> {
-+    warn!("[steps] Controller is lost, continuing without it");
-+    Controller::new_custom(NoWindow)
-+        .and_then(|controller| tasker.bind_controller(&controller))
-+        .map_err(|e| e.to_string())
-+}
-+
-+/// 游戏关闭后控制器随窗口失效，框架会拒绝所有新任务，也不接受空控制器。
-+/// MXU 自带的步骤不需要窗口，换上一个始终在线的控制器后仍可运行。
-+fn post(
-+    instance: &InstanceRuntime,
-+    tasker: &Tasker,
-+    entry: &str,
-+    pipeline_override: &str,
-+) -> Result<i64, String> {
-+    if !is_builtin(entry) {
-+        if !uses_own_controller(instance, tasker) {
-+            return Err("Controller not connected".into());
-+        }
-+    } else if !tasker.inited() {
-+        bind_no_window(tasker)?;
-+    }
-+    super::maa_core::post_task_id(tasker, entry, pipeline_override)
-+}
-+
-+/// 提交下一步。调用方持有实例锁，`posting` 要先于实例锁取得。
-+///
-+/// 在终态回调里调用才不会留下空闲间隙，否则空闲观察线程会把运行当成已被丢弃。
-+pub(super) fn advance(
-+    instance: &mut InstanceRuntime,
-+    posting: &mut Option<PostingGuard>,
-+) -> Advance {
-+    let Some(tasker) = instance.tasker.clone() else {
-+        return Advance::Waiting;
-+    };
-+    while let Some((turn, task)) = instance.plan.next(now_ms()) {
-+        info!(
-+            "[steps] Posting task: entry={}, override_len={}",
-+            task.entry,
-+            task.pipeline_override.len()
-+        );
-+        match post(instance, &tasker, &task.entry, &task.pipeline_override) {
-+            Ok(task_id) => {
-+                instance.plan.posted(turn, task_id);
-+                instance.task_ids.push(task_id);
-+                let state = &mut instance.task_run_state;
-+                state.pending_task_ids.push(task_id);
-+                if let Some(id) = task.selected_task_id {
-+                    state.mappings.insert(task_id, id);
-+                }
-+                if let Some(posting) = posting {
-+                    posting.register(
-+                        task_id,
-+                        TaskMeta {
-+                            // 缺少 interface 任务名时退回 entry，保证 Span 有可读的名字
-+                            name: task.task_name.unwrap_or(task.entry),
-+                            options: task.options.unwrap_or_default(),
-+                        },
-+                    );
-+                }
-+                return Advance::Posted(task_id);
-+            }
-+            Err(error) if error == "TASKER_STOPPING" => return Advance::Stopped,
-+            Err(error) => {
-+                warn!("[steps] Failed to post task {}: {}", task.entry, error);
-+                instance.plan.rejected(turn, now_ms());
-+            }
-+        }
-+    }
-+    if instance.plan.is_open() {
-+        Advance::Waiting
-+    } else {
-+        Advance::Finished
-+    }
-+}
-+
-+/// 一步结束后提交下一步，没有下一步时返回收尾所需的内容。
-+/// 只能在 tasker sink 里、不持有任何锁时调用。
-+pub(super) fn advance_after(
-+    maa_state: &Arc<MaaState>,
-+    instance_id: &str,
-+    lifetime: &CallbackGuard,
-+) -> Option<(Option<Tasker>, Arc<RunCompletion>)> {
-+    let mut posting = super::telemetry::begin_posting(instance_id);
-+    let mut instances = maa_state.instances.lock().ok()?;
-+    let instance = instances.get_mut(instance_id)?;
-+    if !instance.callback_lifetime.is_current(lifetime) || instance.stop_in_progress {
-+        return None;
-+    }
-+    match advance(instance, &mut posting) {
-+        Advance::Posted(_) | Advance::Waiting => None,
-+        Advance::Finished => {
-+            let succeeded = instance.queue_result() == Some(true);
-+            instance.begin_completion(succeeded)
-+        }
-+        Advance::Stopped => instance.stop_run(),
-+    }
-+}
-+
-+/// 跳过（或取消跳过）还没有开始的步骤；返回 false 表示已经来不及
-+pub fn skip_step_impl(
-+    app: &tauri::AppHandle,
-+    state: &Arc<MaaState>,
-+    instance_id: &str,
-+    step_id: &str,
-+    skip: bool,
-+) -> Result<bool, String> {
-+    let done = {
-+        let mut instances = state.instances.lock().map_err(|e| e.to_string())?;
-+        let instance = instances.get_mut(instance_id).ok_or("Instance not found")?;
-+        instance.plan.set_skip(step_id, skip)
-+    };
-+    if done {
-+        emit_state_changed(app, instance_id, "task-progress");
-+    }
-+    Ok(done)
-+}
-+
-+/// 中止正在运行的步骤，运行从下一步继续；返回 false 表示已经来不及或不允许
-+pub fn abort_step_impl(
-+    app: &tauri::AppHandle,
-+    state: &Arc<MaaState>,
-+    instance_id: &str,
-+    step_id: &str,
-+) -> Result<bool, String> {
-+    let done = {
-+        let mut instances = state.instances.lock().map_err(|e| e.to_string())?;
-+        let instance = instances.get_mut(instance_id).ok_or("Instance not found")?;
-+        begin_abort(instance, instance_id, step_id)?
-+    };
-+    if done {
-+        emit_state_changed(app, instance_id, "task-progress");
-+    }
-+    Ok(done)
-+}
-+
-+fn begin_abort(
-+    instance: &mut InstanceRuntime,
-+    instance_id: &str,
-+    step_id: &str,
-+) -> Result<bool, String> {
-+    if instance.stop_in_progress || !instance.plan.can_abort(step_id) {
-+        return Ok(false);
-+    }
-+    let tasker = instance.tasker.as_ref().ok_or("Tasker not created")?;
-+    if tasker.stopping() {
-+        return Ok(false);
-+    }
-+    // 控制器失效时停止任务会被拒绝，但当前任务照样停下，之后不知道什么时候可以继续
-+    if !tasker.inited() {
-+        bind_no_window(tasker)?;
-+    }
-+    // 弹窗会一直占住框架的回调线程，先放开它，步骤才停得下来
-+    super::focus::cancel_instance(instance_id);
-+    let marker = tasker.post_stop().map_err(|e| e.to_string())?;
-+    if marker == 0 {
-+        warn!("[steps] Stop was rejected while aborting {}", step_id);
-+        return Ok(false);
-+    }
-+    instance.plan.begin_abort(step_id, marker);
-+    info!("[steps] Aborting step {} (stop {})", step_id, marker);
-+    Ok(true)
-+}
-+
-+#[tauri::command]
-+pub fn maa_skip_step(
-+    app: tauri::AppHandle,
-+    state: State<Arc<MaaState>>,
-+    instance_id: String,
-+    step_id: String,
-+    skip: bool,
-+) -> Result<bool, String> {
-+    skip_step_impl(&app, &state, &instance_id, &step_id, skip)
-+}
-+
-+#[tauri::command]
-+pub fn maa_abort_step(
-+    app: tauri::AppHandle,
-+    state: State<Arc<MaaState>>,
-+    instance_id: String,
-+    step_id: String,
-+) -> Result<bool, String> {
-+    abort_step_impl(&app, &state, &instance_id, &step_id)
-+}
-+
-+#[derive(Debug, Default, PartialEq, serde::Deserialize)]
-+struct Report {
-+    #[serde(default)]
-+    progress: Option<StepProgress>,
-+    #[serde(default)]
-+    result: Option<String>,
-+}
-+
-+/// Agent 通过 `focus[消息]` 里只有 `maadna` 键的对象报告进度和结果
-+fn read_report(message: &str, details: &str) -> Option<Report> {
-+    // context sink 是高频回调，绝大多数消息不用解析
-+    if !details.contains("\"maadna\"") {
-+        return None;
-+    }
-+    let mut value: serde_json::Value = serde_json::from_str(details).ok()?;
-+    let report = value
-+        .get_mut("focus")?
-+        .get_mut(message)?
-+        .get_mut("maadna")?
-+        .take();
-+    serde_json::from_value(report)
-+        .map_err(|e| warn!("[steps] Ignoring malformed report: {}", e))
-+        .ok()
-+}
-+
-+/// 在 context sink 里记录 Agent 的报告，它属于当前步骤
-+pub(super) fn on_context_event(
-+    app: &tauri::AppHandle,
-+    maa_state: &Arc<MaaState>,
-+    instance_id: &str,
-+    lifetime: &CallbackGuard,
-+    message: &str,
-+    details: &str,
-+) {
-+    if let Some((step_id, progress)) =
-+        apply_report(maa_state, instance_id, lifetime, message, details)
-+    {
-+        emit_step_progress(app, instance_id, &step_id, progress);
-+    }
-+}
-+
-+fn apply_report(
-+    maa_state: &Arc<MaaState>,
-+    instance_id: &str,
-+    lifetime: &CallbackGuard,
-+    message: &str,
-+    details: &str,
-+) -> Option<(String, StepProgress)> {
-+    let report = read_report(message, details)?;
-+    let mut instances = maa_state.instances.lock().ok()?;
-+    let instance = instances
-+        .get_mut(instance_id)
-+        .filter(|instance| instance.callback_lifetime.is_current(lifetime))?;
-+    if let Some(result) = report.result {
-+        instance.plan.report_result(result);
-+    }
-+    let progress = report.progress?;
-+    let step_id = instance.plan.report_progress(progress.clone())?;
-+    Some((step_id, progress))
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn reports_are_read_from_the_event_that_carries_them() {
-+        let details = serde_json::json!({
-+            "task_id": 7,
-+            "focus": {"Node.Action.Succeeded": {"maadna": {
-+                "progress": {
-+                    "parts": [
-+                        {"done": 0, "total": 5, "unit": "局"},
-+                        {"done": 12, "total": null, "unit": "轮"}
-+                    ],
-+                    "until": 1_700_000_000_000_i64
-+                }
-+            }}}
-+        })
-+        .to_string();
-+        let progress = read_report("Node.Action.Succeeded", &details)
-+            .and_then(|report| report.progress)
-+            .unwrap();
-+        assert_eq!(progress.parts[0].total, Some(5));
-+        assert_eq!(progress.parts[1].total, None);
-+        assert_eq!(progress.until, Some(1_700_000_000_000));
-+        assert_eq!(read_report("Node.Action.Starting", &details), None);
-+    }
-+
-+    #[test]
-+    fn a_result_can_be_reported_without_progress() {
-+        let report = read_report(
-+            "Node.Action.Succeeded",
-+            r#"{"focus":{"Node.Action.Succeeded":{"maadna":{"result":"no_mission"}}}}"#,
-+        )
-+        .unwrap();
-+        assert_eq!(report.result.as_deref(), Some("no_mission"));
-+        assert_eq!(report.progress, None);
-+    }
-+
-+    #[test]
-+    fn ordinary_and_malformed_focus_is_ignored() {
-+        for focus in [
-+            r#""完成""#,
-+            r#"{"content":"maadna"}"#,
-+            r#"{"maadna":{"progress":{"parts":[{"done":"x"}]}}}"#,
-+            r#"{"maadna":null}"#,
-+        ] {
-+            let details = format!(r#"{{"focus":{{"Node.Action.Succeeded":{focus}}}}}"#);
-+            assert_eq!(read_report("Node.Action.Succeeded", &details), None);
-+        }
-+    }
-+
-+    use crate::commands::types::{TaskConfig, TaskRunState};
-+    use crate::commands::utils::apply_task_callback;
-+    use std::sync::atomic::{AtomicBool, Ordering};
-+    use std::sync::mpsc;
-+    use std::time::{Duration, Instant};
-+
-+    struct Window(Arc<AtomicBool>);
-+
-+    impl CustomControllerCallback for Window {
-+        fn connect(&self) -> bool {
-+            true
-+        }
-+        fn connected(&self) -> bool {
-+            self.0.load(Ordering::SeqCst)
-+        }
-+        fn request_uuid(&self) -> Option<String> {
-+            Some("window".into())
-+        }
-+    }
-+
-+    /// 真正的框架加上我们的回调处理，只是不发送界面事件
-+    struct Rig {
-+        state: Arc<MaaState>,
-+        window_open: Arc<AtomicBool>,
-+        completed: mpsc::Receiver<bool>,
-+    }
-+
-+    impl Rig {
-+        fn start(tasks: Vec<TaskConfig>) -> Self {
-+            let library = std::env::var_os("MXU_TEST_MAA_LIBRARY").unwrap();
-+            // 框架首次加载资源时初始化显卡推理，几个线程同时做会崩溃
-+            static LOADING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-+            let loading = LOADING.lock().unwrap_or_else(|e| e.into_inner());
-+            static LOADED: std::sync::Once = std::sync::Once::new();
-+            LOADED
-+                .call_once(|| maa_framework::load_library(std::path::Path::new(&library)).unwrap());
-+            let bundle = tempfile::tempdir().unwrap();
-+            std::fs::create_dir(bundle.path().join("pipeline")).unwrap();
-+            std::fs::write(
-+                bundle.path().join("pipeline/steps.json"),
-+                r#"{"Quick": {"pre_delay": 0, "post_delay": 50},
-+                    "Named": {"pre_delay": 0, "focus": {"Node.Action.Succeeded": {"maadna": {
-+                        "progress": {"parts": [{"done": 2, "total": 2, "unit": "局"}]},
-+                        "result": "no_letters"}}}},
-+                    "Slow": {"pre_delay": 0, "post_delay": 20000},
-+                    "Bad": {"pre_delay": 0, "action": "Click"},
-+                    "AbortCleanup": {"pre_delay": 0, "post_delay": 0},
-+                    "MXU_SLEEP": {"pre_delay": 0, "post_delay": 0}}"#,
-+            )
-+            .unwrap();
-+            let window_open = Arc::new(AtomicBool::new(true));
-+            let controller = Controller::new_custom(Window(window_open.clone())).unwrap();
-+            assert!(controller
-+                .wait(controller.post_connection().unwrap())
-+                .succeeded());
-+            let resource = maa_framework::resource::Resource::new().unwrap();
-+            let bundle = resource
-+                .post_bundle(bundle.path().to_str().unwrap())
-+                .unwrap();
-+            assert!(bundle.wait().succeeded());
-+            drop(loading);
-+
-+            let state = Arc::new(MaaState::default());
-+            let mut instance = InstanceRuntime::default();
-+            let tasker = Tasker::new().unwrap();
-+            let (send, completed) = mpsc::channel();
-+            let sink_state = Arc::clone(&state);
-+            let lifetime = instance.callback_lifetime.clone();
-+            tasker
-+                .add_sink(move |message, details| {
-+                    let update =
-+                        apply_task_callback(&sink_state, "test", &lifetime, message, details);
-+                    if update.is_some_and(|update| update.completion.is_some()) {
-+                        let instances = sink_state.instances.lock().unwrap();
-+                        let result = instances["test"].queue_result() == Some(true);
-+                        send.send(result).unwrap();
-+                    }
-+                })
-+                .unwrap();
-+            let sink_state = Arc::clone(&state);
-+            let lifetime = instance.callback_lifetime.clone();
-+            tasker
-+                .add_context_sink(move |message, details| {
-+                    apply_report(&sink_state, "test", &lifetime, message, details);
-+                })
-+                .unwrap();
-+            tasker.bind(&resource, &controller).unwrap();
-+            instance.resource = Some(resource);
-+            instance.controller = Some(controller);
-+            instance.tasker = Some(tasker);
-+            instance.prepare_submission(true).unwrap();
-+            let cleanup = TaskConfig {
-+                entry: "AbortCleanup".into(),
-+                pipeline_override: "{}".into(),
-+                ..Default::default()
-+            };
-+            instance.plan.append(tasks, Some(cleanup), now_ms());
-+            instance.task_run_state.overall_status = Some("Running".into());
-+            let mut instances = state.instances.lock().unwrap();
-+            assert!(!needs_new_tasker(&instance));
-+            let instance = instances.entry("test".into()).or_insert(instance);
-+            assert!(matches!(advance(instance, &mut None), Advance::Posted(_)));
-+            drop(instances);
-+            Self {
-+                state,
-+                window_open,
-+                completed,
-+            }
-+        }
-+
-+        fn with<T>(&self, act: impl FnOnce(&mut InstanceRuntime) -> T) -> T {
-+            act(self
-+                .state
-+                .instances
-+                .lock()
-+                .unwrap()
-+                .get_mut("test")
-+                .unwrap())
-+        }
-+
-+        fn run_state(&self) -> TaskRunState {
-+            self.with(|instance| instance.run_state())
-+        }
-+
-+        fn wait_running(&self, id: &str) {
-+            let deadline = Instant::now() + Duration::from_secs(5);
-+            while self.run_state().statuses[id] != "running" {
-+                assert!(Instant::now() < deadline, "{id} did not start");
-+                std::thread::sleep(Duration::from_millis(5));
-+            }
-+        }
-+
-+        fn abort(&self, id: &str) -> bool {
-+            self.with(|instance| begin_abort(instance, "test", id).unwrap())
-+        }
-+
-+        fn wait_completed(&self) -> bool {
-+            self.completed
-+                .recv_timeout(Duration::from_secs(10))
-+                .expect("the run ends")
-+        }
-+
-+        fn results(&self) -> Vec<String> {
-+            self.run_state()
-+                .steps
-+                .into_iter()
-+                .map(|step| step.result.unwrap())
-+                .collect()
-+        }
-+    }
-+
-+    fn step(id: &str, entry: &str) -> TaskConfig {
-+        TaskConfig {
-+            entry: entry.into(),
-+            pipeline_override: "{}".into(),
-+            selected_task_id: Some(id.into()),
-+            abortable: true,
-+            leaves: true,
-+            ..Default::default()
-+        }
-+    }
-+
-+    #[test]
-+    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
-+    fn real_steps_run_one_after_another_without_an_idle_gap() {
-+        let rig = Rig::start(vec![
-+            step("a", "Quick"),
-+            step("b", "Bad"),
-+            step("c", "Missing"),
-+            step("d", "Named"),
-+        ]);
-+        let mut gaps = 0;
-+        while rig.with(|instance| instance.queue_result()).is_none() {
-+            gaps += rig.with(|instance| instance.has_abandoned_queue()) as usize;
-+        }
-+        assert_eq!(gaps, 0);
-+        assert!(!rig.wait_completed());
-+        assert_eq!(rig.results(), ["done", "failed", "failed", "no_letters"]);
-+        let progress = rig.run_state().steps[3].progress.clone().unwrap();
-+        assert_eq!(progress.parts[0].done, 2);
-+    }
-+
-+    #[test]
-+    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
-+    fn a_real_abort_continues_with_the_clean_up_and_the_next_step() {
-+        let rig = Rig::start(vec![
-+            step("a", "Slow"),
-+            step("b", "Slow"),
-+            step("c", "Quick"),
-+        ]);
-+        rig.wait_running("a");
-+        assert!(!rig.abort("b"));
-+        assert!(rig.abort("a"));
-+        assert!(!rig.abort("a"));
-+        rig.wait_running("b");
-+        assert!(!rig.abort("a"));
-+        assert!(rig.abort("b"));
-+        assert!(rig.wait_completed());
-+        assert_eq!(rig.results(), ["aborted", "aborted", "done"]);
-+        assert_eq!(
-+            rig.with(|instance| instance.task_run_state.pending_task_ids.len()),
-+            5
-+        );
-+    }
-+
-+    #[test]
-+    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
-+    fn a_real_stop_from_elsewhere_ends_the_run() {
-+        let rig = Rig::start(vec![step("a", "Slow"), step("b", "Quick")]);
-+        rig.wait_running("a");
-+        rig.with(|instance| instance.tasker.as_ref().unwrap().post_stop().unwrap());
-+        assert!(!rig.wait_completed());
-+        assert_eq!(rig.results(), ["stopped", "stopped"]);
-+
-+        let rig = Rig::start(vec![step("a", "Slow"), step("b", "Quick")]);
-+        rig.wait_running("a");
-+        rig.with(|instance| {
-+            assert!(begin_abort(instance, "test", "a").unwrap());
-+            instance.tasker.as_ref().unwrap().post_stop().unwrap();
-+        });
-+        assert!(!rig.wait_completed());
-+        assert_eq!(rig.results(), ["aborted", "stopped"]);
-+    }
-+
-+    #[test]
-+    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
-+    fn a_real_abort_works_after_the_game_window_is_gone() {
-+        let rig = Rig::start(vec![step("a", "Slow"), step("b", "MXU_SLEEP")]);
-+        rig.wait_running("a");
-+        rig.window_open.store(false, Ordering::SeqCst);
-+        assert!(rig.abort("a"));
-+        assert!(rig.wait_completed());
-+        assert_eq!(rig.results(), ["aborted", "done"]);
-+    }
-+
-+    #[test]
-+    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
-+    fn built_in_steps_still_run_after_the_game_window_is_gone() {
-+        let rig = Rig::start(vec![
-+            step("a", "Quick"),
-+            step("b", "MXU_SLEEP"),
-+            step("c", "Quick"),
-+            step("d", "MXU_SLEEP"),
-+        ]);
-+        rig.window_open.store(false, Ordering::SeqCst);
-+        assert!(!rig.wait_completed());
-+        assert_eq!(rig.results(), ["done", "done", "failed", "done"]);
-+        rig.with(|instance| {
-+            let tasker = instance.tasker.as_ref().unwrap();
-+            while tasker.running() {
-+                std::thread::sleep(Duration::from_millis(5));
-+            }
-+            assert!(needs_new_tasker(instance));
-+        });
-+    }
-+}
 diff --git a/src-tauri/src/commands/system.rs b/src-tauri/src/commands/system.rs
 --- a/src-tauri/src/commands/system.rs
 +++ b/src-tauri/src/commands/system.rs
@@ -2880,7 +1390,15 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::state::maa_get_cached_adb_devices,
              commands::state::maa_get_cached_win32_windows,
              commands::state::maa_get_cached_wlroots_sockets,
-@@ -370,6 +391,10 @@ pub fn run() {
+@@ -348,6 +369,7 @@ pub fn run() {
+             commands::state::clear_instance_logs,
+             // 运行历史记录
+             commands::run_history::get_run_history,
++            commands::run_history::get_run_record,
+             commands::run_history::save_run_history,
+             commands::run_history::clear_run_history,
+             // 更新安装命令
+@@ -370,6 +392,10 @@ pub fn run() {
              commands::system::is_workstation_locked,
              commands::system::is_autostart,
              commands::system::starts_in_tray,
@@ -2891,7 +1409,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              commands::system::get_start_instance,
              commands::system::has_quit_after_run_flag,
              commands::system::should_skip_startup_tasks,
-@@ -407,7 +432,7 @@ pub fn run() {
+@@ -407,7 +433,7 @@ pub fn run() {
              // 匿名遥测命令
              commands::telemetry::telemetry_init,
              commands::telemetry::telemetry_set_enabled,
@@ -2900,7 +1418,7 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
          .on_window_event(|window, event| {
              match event {
                  #[cfg(target_os = "macos")]
-@@ -480,6 +505,10 @@ pub fn run() {
+@@ -480,6 +506,10 @@ pub fn run() {
          if matches!(event, tauri::RunEvent::Exit) {
              log::info!("[exit] Event loop exiting, running final cleanup");
              commands::focus::cancel_all();
@@ -2911,169 +1429,6 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              #[cfg(target_os = "macos")]
              commands::notification::shutdown_macos_notifications();
              commands::telemetry::on_app_exit();
-diff --git a/src-tauri/src/remote.rs b/src-tauri/src/remote.rs
-new file mode 100644
---- /dev/null
-+++ b/src-tauri/src/remote.rs
-@@ -0,0 +1,102 @@
-+//! 连到别的电脑的事都由 src/remote/client.py 做，这里只负责运行它、转达请求。
-+//! 它的输入管道关闭后，它会断开连接并退出。MXU 退出时管道也会关闭。
-+
-+use std::io::{BufRead, BufReader, Write};
-+use std::path::Path;
-+use std::process::{Child, ChildStdout, Command, Stdio};
-+use std::sync::Mutex;
-+
-+use serde_json::{json, Value};
-+
-+struct Client {
-+    child: Child,
-+    output: BufReader<ChildStdout>,
-+}
-+
-+impl Client {
-+    fn start() -> Result<Self, String> {
-+        let folder = crate::commands::utils::get_exe_directory()?;
-+        let python = if cfg!(windows) {
-+            "python/python.exe"
-+        } else {
-+            "python/bin/python3"
-+        };
-+        let mut command = Command::new(folder.join(python));
-+        command
-+            .args(["-B", "-m", "src.remote.client"])
-+            .current_dir(&folder)
-+            .stdin(Stdio::piped())
-+            .stdout(Stdio::piped())
-+            .stderr(Stdio::null());
-+        #[cfg(windows)]
-+        {
-+            use std::os::windows::process::CommandExt;
-+            const CREATE_NO_WINDOW: u32 = 0x08000000;
-+            command.creation_flags(CREATE_NO_WINDOW);
-+        }
-+        let mut child = command.spawn().map_err(|e| e.to_string())?;
-+        let output = child.stdout.take().ok_or("no stdout")?;
-+        Ok(Self {
-+            child,
-+            output: BufReader::new(output),
-+        })
-+    }
-+
-+    fn ask(&mut self, line: &str) -> Result<Value, String> {
-+        let input = self.child.stdin.as_mut().ok_or("no stdin")?;
-+        writeln!(input, "{line}").map_err(|e| e.to_string())?;
-+        let mut said = String::new();
-+        self.output
-+            .read_line(&mut said)
-+            .map_err(|e| e.to_string())?;
-+        serde_json::from_str(&said).map_err(|e| e.to_string())
-+    }
-+}
-+
-+static CLIENT: Mutex<Option<Client>> = Mutex::new(None);
-+
-+/// 有没有添加过远程电脑。没有时不用启动客户端
-+fn any_saved() -> bool {
-+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-+    std::env::var_os(home).is_none_or(|home| {
-+        Path::new(&home)
-+            .join(".config/MaaDNA/machines.json")
-+            .exists()
-+    })
-+}
-+
-+#[tauri::command(async)]
-+pub fn remote_call(call: String, asked: Value) -> Result<Value, String> {
-+    let mut client = CLIENT.lock().map_err(|e| e.to_string())?;
-+    if client.is_none() {
-+        if call == "state" && !any_saved() {
-+            return Ok(json!({ "machines": [], "link": { "state": "idle", "name": "" } }));
-+        }
-+        *client = Some(Client::start()?);
-+    }
-+    let line = json!({ "call": call, "asked": asked }).to_string();
-+    let said = client.as_mut().ok_or("not started")?.ask(&line);
-+    if said.is_err() {
-+        // 下次请求时重新启动
-+        if let Some(mut broken) = client.take() {
-+            let _ = broken.child.kill();
-+            let _ = broken.child.wait();
-+        }
-+    }
-+    let mut said = said?;
-+    match said["error"].as_str() {
-+        Some(error) => Err(error.to_string()),
-+        None => Ok(said["ok"].take()),
-+    }
-+}
-+
-+/// 断开连接。改为控制本机后不留着客户端：它运行时，本机的 MaaDNA 不能更新
-+#[tauri::command(async)]
-+pub fn remote_close() -> Result<(), String> {
-+    let closing = CLIENT.lock().map_err(|e| e.to_string())?.take();
-+    if let Some(mut client) = closing {
-+        drop(client.child.stdin.take());
-+        std::thread::spawn(move || client.child.wait());
-+    }
-+    Ok(())
-+}
-diff --git a/src-tauri/src/run_requests.rs b/src-tauri/src/run_requests.rs
-new file mode 100644
---- /dev/null
-+++ b/src-tauri/src/run_requests.rs
-@@ -0,0 +1,51 @@
-+//! 只有主窗口会启动任务：前置程序、锁屏检查和连接都在它里面进行，网页随时可能断开。
-+//! 网页和重复启动的程序把请求放在这里，由主窗口取走，做完后回答。
-+
-+use std::collections::HashMap;
-+use std::sync::{
-+    atomic::{AtomicU64, Ordering},
-+    LazyLock, Mutex,
-+};
-+use tauri::{AppHandle, Emitter};
-+use tokio::sync::oneshot;
-+
-+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-+#[serde(default, rename_all = "camelCase")]
-+pub struct RunRequest {
-+    pub id: u64,
-+    pub instance_id: String,
-+    /// 重复启动的程序只知道实例名，留空表示设置里选的自动执行实例
-+    pub instance_name: String,
-+    pub stop: bool,
-+    pub start_from_task_id: Option<String>,
-+    pub single_task_id: Option<String>,
-+}
-+
-+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-+/// 主窗口可能还在加载，所以请求留在这里等它来取，事件只用来提醒
-+static PENDING: Mutex<Vec<RunRequest>> = Mutex::new(Vec::new());
-+static ANSWERS: LazyLock<Mutex<HashMap<u64, oneshot::Sender<bool>>>> =
-+    LazyLock::new(Default::default);
-+
-+pub fn send(app: &AppHandle, mut request: RunRequest) -> oneshot::Receiver<bool> {
-+    let (answer, answered) = oneshot::channel();
-+    request.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-+    ANSWERS.lock().unwrap().insert(request.id, answer);
-+    PENDING.lock().unwrap().push(request);
-+    if let Err(e) = app.emit("run-request", ()) {
-+        log::error!("Failed to emit run-request: {}", e);
-+    }
-+    answered
-+}
-+
-+#[tauri::command]
-+pub fn take_run_requests() -> Vec<RunRequest> {
-+    std::mem::take(&mut *PENDING.lock().unwrap())
-+}
-+
-+#[tauri::command]
-+pub fn answer_run_request(id: u64, done: bool) {
-+    if let Some(answer) = ANSWERS.lock().unwrap().remove(&id) {
-+        let _ = answer.send(done);
-+    }
-+}
 diff --git a/src-tauri/src/single_instance.rs b/src-tauri/src/single_instance.rs
 --- a/src-tauri/src/single_instance.rs
 +++ b/src-tauri/src/single_instance.rs
@@ -3201,7 +1556,15 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          .route(
              "/maa/instances/:id/tasks/:task_id/pipeline",
              axum::routing::post(handle_override_pipeline),
-@@ -373,12 +388,20 @@ pub async fn start_web_server(
+@@ -304,6 +319,7 @@ pub async fn start_web_server(
+             "/history/:id",
+             get(handle_get_run_history).delete(handle_clear_run_history),
+         )
++        .route("/history/:id/:record", get(handle_get_run_record))
+         // 心跳
+         .route("/heartbeat", get(handle_heartbeat))
+         // 系统信息
+@@ -373,12 +389,20 @@ pub async fn start_web_server(
      let app = app
          .layer(axum::middleware::from_fn(
              move |request: axum::extract::Request, next: axum::middleware::Next| async move {
@@ -3225,7 +1588,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
              },
          ))
          .layer(cors);
-@@ -600,6 +623,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
+@@ -600,6 +624,7 @@ async fn handle_get_interface(State(state): State<WebState>) -> impl IntoRespons
              "webServerPort": get_actual_port(),
              "backendOS": std::env::consts::OS,
              "backendArch": std::env::consts::ARCH,
@@ -3233,7 +1596,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          }))
          .into_response(),
          None => (
-@@ -665,7 +689,15 @@ async fn handle_put_config(
+@@ -665,7 +690,15 @@ async fn handle_put_config(
  /// 返回所有 Maa 实例状态快照（与 maa_get_all_states invoke 命令返回格式相同）
  async fn handle_get_maa_state(State(state): State<WebState>) -> impl IntoResponse {
      match crate::commands::state::get_all_states(state.maa_state).await {
@@ -3250,7 +1613,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
          Err(err) => {
              log::warn!("Failed to get Maa state snapshot: {err}");
              (
-@@ -774,7 +806,14 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
+@@ -774,7 +807,14 @@ fn controller_origin_allowed(headers: &HeaderMap, dev: bool) -> bool {
      dev && source.port_u16() == Some(1420) && source.host().eq_ignore_ascii_case(target.host())
  }
  
@@ -3266,7 +1629,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  const WEB_GUARD: &str = "mxu-web-guard: request from another site refused";
  
  /// 这些接口能运行任意程序，只接受本程序页面和非浏览器客户端的请求。
-@@ -1014,8 +1053,25 @@ async fn handle_load_resource(
+@@ -1014,8 +1054,25 @@ async fn handle_load_resource(
      }
  }
  
@@ -3293,7 +1656,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  /// Body: `[{"entry": "TaskName", "pipelineOverride": "{}", "selected_task_id": "..." }]`
  async fn handle_run_task(
      State(state): State<WebState>,
-@@ -1025,15 +1081,9 @@ async fn handle_run_task(
+@@ -1025,15 +1082,9 @@ async fn handle_run_task(
      let mut task_ids = Vec::new();
      let maa = state.maa_state;
  
@@ -3312,7 +1675,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
              Ok(id) => task_ids.push(id),
              Err(e) => {
                  return (
-@@ -1067,6 +1117,9 @@ struct StartTasksRequest {
+@@ -1067,6 +1118,9 @@ struct StartTasksRequest {
      /// 当前 controller 描述，仅用于遥测埋点
      #[serde(default)]
      controller_info: Option<ControllerInfo>,
@@ -3322,7 +1685,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  }
  
  /// POST /api/maa/instances/:id/tasks/start
-@@ -1104,6 +1157,7 @@ async fn handle_start_tasks(
+@@ -1104,6 +1158,7 @@ async fn handle_start_tasks(
          body.reset_state.unwrap_or(true),
          body.controller_info,
          false,
@@ -3330,7 +1693,7 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
      )
      .await
      {
-@@ -1135,6 +1189,52 @@ async fn handle_stop_task(
+@@ -1135,6 +1190,52 @@ async fn handle_stop_task(
      }
  }
  
@@ -3383,7 +1746,33 @@ diff --git a/src-tauri/src/web_server.rs b/src-tauri/src/web_server.rs
  /// POST /api/maa/instances/:id/tasks/:task_id/pipeline 请求体
  #[derive(serde::Deserialize)]
  #[serde(rename_all = "camelCase")]
-@@ -1680,7 +1780,7 @@ mod web_request_tests {
+@@ -1430,7 +1531,7 @@ async fn handle_clear_instance_logs(
+     }
+ }
+ 
+-/// GET /api/history/:id — 获取指定实例的运行历史
++/// GET /api/history/:id — 获取指定实例的运行历史，不包括日志
+ async fn handle_get_run_history(
+     axum::extract::Path(instance_id): axum::extract::Path<String>,
+ ) -> impl IntoResponse {
+@@ -1440,6 +1541,16 @@ async fn handle_get_run_history(
+     }
+ }
+ 
++/// GET /api/history/:id/:record — 获取一条完整的运行记录
++async fn handle_get_run_record(
++    axum::extract::Path((instance_id, record_id)): axum::extract::Path<(String, String)>,
++) -> impl IntoResponse {
++    match crate::commands::run_history::load_one(&instance_id, &record_id) {
++        Ok(record) => Json(record).into_response(),
++        Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
++    }
++}
++
+ /// DELETE /api/history/:id — 清空指定实例的运行历史
+ async fn handle_clear_run_history(
+     axum::extract::Path(instance_id): axum::extract::Path<String>,
+@@ -1680,7 +1791,7 @@ mod web_request_tests {
          ));
          assert!(!allowed(
              "127.0.0.1:12701",
@@ -4490,75 +2879,6 @@ diff --git a/src/components/ContextMenu.tsx b/src/components/ContextMenu.tsx
        onContextMenu={(e) => e.preventDefault()}
      >
        {items.map((item, index) => (
-diff --git a/src/components/DashboardView.tsx b/src/components/DashboardView.tsx
---- a/src/components/DashboardView.tsx
-+++ b/src/components/DashboardView.tsx
-@@ -38,7 +38,7 @@ import type { PretaskItem } from '@/types/interface';
- import { getLinuxDeviceName } from '@/utils/controller';
- import { getInterfaceLangKey } from '@/i18n';
- import { getMxuSpecialTask } from '@/types/specialTasks';
--import { isTaskSelectedForRun } from '@/utils/taskRunFilter';
-+import { isTaskSelectedForRun, waitsOf } from '@/utils/taskRunFilter';
- import { useObjectUrl } from '@/hooks/useObjectUrl';
- import { useScreenshotStream } from '@/hooks/useScreenshotStream';
- import {
-@@ -87,7 +87,6 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
-     setInstanceCurrentTaskId,
-     clearScheduleExecution,
-     basePath,
--    registerTaskIdName,
-     registerEntryTaskName,
-     screenshotFrameRate,
-     setShowAddTaskPanel,
-@@ -323,8 +322,11 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
-             return;
-           }
- 
-+          const waits = waitsOf(
-+            runnableTasks.map(({ selectedTask }) => ({ task: selectedTask, off: false })),
-+          );
-           const taskConfigs: TaskConfig[] = runnableTasks.map(
--            ({ selectedTask, taskDef, specialTask }) => {
-+            ({ selectedTask, taskDef, specialTask }, i) => {
-               const taskDisplayName =
-                 selectedTask.customName ||
-                 (specialTask && taskDef.label
-@@ -343,6 +345,7 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
-                   useAppStore.getState().globalOptionValues,
-                 ),
-                 selected_task_id: selectedTask.id,
-+                ...waits[i],
-                 task_name: taskDef.name,
-                 options: buildTaskOptionSummary(
-                   selectedTask,
-@@ -394,19 +397,6 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
-             ),
-           );
- 
--          startedTaskIds.forEach((maaTaskId, index) => {
--            const runnable = runnableTasks[index];
--            if (!runnable) return;
--            const { selectedTask, taskDef, specialTask } = runnable;
--            const taskDisplayName =
--              selectedTask.customName ||
--              (specialTask && taskDef.label
--                ? t(taskDef.label)
--                : resolveI18nText(taskDef.label, translations)) ||
--              selectedTask.taskName;
--            registerTaskIdName(maaTaskId, taskDisplayName);
--          });
--
-           log.info(`[${instanceName}] 任务已提交, task_ids:`, startedTaskIds);
- 
-           setIsStarting(false);
-@@ -448,7 +438,6 @@ function InstanceCard({ instanceId, instanceName, isActive, onSelect }: Instance
-       setInstanceTaskStatus,
-       setInstanceCurrentTaskId,
-       clearScheduleExecution,
--      registerTaskIdName,
-       registerEntryTaskName,
-       setShowAddTaskPanel,
-       addLog,
 diff --git a/src/components/FormControls.tsx b/src/components/FormControls.tsx
 --- a/src/components/FormControls.tsx
 +++ b/src/components/FormControls.tsx
@@ -5012,7 +3332,17 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
            const localizedErrMsg = errMsg
              .replace('UINPUT_SCREEN_SIZE_REQUIRED', t('controller.uinputDimensionsRequired'))
              .replace(
-@@ -1192,7 +1261,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1187,12 +1256,16 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+ 
+         if (preservesTaskRun(err)) {
+           const backendStates = await maaService.getAllStates();
+-          if (backendStates) useAppStore.getState().restoreBackendStates(backendStates);
++          if (backendStates) {
++            // 先清掉启动时显示的步骤，否则会被当作仍在启动，一直显示运行中
++            useAppStore.getState().clearTaskRunStatus(targetId);
++            useAppStore.getState().restoreBackendStates(backendStates);
++          }
+           return false;
          }
  
          const failedAgentConfigs = normalizeAgentConfigs(projectInterface?.agent);
@@ -5021,7 +3351,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
            for (let i = 0; i < failedAgentConfigs.length; i++) {
              const agentCfg = failedAgentConfigs[i];
              const args = agentCfg.child_args?.join(' ') ?? '';
-@@ -1216,7 +1285,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1216,7 +1289,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          clearScheduleExecution(targetId);
          if (cancelled) {
            lastStartCancelledRef.current = true;
@@ -5029,7 +3359,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
          }
  
          return false;
-@@ -1249,15 +1317,52 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1249,15 +1321,52 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    // 启动流程中 isRunning 尚未置位，从第一个异步检查起就标记启动中，阻止自动安装更新替换文件
    const startTasksForInstance = useCallback(
      async (targetInstance: Instance, options?: TaskStartOptions): Promise<boolean> => {
@@ -5086,7 +3416,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    );
  
    // 调度服务：使用 ref 保持回调始终指向最新闭包
-@@ -1265,7 +1370,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1265,7 +1374,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    scheduleTriggerRef.current = startTasksForInstance;
  
    useEffect(() => {
@@ -5100,7 +3430,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
      return () => taskStartService.setHandler(null);
    }, [startTasksForInstance]);
  
-@@ -1278,39 +1388,40 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1278,39 +1392,40 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    useEffect(() => {
      if (!isTauri()) return;
  
@@ -5170,7 +3500,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    }, []); // eslint-disable-line react-hooks/exhaustive-deps
  
    /**
-@@ -1355,33 +1466,100 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1355,33 +1470,100 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    const performStop = async (targetInstanceId: string): Promise<boolean> => {
      if (isStopping) return false;
      setIsStopping(true);
@@ -5233,7 +3563,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +      if (needsElevation) {
 +        setShowPermissionModal(true);
 +        return;
-+      }
+       }
 +
 +      setIsStarting(true);
 +      setAutoConnectError(null);
@@ -5257,7 +3587,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +          useRun.setState({ failed: { id: target.id, text: whyFailed(target.id) } });
 +      } finally {
 +        setIsStarting(false);
-       }
++      }
 +    } catch (err) {
 +      log.error('启动前检查异常:', err);
 +    } finally {
@@ -5284,7 +3614,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const handleStartStop = async () => {
      if (!instance) return;
  
-@@ -1399,47 +1577,63 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1399,47 +1581,63 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          return;
        }
  
@@ -5385,7 +3715,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    const hotkeyStartingRef = useRef(false);
  
-@@ -1457,6 +1651,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1457,6 +1655,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          detail?.onSettled?.(started);
        };
  
@@ -5398,7 +3728,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (hotkeyStartingRef.current) {
          notifySettled(false);
          return;
-@@ -1501,11 +1701,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1501,11 +1705,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
      const handleStopTasks = async (evt: Event) => {
        const storeState = useAppStore.getState();
        const runningInstance =
@@ -5416,7 +3746,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (isStopping) return;
  
        const detail = (evt as CustomEvent | undefined)?.detail as
-@@ -1554,7 +1755,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1554,7 +1759,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    }, [instance?.id, instance?.isRunning, isStopping]);
  
    // canRun 只检查是否有启用的任务；运行中时按钮用于停止，不应禁用
@@ -5425,7 +3755,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    // 获取启动按钮的文本
    const getStartButtonText = () => {
-@@ -1575,12 +1776,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1575,12 +1780,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
    // 获取按钮的 title 提示
    const getButtonTitle = () => {
@@ -5450,7 +3780,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    return (
      <div
        data-skin-slot="toolbar"
-@@ -1670,12 +1883,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1670,12 +1887,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          )}
  
          {/* 权限提示弹窗 */}
@@ -5904,14 +4234,7 @@ diff --git a/src/services/runHistoryService.ts b/src/services/runHistoryService.
  }
  
  export interface RunHistoryLog {
-@@ -48,20 +65,23 @@ export const RUN_HISTORY_UPDATED_EVENT = 'mxu-run-history-updated';
- /** 请求运行日志面板切回运行日志，detail 为 { instanceId } */
- export const SHOW_RUN_LOGS_EVENT = 'mxu-show-run-logs';
- 
--const MAX_LOGS_PER_RUN = 3000;
-+export const MAX_LOGS_PER_RUN = 3000;
- 
- interface ActiveRun {
+@@ -54,14 +71,17 @@ interface ActiveRun {
    id: string;
    startedAt: Date;
    currentTaskId: number | null;
@@ -6176,73 +4499,33 @@ diff --git a/src/services/runHistoryService.ts b/src/services/runHistoryService.
  /** 电源操作等进程可能马上结束的场景：先把当前进度写入，运行结束时会用同一 id 覆盖 */
  export function flushRunHistory(instanceId: string) {
    const run = activeRuns.get(instanceId);
-diff --git a/src/services/runRequestService.ts b/src/services/runRequestService.ts
-new file mode 100644
---- /dev/null
-+++ b/src/services/runRequestService.ts
-@@ -0,0 +1,62 @@
-+import { toast } from 'sonner';
-+import { flushSaveConfig, useAppStore } from '@/stores/appStore';
-+import { apiPost } from '@/utils/backendApi';
-+import { maaService } from './maaService';
-+import { configSnapshotChanged, readConfigSnapshot } from './configService';
-+
-+/** 与 run_requests.rs 中的 RunRequest 对应 */
-+export interface RunRequest {
-+  id: number;
-+  instanceId: string;
-+  instanceName: string;
-+  stop: boolean;
-+  startFromTaskId: string | null;
-+  singleTaskId: string | null;
-+}
-+
-+/** 各实例停止过几次。保存配置时要求停止的，就不再请求启动 */
-+const stops = new Map<string, number>();
-+
-+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-+
-+/** 网页端：先保存配置，再请运行 MXU 的电脑启动或停止任务。之后断开也不影响启动。 */
-+export async function requestRun(
+@@ -262,7 +336,7 @@ export function flushRunHistory(instanceId: string) {
+   void saveRecord(instanceId, buildRecord(instanceId, run, recorderStore.getState(), false));
+ }
+ 
+-/** 读取实例的运行历史，最新的在前 */
++/** 读取实例的运行历史，最新的在前。其中的 logs 是空的，要用 loadRunRecord 读取 */
+ export async function loadRunHistory(instanceId: string): Promise<RunHistoryRecord[]> {
+   const records = isTauri()
+     ? await invoke<RunHistoryRecord[]>('get_run_history', { instanceId })
+@@ -270,6 +344,17 @@ export async function loadRunHistory(instanceId: string): Promise<RunHistoryReco
+   return [...(records ?? [])].reverse();
+ }
+ 
++/** 读取一条完整的记录，包括日志 */
++export async function loadRunRecord(
 +  instanceId: string,
-+  what: Partial<Pick<RunRequest, 'stop' | 'startFromTaskId' | 'singleTaskId'>> = {},
-+): Promise<boolean> {
-+  const stopped = stops.get(instanceId) ?? 0;
-+  if (what.stop) {
-+    stops.set(instanceId, stopped + 1);
-+  } else {
-+    // 配置刚在别处改过时要先重新读入，读入前不能保存
-+    for (const end = Date.now() + 5_000; Date.now() < end; await sleep(100))
-+      if (useAppStore.getState().configPersistenceReady) break;
-+    if (!(await flushSaveConfig())) {
-+      toast.error('无法保存设置，任务未启动。请重试。');
-+      return false;
-+    }
-+    if ((stops.get(instanceId) ?? 0) !== stopped) return false;
-+  }
-+  const { stop, startFromTaskId, singleTaskId } = what;
-+  const answer = await apiPost<{ done: boolean }>(`/maa/instances/${instanceId}/request`, {
-+    stop,
-+    startFromTaskId,
-+    singleTaskId,
-+  });
-+  const states = await maaService.getAllStates();
-+  if (states) useAppStore.getState().restoreBackendStates(states);
-+  return answer.done;
++  recordId: string,
++): Promise<RunHistoryRecord> {
++  if (isTauri()) return invoke<RunHistoryRecord>('get_run_record', { instanceId, recordId });
++  return apiGet<RunHistoryRecord>(
++    `/history/${encodeURIComponent(instanceId)}/${encodeURIComponent(recordId)}`,
++  );
 +}
 +
-+/** 主窗口：等到读入了网页端刚保存的配置。 */
-+export async function waitForSavedConfig(): Promise<void> {
-+  for (const end = Date.now() + 15_000; Date.now() < end; ) {
-+    if (
-+      useAppStore.getState().configPersistenceReady &&
-+      !configSnapshotChanged(await readConfigSnapshot())
-+    )
-+      return;
-+    await sleep(200);
-+  }
-+  throw new Error('未能及时读入刚保存的设置，请重试');
-+}
+ export async function clearRunHistory(instanceId: string): Promise<void> {
+   if (isTauri()) {
+     await invoke('clear_run_history', { instanceId });
 diff --git a/src/services/scheduleService.ts b/src/services/scheduleService.ts
 --- a/src/services/scheduleService.ts
 +++ b/src/services/scheduleService.ts
@@ -6632,15 +4915,31 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
  
      setInstanceConnectionStatus: (instanceId, status) => {
        const previousStatus = get().instanceConnectionStatus[instanceId];
-@@ -2052,6 +2074,7 @@ export const useAppStore = create<AppState>()(
+@@ -2052,12 +2074,22 @@ export const useAppStore = create<AppState>()(
          const maaTaskIdMapping: Record<string, Record<number, string>> = {};
          const instancePendingTaskIds: Record<string, number[]> = {};
          const instanceCurrentTaskIndex: Record<string, number> = {};
 +        const instanceRun: Record<string, InstanceRun> = {};
++
++        // 正在启动 Agent，后端给出的还是上一次运行的状态
++        const launching = ({ id, isRunning }: Instance) =>
++          isRunning &&
++          Boolean(currentState.instanceStarting[id]) &&
++          currentState.instanceRun[id]?.began === null &&
++          !states.instances[id]?.isRunning;
++        const launchingIds = currentState.instances.filter(launching).map(({ id }) => id);
++        const keeps = (id: string) => skipRunning || launchingIds.includes(id);
  
          // 更新实例的 isRunning 状态
          const updatedInstances = currentState.instances.map((instance) => {
-@@ -2086,6 +2109,18 @@ export const useAppStore = create<AppState>()(
+           const backendState = states.instances[instance.id];
+           if (backendState) {
+-            const isRunning = skipRunning ? instance.isRunning : backendState.isRunning;
++            const isRunning = keeps(instance.id) ? instance.isRunning : backendState.isRunning;
+             return { ...instance, isRunning };
+           }
+           return instance;
+@@ -2086,9 +2118,21 @@ export const useAppStore = create<AppState>()(
  
              instancePendingTaskIds[instanceId] = trs.pendingTaskIds ?? [];
              instanceCurrentTaskIndex[instanceId] = trs.currentTaskIndex ?? 0;
@@ -6649,7 +4948,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
 +            const waiting =
 +              shown?.began === null &&
 +              currentState.instances.find((i) => i.id === instanceId)?.isRunning;
-+            if (skipRunning && waiting && (began === null || !state.isRunning)) {
++            if (keeps(instanceId) && waiting && (began === null || !state.isRunning)) {
 +              // 正在启动 Agent，后端还没有这次运行的步骤，保留界面先显示的
 +              instanceRun[instanceId] = shown;
 +              instanceTaskRunStatus[instanceId] = currentState.instanceTaskRunStatus[instanceId];
@@ -6658,8 +4957,12 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
 +            }
  
              // 映射 overall_status → instanceTaskStatus
-             if (skipRunning) {
-@@ -2111,6 +2146,8 @@ export const useAppStore = create<AppState>()(
+-            if (skipRunning) {
++            if (keeps(instanceId)) {
+               const existing = currentState.instanceTaskStatus[instanceId];
+               if (existing) {
+                 taskStatus[instanceId] = existing;
+@@ -2111,6 +2155,8 @@ export const useAppStore = create<AppState>()(
  
          return {
            instances: updatedInstances,
@@ -6668,7 +4971,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
            instanceConnectionStatus: connectionStatus,
            instanceResourceLoaded: resourceLoaded,
            instanceTaskStatus: taskStatus,
-@@ -2118,6 +2155,7 @@ export const useAppStore = create<AppState>()(
+@@ -2118,6 +2164,7 @@ export const useAppStore = create<AppState>()(
            maaTaskIdMapping,
            instancePendingTaskIds,
            instanceCurrentTaskIndex,
@@ -6676,7 +4979,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
            cachedAdbDevices: states.cachedAdbDevices,
            cachedWin32Windows: states.cachedWin32Windows,
            cachedWlrootsSockets: states.cachedWlrootsSockets,
-@@ -2260,7 +2298,9 @@ export const useAppStore = create<AppState>()(
+@@ -2260,7 +2307,9 @@ export const useAppStore = create<AppState>()(
      // 后端真实 OS/架构（运行时从后端获取，不持久化；用于控制器平台过滤、更新资产匹配等）
      backendOS: '',
      backendArch: '',
@@ -6687,7 +4990,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
  
      // 是否为开机自启动模式
      isAutoStartMode: false,
-@@ -2387,16 +2427,19 @@ export const useAppStore = create<AppState>()(
+@@ -2387,16 +2436,19 @@ export const useAppStore = create<AppState>()(
          controllerName: closedInstance.controllerName,
          resourceName: closedInstance.resourceName,
          savedDevice: closedInstance.savedDevice,
@@ -6717,7 +5020,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
          isRunning: false,
          schedulePolicies: normalizeSchedulePolicies(closedInstance),
          preActions: migratePreActions(closedInstance),
-@@ -2435,6 +2478,15 @@ export const useAppStore = create<AppState>()(
+@@ -2435,6 +2487,15 @@ export const useAppStore = create<AppState>()(
      maaTaskIdMapping: {},
      instancePendingTaskIds: {},
      instanceCurrentTaskIndex: {},
@@ -6733,7 +5036,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
  
      findSelectedTaskIdByMaaTaskId: (instanceId, maaTaskId) => {
        const state = get();
-@@ -2467,6 +2519,9 @@ export const useAppStore = create<AppState>()(
+@@ -2467,6 +2528,9 @@ export const useAppStore = create<AppState>()(
          instanceCurrentTaskIndex: Object.fromEntries(
            Object.entries(state.instanceCurrentTaskIndex).filter(([id]) => id !== instanceId),
          ),
@@ -6743,7 +5046,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
        }));
      },
  
-@@ -2533,6 +2588,19 @@ export const useAppStore = create<AppState>()(
+@@ -2533,6 +2597,19 @@ export const useAppStore = create<AppState>()(
      // 日志管理
      instanceLogs: {},
  
@@ -6763,7 +5066,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
      addLog: (instanceId, log) =>
        set((state) => {
          log = {
-@@ -2692,10 +2760,12 @@ function generateConfig(): MxuConfig {
+@@ -2692,10 +2769,12 @@ function generateConfig(): MxuConfig {
              expanded: t.expanded,
              collapsedOptions: t.collapsedOptions,
            }),
@@ -6776,7 +5079,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
      })),
      // WebUI 模式下保留后端原始的外观 & 布局设置，避免覆盖桌面端偏好
      ...(() => {
-@@ -2757,7 +2827,8 @@ function generateConfig(): MxuConfig {
+@@ -2757,7 +2836,8 @@ function generateConfig(): MxuConfig {
      })),
      interfaceTaskSnapshot: state.projectInterface?.task.map((t) => t.name) || [],
      newTaskNames: state.newTaskNames,
@@ -6786,7 +5089,7 @@ diff --git a/src/stores/appStore.ts b/src/stores/appStore.ts
      // 保存预设初始化标记
      presetInitialized: state.presetInitialized || undefined,
    };
-@@ -2860,15 +2931,16 @@ export function captureConfigForDraft(): MxuConfig | null {
+@@ -2860,15 +2940,16 @@ export function captureConfigForDraft(): MxuConfig | null {
   * 取消待执行的防抖保存并立即执行一次保存。
   * 供 beforeunload 等需要确保最新状态落盘的场景使用。
   */
@@ -7088,46 +5391,6 @@ diff --git a/src/utils/paths.ts b/src/utils/paths.ts
  };
  
  // 缓存数据目录路径
-diff --git a/src/utils/stepNeeds.ts b/src/utils/stepNeeds.ts
-new file mode 100644
---- /dev/null
-+++ b/src/utils/stepNeeds.ts
-@@ -0,0 +1,35 @@
-+import { generateId } from '@/stores/helpers';
-+import type { StepNeed } from '@/types/interface';
-+
-+interface Step {
-+  id: string;
-+  needs?: StepNeed[];
-+}
-+
-+/** 换掉条件中的步骤 ID，idOf 找不到的条件会去掉。一个条件都没有时，按列表顺序运行 */
-+export function mapNeeds(
-+  needs: StepNeed[] | undefined,
-+  idOf: (step: string) => string | undefined,
-+): StepNeed[] | undefined {
-+  const kept = (needs ?? []).flatMap((need) => {
-+    const step = idOf(need.step);
-+    return step === undefined ? [] : [{ step, ...(need.on?.length && { on: need.on }) }];
-+  });
-+  return kept.length ? kept : undefined;
-+}
-+
-+/** 去掉指向其他列表或已删除的步骤的条件 */
-+export function tidyNeeds<T extends Step>(steps: T[]): T[] {
-+  const ids = new Set(steps.map((step) => step.id));
-+  const known = (id: string) => (ids.has(id) ? id : undefined);
-+  return steps.map((step) => (step.needs ? { ...step, needs: mapNeeds(step.needs, known) } : step));
-+}
-+
-+/** 复制出来的步骤要有新的 ID，它们之间的条件跟着更换 */
-+export function renewIds<T extends Step>(steps: T[]): T[] {
-+  const fresh = steps.map((step) => ({ ...step, id: generateId() }));
-+  const renewed = new Map(steps.map((step, i) => [step.id, fresh[i].id]));
-+  return fresh.map((step) =>
-+    step.needs ? { ...step, needs: mapNeeds(step.needs, (id) => renewed.get(id)) } : step,
-+  );
-+}
 diff --git a/src/utils/tabExportImport.ts b/src/utils/tabExportImport.ts
 --- a/src/utils/tabExportImport.ts
 +++ b/src/utils/tabExportImport.ts
@@ -7463,246 +5726,6 @@ diff --git a/src/utils/windowUtils.ts b/src/utils/windowUtils.ts
  
  // 最大窗口尺寸（逻辑像素）
  // 多屏/DPI 异常时可能出现离谱的尺寸回传，需在持久化与恢复前拦截
-diff --git a/tests/runHistory.test.ts b/tests/runHistory.test.ts
-new file mode 100644
---- /dev/null
-+++ b/tests/runHistory.test.ts
-@@ -0,0 +1,235 @@
-+import assert from 'node:assert/strict';
-+import { after, before, beforeEach, test } from 'node:test';
-+import { fileURLToPath } from 'node:url';
-+import { createServer, type ViteDevServer } from 'vite';
-+import type { BackendTaskRunState, StepRun } from '../src/stores/types';
-+import type { RunHistoryRecord } from '../src/services/runHistoryService';
-+
-+const originalWindow = globalThis.window;
-+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-+let server: ViteDevServer;
-+let appStore: typeof import('../src/stores/appStore');
-+let history: typeof import('../src/services/runHistoryService');
-+let logger: typeof import('../src/utils/useMaaCallbackLogger');
-+let saved: RunHistoryRecord[] = [];
-+let backend: unknown;
-+
-+before(async () => {
-+  const items = new Map<string, string>();
-+  const value = {
-+    getItem: (key: string) => items.get(key) ?? null,
-+    setItem: (key: string, value: string) => items.set(key, value),
-+    removeItem: (key: string) => items.delete(key),
-+  };
-+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value });
-+  const page = Object.assign(new EventTarget(), {
-+    location: new URL('http://fixture.invalid/'),
-+    localStorage: value,
-+    __TAURI__: {},
-+    __TAURI_INTERNALS__: {
-+      invoke: async (command: string, args: { record: RunHistoryRecord }) => {
-+        if (command === 'save_run_history') saved.push(structuredClone(args.record));
-+        if (command === 'maa_get_all_states') return backend;
-+      },
-+    },
-+  });
-+  globalThis.window = Object.assign(page, { self: page, top: page }) as never;
-+  server = await createServer({
-+    root: fileURLToPath(new URL('..', import.meta.url)),
-+    configFile: false,
-+    optimizeDeps: { noDiscovery: true, include: [] },
-+    resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
-+    server: { middlewareMode: true, ws: false, watch: null },
-+    appType: 'custom',
-+  });
-+  appStore = (await server.ssrLoadModule('/src/stores/appStore.ts')) as typeof appStore;
-+  history = (await server.ssrLoadModule('/src/services/runHistoryService.ts')) as typeof history;
-+  logger = (await server.ssrLoadModule('/src/utils/useMaaCallbackLogger.ts')) as typeof logger;
-+  history.initRunHistoryRecorder(appStore.useAppStore, (step) => ({
-+    name: `名称 ${step.id}`,
-+    settings: 'same',
-+  }));
-+});
-+
-+after(async () => {
-+  await server?.close();
-+  globalThis.window = originalWindow;
-+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
-+  else Reflect.deleteProperty(globalThis, 'localStorage');
-+});
-+
-+const store = () => appStore.useAppStore.getState();
-+
-+const step = (id: string, more: Partial<StepRun> = {}): StepRun => ({
-+  id,
-+  status: 'pending',
-+  result: null,
-+  began: null,
-+  ended: null,
-+  skip: false,
-+  abortable: true,
-+  off: false,
-+  progress: null,
-+  ...more,
-+});
-+
-+let began = 0;
-+
-+beforeEach(() => {
-+  saved = [];
-+  appStore.useAppStore.setState({
-+    instanceRun: {},
-+    maaTaskIdMapping: {},
-+    instances: [
-+      {
-+        id: 'flow',
-+        name: '工作流',
-+        isRunning: false,
-+        selectedTasks: ['a', 'b', 'c'].map((id) => ({
-+          id,
-+          taskName: 'Farm',
-+          enabled: true,
-+          optionValues: {},
-+          expanded: false,
-+        })),
-+      },
-+    ],
-+  });
-+  store().updateInstance('flow', { isRunning: true });
-+  began = Date.now();
-+});
-+
-+function receive(isRunning: boolean, steps: StepRun[], more: Partial<BackendTaskRunState> = {}) {
-+  const taskRunState: BackendTaskRunState = {
-+    statuses: {},
-+    mappings: {},
-+    pendingTaskIds: [],
-+    currentTaskIndex: 0,
-+    overallStatus: null,
-+    began,
-+    cleaning: false,
-+    aborting: null,
-+    steps,
-+    ...more,
-+  };
-+  store().restoreBackendStates({
-+    instances: {
-+      flow: { connected: true, resourceLoaded: true, taskerInited: true, isRunning, taskRunState },
-+    },
-+    starting: [],
-+    cachedAdbDevices: [],
-+    cachedWin32Windows: [],
-+    cachedWlrootsSockets: [],
-+    cachedGamescopeInstances: [],
-+  });
-+}
-+
-+const over = (id: string, result: string, status: StepRun['status'] = 'succeeded') =>
-+  step(id, { status, result, began, ended: began + 5000 });
-+
-+test('a record lists every step with its result and times', () => {
-+  receive(
-+    false,
-+    [
-+      over('a', 'no_mission'),
-+      step('b', { status: 'blocked', result: 'blocked', ended: began + 5000 }),
-+      step('c', { status: 'skipped', result: 'skipped', ended: began, off: true }),
-+    ],
-+    { mappings: { 7: 'a' } },
-+  );
-+  const [record] = saved;
-+  assert.equal(record.result, 'succeeded');
-+  assert.equal(record.tasks.length, 2);
-+  assert.deepEqual(record.tasks[0], {
-+    maaTaskId: 7,
-+    name: '名称 a',
-+    settings: 'same',
-+    status: 'succeeded',
-+    stepId: 'a',
-+    taskName: 'Farm',
-+    startedAt: new Date(began).toISOString(),
-+    endedAt: new Date(began + 5000).toISOString(),
-+    result: 'no_mission',
-+  });
-+  assert.equal(record.tasks[1].status, 'blocked');
-+  assert.equal(record.tasks[1].maaTaskId, undefined);
-+});
-+
-+test('aborted and skipped steps do not make a run fail, a failed one does', () => {
-+  receive(false, [
-+    over('a', 'aborted', 'aborted'),
-+    step('b', { status: 'skipped', result: 'skipped' }),
-+  ]);
-+  assert.equal(saved[0].result, 'succeeded');
-+  store().updateInstance('flow', { isRunning: true });
-+  receive(false, [over('a', 'failed', 'failed'), over('b', 'done')], { began: Date.now() });
-+  assert.equal(saved[1].result, 'failed');
-+});
-+
-+test('a stopped run is stopped, including the steps that never began', () => {
-+  history.markRunStopRequested('flow');
-+  receive(true, [step('a', { status: 'running', began }), step('b')], { mappings: { 7: 'a' } });
-+  store().updateInstance('flow', { isRunning: false });
-+  const [record] = saved;
-+  assert.equal(record.result, 'stopped');
-+  assert.deepEqual(
-+    record.tasks.map(({ status, result }) => [status, result]),
-+    [
-+      ['cancelled', 'stopped'],
-+      ['pending', 'stopped'],
-+    ],
-+  );
-+});
-+
-+test('a stop by the agent is a stop too', () => {
-+  receive(false, [
-+    over('a', 'stopped', 'cancelled'),
-+    step('b', { status: 'cancelled', result: 'stopped' }),
-+  ]);
-+  assert.equal(saved[0].result, 'stopped');
-+});
-+
-+test('the steps of the previous run are not recorded again', () => {
-+  receive(true, [over('a', 'done')], { began: began - 60_000 });
-+  store().updateInstance('flow', { isRunning: false });
-+  assert.equal(saved[0].result, 'failed');
-+  assert.deepEqual(saved[0].tasks, []);
-+});
-+
-+test('a record written before the run ends does not count unfinished steps as failed', () => {
-+  receive(true, [over('a', 'done'), step('b', { status: 'running', began }), step('c')]);
-+  history.flushRunHistory('flow');
-+  assert.equal(saved[0].result, 'succeeded');
-+  assert.deepEqual(
-+    saved[0].tasks.map(({ status }) => status),
-+    ['succeeded', 'running', 'pending'],
-+  );
-+  receive(false, [over('a', 'done'), over('b', 'failed', 'failed'), over('c', 'done')]);
-+  assert.equal(saved[1].id, saved[0].id);
-+  assert.equal(saved[1].result, 'failed');
-+});
-+
-+test('steps that share an entry are told apart by task id, and an abort by its result', async () => {
-+  const [a, b, c] = store().instances[0].selectedTasks;
-+  store().updateInstance('flow', {
-+    selectedTasks: [{ ...a, customName: '第一次' }, { ...b, customName: '第二次' }, c],
-+  });
-+  receive(true, [step('a', { status: 'running', began }), step('b')], { mappings: { 7: 'a' } });
-+  backend = {
-+    instances: {
-+      flow: {
-+        task_run_state: {
-+          mappings: { 7: 'a', 8: 'b' },
-+          steps: [over('a', 'aborted', 'aborted'), step('b', { status: 'running', began })],
-+        },
-+      },
-+    },
-+  };
-+  assert.deepEqual(await logger.loadStep('flow', 7, 'Farm'), { name: '第一次' });
-+  assert.deepEqual(await logger.loadStep('flow', 8, 'Farm'), { name: '第二次', result: null });
-+  assert.deepEqual(await logger.loadStep('flow', 7, 'Farm', true), {
-+    name: '第一次',
-+    result: 'aborted',
-+  });
-+  store().updateInstance('flow', { isRunning: false });
-+});
 diff --git a/tests/scheduleService.test.ts b/tests/scheduleService.test.ts
 --- a/tests/scheduleService.test.ts
 +++ b/tests/scheduleService.test.ts
@@ -7752,522 +5775,4 @@ diff --git a/tests/scheduleService.test.ts b/tests/scheduleService.test.ts
 +  await f.scheduler.check();
 +  assert.deepEqual(missed.slice(2), ['a 到了 12:02，但「test」仍在运行，未再次运行。']);
 +  f.scheduler.stop();
-+});
-diff --git a/tests/stepGraph.test.ts b/tests/stepGraph.test.ts
-new file mode 100644
---- /dev/null
-+++ b/tests/stepGraph.test.ts
-@@ -0,0 +1,513 @@
-+import assert from 'node:assert/strict';
-+import { after, afterEach, before, beforeEach, test } from 'node:test';
-+import { fileURLToPath } from 'node:url';
-+import { createServer, type ViteDevServer } from 'vite';
-+import type { InstanceRun, StepRun } from '../src/stores/types';
-+import type { SelectedTask, StepNeed } from '../src/types/interface';
-+import type { RunHistoryRecord, RunHistoryTask } from '../src/services/runHistoryService';
-+
-+const originalWindow = globalThis.window;
-+const originalFetch = globalThis.fetch;
-+const originalStorage = ['localStorage', 'sessionStorage'].map(
-+  (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-+);
-+let server: ViteDevServer;
-+let appStore: typeof import('../src/stores/appStore');
-+let steps: typeof import('../src/maadna/steps');
-+let workflows: typeof import('../src/maadna/workflows');
-+let progress: typeof import('../src/maadna/progress');
-+let block: typeof import('../src/maadna/block');
-+let estimate: typeof import('../src/maadna/estimate');
-+let run: typeof import('../src/maadna/run');
-+let filter: typeof import('../src/utils/taskRunFilter');
-+let sharing: typeof import('../src/utils/tabExportImport');
-+let maa: typeof import('../src/services/maaService');
-+
-+const select = (...names: string[]) => ({
-+  type: 'select',
-+  cases: names.map((name) => ({ name })),
-+  default_case: names[0],
-+});
-+
-+const PROJECT = {
-+  name: 'Fixture',
-+  controller: [],
-+  resource: [],
-+  task: [
-+    { name: 'Letters', entry: 'Letters', label: '挑战委托密函', option: ['Rounds'] },
-+    { name: 'Farm', entry: 'Farm', label: '刷取魔之楔' },
-+    { name: 'LetterBuy', entry: 'LetterBuy', label: '购买密函', option: ['LetterBuyMode'] },
-+  ],
-+  option: {
-+    Rounds: select('五局', '不限局数'),
-+    LetterBuyMode: select('只列出计划', '直接购买'),
-+  },
-+  preset: [
-+    {
-+      name: 'Daily',
-+      label: '每日',
-+      task: [
-+        { name: 'Gone' },
-+        { name: 'Letters' },
-+        { name: 'Farm', needs: [{ step: '1', on: ['no_mission'] }, { step: '0' }] },
-+      ],
-+    },
-+  ],
-+};
-+
-+before(async () => {
-+  const items = new Map<string, string>();
-+  const value = {
-+    getItem: (key: string) => items.get(key) ?? null,
-+    setItem: (key: string, value: string) => items.set(key, value),
-+    removeItem: (key: string) => items.delete(key),
-+  };
-+  for (const [name] of originalStorage)
-+    Object.defineProperty(globalThis, name, { configurable: true, value });
-+  globalThis.window = Object.assign(new EventTarget(), {
-+    location: new URL('http://fixture.invalid/'),
-+    localStorage: value,
-+    sessionStorage: value,
-+  }) as never;
-+  server = await createServer({
-+    root: fileURLToPath(new URL('..', import.meta.url)),
-+    configFile: false,
-+    optimizeDeps: { noDiscovery: true, include: [] },
-+    resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
-+    server: { middlewareMode: true, ws: false, watch: null },
-+    appType: 'custom',
-+  });
-+  const load = async <T>(path: string) => (await server.ssrLoadModule(path)) as T;
-+  appStore = await load('/src/stores/appStore.ts');
-+  steps = await load('/src/maadna/steps.ts');
-+  workflows = await load('/src/maadna/workflows.ts');
-+  progress = await load('/src/maadna/progress.ts');
-+  block = await load('/src/maadna/block.ts');
-+  estimate = await load('/src/maadna/estimate.ts');
-+  run = await load('/src/maadna/run.ts');
-+  filter = await load('/src/utils/taskRunFilter.ts');
-+  sharing = await load('/src/utils/tabExportImport.ts');
-+  maa = await load('/src/services/maaService.ts');
-+});
-+
-+after(async () => {
-+  await server?.close();
-+  globalThis.window = originalWindow;
-+  for (const [name, original] of originalStorage)
-+    if (original) Object.defineProperty(globalThis, name, original);
-+    else Reflect.deleteProperty(globalThis, name);
-+});
-+
-+afterEach(() => {
-+  globalThis.fetch = originalFetch;
-+});
-+
-+const store = () => appStore.useAppStore.getState();
-+
-+const step = (
-+  id: string,
-+  taskName = 'Farm',
-+  needs?: StepNeed[],
-+  more: Partial<SelectedTask> = {},
-+): SelectedTask => ({
-+  id,
-+  taskName,
-+  enabled: true,
-+  optionValues: {},
-+  expanded: false,
-+  ...(needs && { needs }),
-+  ...more,
-+});
-+
-+const put = (...selectedTasks: SelectedTask[]) =>
-+  appStore.useAppStore.setState({
-+    instances: [{ id: 'flow', name: '工作流', selectedTasks, isRunning: false }],
-+  });
-+const flow = () => store().instances[0];
-+
-+beforeEach(() => {
-+  appStore.useAppStore.setState({
-+    projectInterface: PROJECT,
-+    instances: [],
-+    recentlyClosed: [],
-+    instanceRun: {},
-+  } as never);
-+});
-+
-+const CONDITION: StepNeed[] = [{ step: 'a', on: ['no_mission', 'no_letters'] }];
-+const PAIR = () => [step('a', 'Letters'), step('b', 'Farm', CONDITION)];
-+
-+/** 条件要指向新的第一步，不能还是旧的 ID */
-+function assertFollows([first, second]: SelectedTask[]) {
-+  assert.notEqual(first.id, 'a');
-+  assert.deepEqual(second.needs, [{ ...CONDITION[0], step: first.id }]);
-+}
-+
-+test('conditions survive saving and loading, and dangling ones are dropped', () => {
-+  put(...PAIR(), step('c', 'Farm', [{ step: 'gone' }]));
-+  const saved = structuredClone(appStore.captureConfigForDraft());
-+  assert.ok(saved);
-+  assert.deepEqual(saved.instances[0].tasks[1].needs, CONDITION);
-+  appStore.useAppStore.setState({ instances: [] });
-+  store().importConfig({ ...saved, settings: {} } as never);
-+  assert.deepEqual(
-+    flow().selectedTasks.map(({ needs }) => needs),
-+    [undefined, CONDITION, undefined],
-+  );
-+});
-+
-+test('conditions follow the steps whenever their ids change', () => {
-+  put(...PAIR());
-+  workflows.copyWorkflow(flow());
-+  assertFollows(store().instances[1].selectedTasks);
-+  store().duplicateInstance('flow');
-+  assertFollows(store().instances[2].selectedTasks);
-+
-+  store().removeInstance('flow');
-+  const reopened = store().reopenRecentlyClosed('flow');
-+  assertFollows(store().instances.find(({ id }) => id === reopened)!.selectedTasks);
-+});
-+
-+test('an exported workflow carries its conditions', async () => {
-+  put(...PAIR());
-+  const text = await sharing.buildTabConfigExportText(flow(), 'Fixture');
-+  const { payload } = await sharing.importTabConfigFromText('Fixture', text);
-+  assert.deepEqual(payload.selectedTasks[1].needs, CONDITION);
-+});
-+
-+test('preset conditions name tasks by index, counting the ones that no longer exist', () => {
-+  put();
-+  workflows.copyPresetSteps('flow', 'Daily');
-+  const [letters, farm] = flow().selectedTasks;
-+  assert.deepEqual(farm.needs, [{ step: letters.id, on: ['no_mission'] }]);
-+});
-+
-+test('a changed condition counts as a change to the preset', () => {
-+  workflows.preparePresets();
-+  const daily = () => store().instances.find(({ origin }) => origin?.preset === 'Daily')!;
-+  assert.equal(workflows.isChanged(daily()), false);
-+  store().updateInstance(daily().id, {
-+    selectedTasks: daily().selectedTasks.map((task) => ({ ...task, needs: undefined })),
-+  });
-+  assert.equal(workflows.isChanged(daily()), true);
-+});
-+
-+test('removing a step removes the conditions on it, copying keeps them', () => {
-+  put(...PAIR());
-+  workflows.copyStep('flow', 'b');
-+  assert.deepEqual(flow().selectedTasks[2].needs, CONDITION);
-+  workflows.removeStep('flow', 'a');
-+  assert.deepEqual(
-+    flow().selectedTasks.map(({ needs }) => needs),
-+    [undefined, undefined],
-+  );
-+});
-+
-+test('a full run includes disabled steps, which never wait', () => {
-+  const tasks = [
-+    step('a'),
-+    step('b', 'Farm', [{ step: 'c' }], { enabled: false }),
-+    step('c'),
-+    step('d', 'Farm', [{ step: 'a', on: ['done'] }, { step: 'gone' }]),
-+  ];
-+  const planned = filter.planTasksForRun(tasks);
-+  assert.deepEqual(
-+    planned.map(({ off }) => off),
-+    [false, true, false, false],
-+  );
-+  assert.deepEqual(filter.waitsOf(planned), [
-+    { after: null },
-+    { after: null },
-+    { after: 'b' },
-+    { needs: [{ step: 'a', on: ['done'] }], after: null },
-+  ]);
-+});
-+
-+test('starting from a step keeps only the conditions inside the run', () => {
-+  const tasks = [
-+    step('a'),
-+    step('b', 'Farm', [{ step: 'a', on: ['failed'] }], { enabled: false }),
-+    step('c', 'Farm', undefined, { enabled: false }),
-+  ];
-+  const planned = filter.planTasksForRun(tasks, { startFromTaskId: 'b' });
-+  assert.deepEqual(
-+    planned.map(({ task, off }) => [task.id, off]),
-+    [
-+      ['b', false],
-+      ['c', true],
-+    ],
-+  );
-+  assert.deepEqual(filter.waitsOf(planned)[0], { after: null });
-+  assert.deepEqual(
-+    filter.filterTasksForRun(tasks, { singleTaskId: 'c' }).map(({ id }) => id),
-+    ['c'],
-+  );
-+});
-+
-+test('steps that wait for each other are reported before the run', () => {
-+  assert.equal(steps.problem(PAIR()), undefined);
-+  assert.match(steps.problem([step('a', 'Farm', [{ step: 'a' }])])!, /不能是它自己/);
-+  // 第二步没有条件，按列表顺序等第一步
-+  const loop = [step('a', 'Letters', [{ step: 'b' }]), step('b')];
-+  assert.equal(steps.problem(loop), '「挑战委托密函」、「刷取魔之楔」互相等待，无法运行');
-+  assert.equal(steps.problem([loop[0], { ...loop[1], enabled: false }]), undefined);
-+  put(...loop);
-+  assert.match(block.unready(flow())!.text, /互相等待/);
-+});
-+
-+test('conditions are described with the names of steps and results', () => {
-+  const [a, b] = PAIR();
-+  assert.equal(
-+    steps.needsText({ ...b, needs: [{ step: 'a', on: ['no_mission'] }] }, [a, b]),
-+    '仅当「挑战委托密函」的结果为「没有合适的委托」时运行',
-+  );
-+  assert.equal(
-+    steps.needsText({ ...b, needs: [{ step: 'a' }] }, [a, b]),
-+    '在「挑战委托密函」结束后运行',
-+  );
-+  assert.equal(steps.needsText(a, [a, b]), '');
-+  assert.match(steps.needsText(b, [a, step('x', 'Letters'), b]), /（第 1 个步骤）/);
-+});
-+
-+test('steps that spend cannot be aborted', () => {
-+  const mode = (caseName: string) =>
-+    step('a', 'LetterBuy', undefined, {
-+      optionValues: { LetterBuyMode: { type: 'select', caseName } },
-+    });
-+  assert.equal(steps.canAbort(mode('直接购买')), false);
-+  assert.equal(steps.canAbort(mode('只列出计划')), true);
-+  assert.equal(steps.canAbort(step('a', '__MXU_SLEEP__')), true);
-+  assert.equal(steps.canAbort(step('a', '__MXU_LAUNCH__')), false);
-+  assert.notEqual(steps.settingsOf(mode('直接购买')), steps.settingsOf(mode('只列出计划')));
-+  assert.equal(steps.settingsOf(mode('只列出计划')), steps.settingsOf(step('b', 'LetterBuy')));
-+});
-+
-+const MINUTE = 60_000;
-+const NOW = Date.parse('2026-01-01T12:00:00Z');
-+const iso = (ms: number) => new Date(ms).toISOString();
-+
-+const past = (minutes: number, more: Partial<RunHistoryTask> = {}): RunHistoryRecord => ({
-+  id: String(minutes),
-+  startedAt: iso(NOW),
-+  endedAt: iso(NOW),
-+  result: 'succeeded',
-+  logs: [],
-+  tasks: [
-+    {
-+      name: '',
-+      status: 'succeeded',
-+      stepId: 'a',
-+      taskName: 'Farm',
-+      settings: steps.settingsOf(step('a')),
-+      startedAt: iso(NOW),
-+      endedAt: iso(NOW + minutes * MINUTE),
-+      ...more,
-+    },
-+  ],
-+});
-+
-+const going = (id: string, more: Partial<StepRun> = {}): StepRun => ({
-+  id,
-+  status: 'pending',
-+  result: null,
-+  began: null,
-+  ended: null,
-+  skip: false,
-+  abortable: true,
-+  off: false,
-+  progress: null,
-+  ...more,
-+});
-+
-+test('the usual time prefers runs with the same settings', () => {
-+  const records = [
-+    past(10),
-+    past(20, { stepId: 'other' }),
-+    past(90, { settings: 'different' }),
-+    past(1, { result: 'nothing' }),
-+    past(1, { status: 'aborted', result: 'aborted' }),
-+  ];
-+  assert.equal(estimate.usual(records, step('a')), 15 * MINUTE);
-+  assert.equal(estimate.usual([past(90, { settings: 'different' })], step('a')), 90 * MINUTE);
-+  // 只列出计划的次数再少，也比别的设置的用时可信
-+  const planned = [past(2, { result: 'plan' }), past(90, { settings: 'different' })];
-+  assert.equal(estimate.usual(planned, step('a')), 2 * MINUTE);
-+  assert.equal(estimate.usual(records, step('z', 'Letters')), undefined);
-+  assert.equal(estimate.usual([], step('a', '__MXU_SLEEP__')), 5000);
-+});
-+
-+test('old records without times use their logs', () => {
-+  const old = past(0, { startedAt: undefined, endedAt: undefined, settings: undefined });
-+  delete old.tasks[0].taskName;
-+  old.tasks[0].maaTaskId = 7;
-+  old.logs = [0, 3, 8].map((minutes) => ({
-+    id: String(minutes),
-+    timestamp: iso(NOW + minutes * MINUTE),
-+    type: 'info',
-+    message: '',
-+    taskId: 7,
-+  }));
-+  assert.equal(estimate.usual([old], step('a')), 8 * MINUTE);
-+  old.logs = [];
-+  assert.equal(estimate.usual([old], step('a')), undefined);
-+});
-+
-+test('nested progress gives a fraction of the whole step', () => {
-+  const part = (done: number, total: number | null) => ({ done, total, unit: '轮' });
-+  const of = (...parts: ReturnType<typeof part>[]) => estimate.fraction({ parts, until: null });
-+  assert.equal(of(part(0, 5), part(12, 20)), 0.12);
-+  assert.equal(of(part(1, 4), part(3, null)), 0.25);
-+  assert.equal(of(part(3, null), part(1, 2)), undefined);
-+  assert.equal(of(part(9, 5)), 1);
-+  assert.equal(estimate.fraction(null), undefined);
-+});
-+
-+test('the remaining time is never negative and honours a wait', () => {
-+  const half = { parts: [{ done: 1, total: 2, unit: '局' }], until: null };
-+  const running = (more: Partial<StepRun> = {}) =>
-+    going('a', { status: 'running', began: NOW - 10 * MINUTE, ...more });
-+  const left = (more: Partial<StepRun>, usual?: number) =>
-+    estimate.remaining(running(more), usual, NOW);
-+  assert.equal(left({}), undefined);
-+  assert.equal(left({}, 30 * MINUTE), 20 * MINUTE);
-+  assert.equal(left({}, 5 * MINUTE), 0);
-+  assert.equal(left({ progress: half }), 10 * MINUTE);
-+  assert.equal(left({ progress: half }, 30 * MINUTE), 15 * MINUTE);
-+  assert.equal(left({ progress: { parts: [], until: NOW + MINUTE } }), MINUTE);
-+  assert.equal(left({ ended: NOW }), 0);
-+  assert.equal(estimate.remaining(going('a'), 7, NOW), 7);
-+});
-+
-+test('the workflow estimate covers only the steps that will run', () => {
-+  const total = (selectedTasks: SelectedTask[], list: StepRun[], records = [past(10)]) =>
-+    estimate.runRemaining(
-+      { selectedTasks },
-+      { began: NOW, cleaning: false, aborting: null, steps: list } as InstanceRun,
-+      records,
-+      NOW,
-+    );
-+  const done = going('a', { status: 'succeeded', result: 'done', began: NOW, ended: NOW });
-+  const ruled = (result: string) => step('c', 'Farm', [{ step: 'a', on: [result] }]);
-+  assert.equal(total([step('a'), step('b')], [done, going('b')]), 10 * MINUTE);
-+  assert.equal(total([step('a'), ruled('failed')], [done, going('c')]), 0);
-+  assert.equal(total([step('a'), ruled('done')], [going('a'), going('c')]), 20 * MINUTE);
-+  assert.equal(total([step('a')], [going('a', { skip: true })]), 0);
-+  assert.equal(total([step('a')], [going('a')], []), undefined);
-+  const endless = step('a', 'Letters', undefined, {
-+    optionValues: { Rounds: { type: 'select', caseName: '不限局数' } },
-+  });
-+  assert.equal(total([endless], [going('a')]), undefined);
-+  assert.equal(estimate.runRemaining({ selectedTasks: [] }, undefined, [], NOW), undefined);
-+});
-+
-+test('a wait until a time uses the clock of the gaming computer', () => {
-+  const wait = step('a', '__MXU_WAITUNTIL__', undefined, {
-+    optionValues: { Until: { type: 'input', values: { target_time: '21:00' } } },
-+  });
-+  const run = { began: NOW, cleaning: false, aborting: null, steps: [going('a')] } as InstanceRun;
-+  const { useAppStore } = appStore;
-+  const { backendUtcOffset } = useAppStore.getState();
-+  // NOW 在这个时区是 20:00
-+  useAppStore.setState({ backendUtcOffset: 8 * 60 });
-+  assert.equal(estimate.runRemaining({ selectedTasks: [wait] }, run, [], NOW), 60 * MINUTE);
-+  useAppStore.setState({ backendUtcOffset: 9 * 60 });
-+  assert.equal(estimate.runRemaining({ selectedTasks: [wait] }, run, [], NOW), 24 * 60 * MINUTE);
-+  useAppStore.setState({ backendUtcOffset });
-+});
-+
-+test('the result text names aborted and skipped steps', () => {
-+  const record = past(1);
-+  assert.equal(progress.resultText(record).text, '全部完成');
-+  record.tasks.push({ name: '', status: 'aborted' }, { name: '', status: 'skipped' });
-+  assert.equal(progress.resultText(record).text, '已完成，中止 1 个步骤，跳过 1 个步骤');
-+  record.tasks = [{ name: '', status: 'blocked' }];
-+  assert.deepEqual(progress.resultText(record), { text: '1 个步骤不满足运行条件', tone: '' });
-+  record.tasks = past(1).tasks;
-+  // 没有运行过的步骤不能取到没有注明任务的日志
-+  record.logs.push({ id: '1', timestamp: iso(NOW), type: 'focus', message: '别的' } as never);
-+  record.tasks[0].stepId = 'x';
-+  assert.equal(progress.lastSaid(record, 'x'), '');
-+});
-+
-+test('step progress updates only the step it belongs to', () => {
-+  const steps = [going('a'), going('b')];
-+  appStore.useAppStore.setState({
-+    instanceRun: { flow: { began: NOW, cleaning: false, aborting: null, steps } },
-+  });
-+  const now = { parts: [{ done: 1, total: 5, unit: '局' }], until: null };
-+  store().setStepProgress('flow', 'b', now);
-+  store().setStepProgress('elsewhere', 'b', now);
-+  assert.deepEqual(
-+    store().instanceRun.flow.steps.map((s) => s.progress),
-+    [null, now],
-+  );
-+  assert.equal(store().instanceRun.elsewhere, undefined);
-+});
-+
-+test('the web page skips and aborts over HTTP, and a late request changes nothing', async () => {
-+  const asked: [string, unknown][] = [];
-+  let done = true;
-+  globalThis.fetch = (async (url: string, init: RequestInit) => {
-+    asked.push([String(url), JSON.parse(String(init.body))]);
-+    return new Response(JSON.stringify({ done }), {
-+      headers: { 'content-type': 'application/json' },
-+    });
-+  }) as typeof fetch;
-+  const running = going('b', { status: 'running', began: NOW });
-+  appStore.useAppStore.setState({
-+    instanceRun: {
-+      flow: { began: NOW, cleaning: false, aborting: null, steps: [going('a'), running] },
-+    },
-+  });
-+  assert.equal(await run.skipStep('flow', 'a', true), true);
-+  assert.equal(await run.abortStep('flow', 'b'), true);
-+  assert.equal(store().instanceRun.flow.steps[0].skip, true);
-+  assert.equal(store().instanceRun.flow.aborting, 'b');
-+  done = false;
-+  assert.equal(await run.skipStep('flow', 'a', false), false);
-+  assert.equal(store().instanceRun.flow.steps[0].skip, true);
-+  assert.deepEqual(
-+    asked.map(([url, body]) => [url.replace(/^.*\/maa/, '/maa'), body]),
-+    [
-+      ['/maa/instances/flow/steps/a/skip', { skip: true }],
-+      ['/maa/instances/flow/steps/b/abort', {}],
-+      ['/maa/instances/flow/steps/a/skip', { skip: false }],
-+    ],
-+  );
-+});
-+
-+test('the run state is read from the backend, and an old backend gives none', async () => {
-+  const state = (task_run_state: object) => ({
-+    connected: true,
-+    resource_loaded: true,
-+    tasker_inited: true,
-+    is_running: true,
-+    task_run_state,
-+  });
-+  const steps = [going('a', { status: 'running', began: NOW })];
-+  globalThis.fetch = (async () =>
-+    new Response(
-+      JSON.stringify({
-+        instances: {
-+          flow: state({ statuses: { a: 'running' }, mappings: { 7: 'a' }, began: NOW, steps }),
-+          old: state({ statuses: {} }),
-+        },
-+        starting: [],
-+        cached_adb_devices: [],
-+        cached_win32_windows: [],
-+        cached_wlroots_sockets: [],
-+        cached_gamescope_instances: [],
-+      }),
-+      { headers: { 'content-type': 'application/json' } },
-+    )) as typeof fetch;
-+  put(step('a'));
-+  store().restoreBackendStates((await maa.maaService.getAllStates())!);
-+  assert.deepEqual(store().instanceRun.flow, {
-+    began: NOW,
-+    cleaning: false,
-+    aborting: null,
-+    steps,
-+  });
-+  assert.deepEqual(store().instanceRun.old.steps, []);
-+  assert.equal(flow().isRunning, true);
 +});

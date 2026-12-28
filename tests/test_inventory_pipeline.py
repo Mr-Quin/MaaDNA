@@ -223,6 +223,13 @@ class LettersTest(BuyPipelineTest):
             self.assertFalse(self.run_task(s, tamper=node))
             self.assertEqual((self.game.buys, s.paid), (0, []))
 
+    def test_a_bug_in_reading_stops_at_once_and_says_so(self):
+        s = shop()
+        with patch.object(L, 'read_offer', side_effect=KeyError('名称')):
+            self.assertFalse(self.run_task(s))
+        self.assertIn('程序内部错误。任务已停止，请在游戏中确认', self.said)
+        self.assertEqual(s.paid, [])
+
 
 if __name__ == '__main__':
     unittest.main()

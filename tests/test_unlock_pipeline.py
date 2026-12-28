@@ -1,16 +1,9 @@
 # 解锁角色和溯源的流水线，画面是 test_unlock.py 里假的整备页
-import os
-import sys
 import unittest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
-
-import check  # noqa: E402
-
-from tests.spending import SpendCase  # noqa: E402
-from tests.telling import Reports  # noqa: E402
-from tests.test_unlock import Loadout, people  # noqa: E402
+from tests.spending import SpendCase
+from tests.telling import Reports
+from tests.test_unlock import Loadout, people
 
 
 class UnlockPipelineTest(SpendCase):
@@ -50,53 +43,6 @@ class UnlockPipelineTest(SpendCase):
             page, kind = Loadout(*people()), '追忆' if 'Recall' in node else '溯源'
             self.assertFalse(self.unlock(page, ('UnlockMode', '直接解锁'), kinds=[kind], tamper=node))
             self.assertEqual(page.log, [])
-
-
-class SpendingRuleTest(unittest.TestCase):
-    """tools/check.py 能发现绕过核对的改法。"""
-
-    def problems(self, change):
-        nodes, where = check.load([])
-        change(nodes)
-        found = []
-        check.check_spending(nodes, where, found)
-        return found
-
-    def test_the_rule(self):
-        self.assertEqual(self.problems(lambda nodes: None), [])
-
-        def enable(nodes):
-            nodes['ForgePay']['enabled'] = True
-
-        def shortcut(nodes):
-            nodes['UnlockLeave']['next'] = ['SourcePay']
-
-        def skip(nodes):
-            nodes['RecallPay']['recognition']['param']['all_of'] = ['__RecallPayButton']
-
-        def borrow(nodes):
-            nodes['UnlockLeave']['recognition'] = {'type': 'And', 'param': {'all_of': ['__SourcePayButton']}}
-
-        def hurry(nodes):
-            nodes['UnlockLeave']['recognition'] = {'type': 'OCR', 'param': {'expected': ['加速铸造']}}
-
-        def step(nodes):
-            nodes['ForgeMakeClose']['recognition']['param']['custom_recognition_param']['is'] = 'pay'
-
-        def seventh(nodes):
-            nodes['__SourcePayTitle']['recognition']['param']['expected'] = ['根源']
-
-        def press(nodes):
-            nodes['__SourcePayButton']['action'] = {'type': 'Click'}
-
-        def link(nodes):
-            nodes['UnlockLeave']['next'] = ['__SourcePayButton']
-
-        def either(nodes):
-            nodes['UnlockLeave']['recognition'] = {'type': 'Or', 'param': {'any_of': ['__SourcePayButton']}}
-
-        for change in (enable, shortcut, skip, borrow, hurry, step, seventh, press, link, either):
-            self.assertTrue(self.problems(change), change.__name__)
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@
 
 import json
 import os
+import traceback
 from dataclasses import replace
 
 import cv2
@@ -29,25 +30,40 @@ LISTED = 20
 
 
 class Desk:
-    """正在进行的一次。section 是存到清单文件的哪一部分，field 是条目里记着分类的那一项。"""
+    """正在进行的一次。read(画面, line) 读出一页，job 用 step(page) 回答现在该做哪一步，take(step, page) 记下马上要做的。
+
+    读法或参数不同的任务改写 read_page、step 和 take。已经有 problem 时 page 是 None，step 要回答 stop。
+    section 是存到清单文件的哪一部分，field 是条目里记着分类的那一项，不存清单的写 None。
+    """
 
     def __init__(self, section, field, read, job):
         self.section, self.field, self.read, self.new_job = section, field, read, job
         self.clock = FrameClock()
         self.start(None)
 
-    def start(self, store, **only):
-        """only 是只看几个时交给 job 的参数，不写就从头看到尾。"""
-        self.job, self.store, self.said = store and self.new_job(now=self.clock.now, **only), store, set()
-        self.brief = bool(only)
+    def start(self, store, brief=False, **options):
+        """options 交给 job。brief 是只看几个，不报进度。"""
+        # 沿用上一次的时钟，第一帧会像是等了很久
+        self.clock = FrameClock()
+        self.job, self.store, self.said = store and self.new_job(now=self.clock.now, **options), store, set()
+        self.brief = brief
         self.known = store.names() if store else set()
         # 同一帧里各个节点都要问一遍，只读一次
         self.frame, self.page = None, None
 
-    def look(self, scr, line):
+    def look(self, scr, context, image):
         if self.frame is not scr:
-            self.frame, self.page = scr, self.read(scr, line)
+            self.frame, self.page = scr, self.read_page(scr, context, image)
         return self.page
+
+    def read_page(self, scr, context, image):
+        return self.read(scr, lambda *regions: enlarged(context, image, *regions))
+
+    def step(self, page):
+        return self.job.step(page)
+
+    def take(self, step, spot, page):
+        self.job.take(step, page)
 
 
 WEDGES = Desk('wedges', 'tab', wedges.read_page, Collection)
@@ -63,24 +79,30 @@ class ScanStep(CustomRecognition):
         self.desk = desk
 
     def analyze(self, context, argv):
-        job = self.desk.job
+        desk, job = self.desk, self.desk.job
         if anticheat.tripped.is_set() or not job:
             return None
         h, w = argv.image.shape[:2]
         _, _, scr = look.at(context, argv.image)
         if anticheat.tripped.is_set():
             return None
-        page, clock = self.desk.look(scr, lambda *regions: enlarged(context, argv.image, *regions)), self.desk.clock
-        clock.look(scr, argv.node_name)
-        found = job.step(page)
-        clock.looked()
-        if not found or found[0] != json.loads(argv.custom_recognition_param)['is']:
+        try:
+            page = None if job.problem else desk.look(scr, context, argv.image)
+            desk.clock.look(scr, argv.node_name)
+            found = desk.step(page)
+            desk.clock.looked()
+            if not found or found[0] != json.loads(argv.custom_recognition_param)['is']:
+                return None
+            step, (x, y) = found
+            desk.clock.acting()
+            desk.take(step, (x, y), page)
+            if hasattr(job, 'progress') and not desk.brief and (parts := job.progress()):
+                progress(context, parts)
+        except Exception:
+            # 框架把识别里的异常当作没有识别到，会一直等到超时
+            trace.log(traceback.format_exc())
+            job.problem = '程序内部错误'
             return None
-        step, (x, y) = found
-        clock.acting()
-        job.take(step, page)
-        if hasattr(job, 'progress') and not self.desk.brief:
-            progress(context, job.progress())
         return self.AnalyzeResult(box=(round(x * w) - 3, round(y * h) - 3, 6, 6), detail={'step': step})
 
 
@@ -159,7 +181,6 @@ class StartRanks(CustomAction):
         if not store.items('wedges'):
             raise Failed('还没有魔之楔清单。请将「范围」设为「全部」后重新运行')
         RANKS.start(store, items=store.items('wedges'))
-        RANKS.brief = False
         return True
 
 

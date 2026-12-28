@@ -1,6 +1,8 @@
 # 智能体会话：排队、拦截、录制，以及什么情况下会话会结束
 import json
 import os
+import re
+import sys
 import tempfile
 import threading
 import time
@@ -9,12 +11,17 @@ from unittest import mock
 
 import numpy as np
 
-from src.device import anticheat
-from src.device.base import Device
-from src.session import limits, recording, view
-from src.session.limits import Refused
-from src.session.recording import DONE, TAKEN, TROUBLE, Recording
-from src.session.session import PLACES, Job, Session, pick
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
+
+import check  # noqa: E402
+
+from src.device import anticheat  # noqa: E402
+from src.device.base import Device  # noqa: E402
+from src.session import limits, recording, view  # noqa: E402
+from src.session.limits import Refused  # noqa: E402
+from src.session.recording import DONE, TAKEN, TROUBLE, Recording  # noqa: E402
+from src.session.session import PLACES, Job, Session, pick  # noqa: E402
 
 SHOP = [('商城', 0.1, 0.05), ('购买', 0.8, 0.9), ('确定', 0.6, 0.6), ('外观', 0.1, 0.3)]
 
@@ -186,6 +193,52 @@ class SessionTest(unittest.TestCase):
         job = Job(lambda: None)
         job.drop()
         self.assertFalse(job.take())
+
+
+class LimitsTest(unittest.TestCase):
+    def refused(self, items, item, keys='g'):
+        """点 item 和按键是不是都不让做。"""
+        at = item['x'], item['y']
+        tries = [lambda: limits.check_click(items, *at, named=True), lambda: limits.check_click(items, *at)]
+        tries += [lambda key=key: limits.check_key(items, key) for key in (*keys, 'space')]
+        found = set()
+        for do in tries:
+            try:
+                do()
+                found.add(False)
+            except Refused:
+                found.add(True)
+        self.assertEqual(len(found), 1, item['t'])
+        return found.pop()
+
+    def test_the_buttons_the_pay_nodes_click_are_refused(self):
+        nodes, _ = check.load([])
+
+        def drawn(part):
+            param = nodes[part]['recognition']['param']
+            x, y, w, h = param['roi']
+            text = re.sub(r'\[(.).*?\]', r'\1', param['expected'][0]).strip('^$')
+            return {'t': text, 'x': (x + w / 2) / 1280, 'y': (y + h / 2) / 720}
+
+        for name, (parts, _) in check.PAYS.items():
+            # 最后一项是 agent 的核对，没有字
+            items = [drawn(part) for part in parts[:2]]
+            with self.subTest(name):
+                self.assertTrue(self.refused(items, items[nodes[name]['recognition']['param']['box_index']]))
+
+    def test_other_buttons_that_use_items_up_are_refused(self):
+        for text, key in (('增幅', 'v'), ('编织一次', 'g'), ('升华天赋', 'g')):
+            item = {'t': text, 'x': 0.8, 'y': 0.8}
+            self.assertTrue(self.refused([item], item, key))
+
+    def test_free_buttons_and_labels_are_left_alone(self):
+        free = [
+            {'t': t, 'x': 0.8, 'y': 0.1 * n} for n, t in enumerate(('前往', '领取', '全部领取', '已解锁', '未解锁', '铸造', '第二根源'), 1)
+        ]
+        for item in free:
+            self.assertFalse(self.refused(free, item), item['t'])
+        # 同一页上有要花费的按钮时，仍然可以按文字点击
+        limits.check_click([*free, {'t': '编织一次', 'x': 0.2, 'y': 0.9}], 0.8, 0.1, named=True)
 
 
 class ViewTest(unittest.TestCase):

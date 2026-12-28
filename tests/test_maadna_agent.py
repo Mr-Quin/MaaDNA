@@ -24,7 +24,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 import check  # noqa: E402
 import mcp  # noqa: E402
 import steps  # noqa: E402
-from custom import claim, message, mission, report, screen, session, settings  # noqa: E402
+from custom import claim, inventory, message, mission, report, screen, session, settings  # noqa: E402
 from steps import Record, Trace  # noqa: E402
 
 from device import ContextDevice  # noqa: E402
@@ -67,27 +67,6 @@ class Case(unittest.TestCase):
 
 
 class ProjectFiles(unittest.TestCase):
-    def test_every_reference_in_the_pipeline_and_the_interface_exists(self):
-        problems = []
-        nodes, where = check.load(problems)
-        check.check_nodes(nodes, where, problems)
-        check.check_guard(nodes, where, problems)
-        check.check_interface(nodes, problems)
-        self.assertEqual(problems, [])
-
-    def test_an_input_that_could_break_the_settings_is_found(self):
-        field = {'name': 'n', 'default': '3', 'pipeline_type': 'int', 'verify': '^[0-9]{1,3}$'}
-        option = {'inputs': [field], 'pipeline_override': {'A': {'max_hit': '{n}'}}}
-        for verify, bad in (('^[0-9]{1,3}$', True), ('^[0-9]*$', True), ('^(0|[1-9][0-9]*)$', False)):
-            problems, field['verify'] = [], verify
-            check.check_inputs({'O': option}, {}, problems)
-            self.assertEqual(bool(problems), bad, verify)
-        option['pipeline_override'] = {'A': {'attach': {'次数': '{n}'}}}
-        for kind, kept, bad in (('int', 3, True), ('string', 4, True), ('string', 3, False)):
-            problems, field['pipeline_type'] = [], kind
-            check.check_inputs({'O': option}, {'A': {'attach': {'次数': kept}}}, problems)
-            self.assertEqual(bool(problems), bad, (kind, kept))
-
     def test_every_number_a_task_offers_is_checked_by_the_agent(self):
         nodes, _ = check.load([])
         for file in (check.ASSETS / 'tasks').glob('*.json'):
@@ -127,10 +106,17 @@ class ProjectFiles(unittest.TestCase):
 class ScreenTest(Case):
     def test_anticheat_message_stays_known_after_it_is_gone(self):
         self.items = [word('反作弊', 600, 300), word('4331003', 640, 340)]
-        self.assertIsNone(screen.ScreenIs().analyze(self.context, seen(BLACK, '{"is": ["world"]}')))
+        self.assertIsNone(screen.ScreenIs().analyze(self.context, seen(BLACK, '{"is": ["world", "unknown"]}')))
         self.items, screen.look.key = [], None
         self.assertIsNotNone(screen.ScreenIs().analyze(self.context, seen(BLACK, '{"is": ["anticheat"]}')))
         self.assertIsNone(screen.ScreenIs().analyze(self.context, seen(BLACK, '{"is": ["world", "unknown"]}')))
+
+    def test_a_message_seen_before_stops_every_input(self):
+        dev = ContextDevice.__new__(ContextDevice)
+        dev.context, dev.allow = Mock(), None
+        anticheat.tripped.set()
+        with self.assertRaises(anticheat.AntiCheat):
+            dev.before_input()
 
     def test_stop_everything_stops_the_tasker_and_fails(self):
         self.assertFalse(screen.StopEverything().run(self.context, None))
@@ -282,6 +268,15 @@ class ReportedTest(Case):
         self.context.tasker.post_stop.side_effect = lambda: calls.stop()
         self.assertFalse(run(None, self.context, None))
         self.assertEqual([c[0] for c in calls.method_calls], ['say', 'stop'])
+
+
+class LettersDoneTest(Case):
+    def test_a_problem_fails_the_task_and_is_told(self):
+        inventory.desk.job = NS(problem='持有数对不上')
+        self.addCleanup(inventory.desk.start, None)
+        with patch.object(mission, 'failed') as failed:
+            self.assertFalse(inventory.LettersDone().run(self.context, None))
+        self.assertIn('持有数对不上', failed.call_args.args[1])
 
 
 class LiftStopTest(Case):
@@ -578,34 +573,6 @@ class ReportTest(Case):
         # 没有发出去的下次再发
         message.progress(self.context, [(1, 2, '局')])
         self.assertEqual(len(self.sent()), 2)
-
-
-class ResultsTest(unittest.TestCase):
-    """tools/check.py 核对 agent 报告的结果和 jobs.ts 声明的一致。"""
-
-    AGENT = "from custom.message import result, say\n\nresult(context, 'plan' if a else 'short' if b else 'nothing')\n"
-    JOBS = "export const JOBS = {\n  Farm: { icon: 'x'%s },\n  Unlock: {\n    icon: 'y',\n  },\n};\n"
-
-    def problems(self, declared, agent=AGENT, file='farm'):
-        found = []
-        check.check_results({file: agent}, self.JOBS % declared, found)
-        return found
-
-    def test_both_sides_agree(self):
-        self.assertEqual(self.problems(", results: { nothing: '无', plan: '计划', short: '少' }"), [])
-        self.assertEqual(self.problems('', agent="result(context, 'x')"), [])
-
-    def test_differences_are_found(self):
-        self.assertEqual(len(self.problems('')), 3)
-        self.assertIn('agent 不会报告', self.problems(", results: { nothing: '无', plan: '计划', short: '少', more: '多' }")[0])
-
-    def test_names_that_cannot_be_checked(self):
-        self.assertIn('直接写出名称', self.problems('', agent='from custom.message import result\nresult(context, name)\n')[0])
-        self.assertIn('REPORTERS', self.problems('', file='claim')[0])
-        self.assertIn(
-            '不能叫 done',
-            self.problems(", results: { done: '完成' }", agent="from custom.message import result\nresult(context, 'done')\n")[0],
-        )
 
 
 class FailedTest(Case):

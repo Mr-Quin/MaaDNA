@@ -134,6 +134,9 @@ class FarmPipelineTest(unittest.TestCase):
         self.assertLessEqual(len(clicks), 14)
         self.assertIn('未获得', self.said[-1])
         self.assertRegex(self.said[-2], '仍可刷取.*甲之丁')
+        # 核对时不说整份清单的情况，也不报读清单的进度
+        self.assertNotIn('未收集的魔之楔', ''.join(self.said))
+        self.assertNotIn('类', [unit for parts in self.told.parts for _, _, unit in parts])
 
     def test_every_counter_used_by_a_check_starts_again(self):
         """max_hit 整个任务一起算，漏掉一个，局数多了就会停在那里。"""

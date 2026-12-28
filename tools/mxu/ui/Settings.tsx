@@ -15,7 +15,7 @@ import { GeneralSection } from './General';
 import { PageHead, Row, Select } from './parts';
 import { useRemoteStore } from './remote';
 import { lastSaid, reasonOf } from './progress';
-import { useRun } from './run';
+import { useFullRecord, useRun } from './run';
 import { runTool } from './Tools';
 
 const THEMES = [
@@ -26,11 +26,11 @@ const THEMES = [
 
 function useNoticeResult() {
   const tools = useAppStore((s) => s.instances.find((i) => i.origin?.tools));
-  const { failed, records, shown } = useRun();
+  const { failed, shown } = useRun();
+  const record = useFullRecord(tools?.id, shown[tools?.id ?? '']);
   const step = tools?.selectedTasks.find((task) => task.taskName === 'TestNotice');
   if (!tools || !step) return undefined;
   if (failed?.id === tools.id) return { text: `未能发送：${failed.text}`, bad: true };
-  const record = records[tools.id]?.find((r) => r.id === shown[tools.id]);
   const status = record?.tasks.find((task) => task.stepId === step.id)?.status;
   if (!record || !status) return undefined;
   return status === 'succeeded'

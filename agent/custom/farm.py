@@ -116,7 +116,7 @@ class StartFarmCheck(CustomAction):
         for tab, places in visits.items():
             items = [i for i in wedges['items'] if i['tab'] == tab]
             known[tab] = tuple(wedges['totals'][tab]), items, places
-        WEDGES.start(NOW.store, tabs=list(visits), known=known)
+        WEDGES.start(NOW.store, brief=True, tabs=list(visits), known=known)
         NOW.farm.checked()
         return True
 

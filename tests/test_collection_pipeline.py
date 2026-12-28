@@ -102,6 +102,7 @@ class CollectionPipelineTest(unittest.TestCase):
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
             job = tasker.post_task(entry, override | dict(more)).wait()
+            self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     self.saved = json.load(f)
@@ -209,7 +210,7 @@ class CollectionPipelineTest(unittest.TestCase):
         page.screen, page.click = shown, click
         self.addCleanup(anticheat.tripped.clear)
         self.assertFalse(self.run_task('WedgeListMain', page))
-        self.assertTrue(anticheat.tripped.is_set())
+        self.assertTrue(anticheat.tripped.is_set() and self.locked)
         self.assertEqual(page.log_clicks, 6)
 
     def test_all_characters_and_weapons(self):

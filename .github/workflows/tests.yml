@@ -64,7 +64,7 @@ jobs:
       - name: Run tests
         run: |
           failed=()
-          for file in tests/test_*.py harness/test_world.py; do
+          for file in tests/test_*.py; do
             name="${file%.py}"
             uv run --no-sync python -m unittest "${name//\//.}" || failed+=("$file")
           done

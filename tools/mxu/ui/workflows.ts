@@ -10,7 +10,6 @@ import type { Instance, PresetItem, SelectedTask } from '@/types/interface';
 import { mapNeeds, renewIds, tidyNeeds } from '@/utils/stepNeeds';
 import { getImportErrorType, importTabConfigFromFile } from '@/utils/tabExportImport';
 import { MXU_LAUNCH_TASK_NAME } from '@/types/specialTasks';
-import { LIST_GROUP } from './jobs';
 import { hideResult } from './run';
 import { definitionOf, listTasks, newStep, optionsOf, plain } from './steps';
 import { openPanel, openWorkflow, useUi } from './ui';
@@ -28,12 +27,12 @@ export function labelOf({ name, origin }: Instance) {
   return preset?.label ?? name;
 }
 
-/** 按名称启动时用。更新清单不在列表中，以前叫「更新全部清单」，已有的计划任务可能还在用这个名称 */
+/** 按名称启动时用。更新清单不在列表中 */
 export function findNamed(name: string) {
   const { instances } = store();
   return (
     instances.find((i) => isWorkflow(i) && i.name === name) ??
-    instances.find((i) => i.origin?.lists && ['更新清单', '更新全部清单'].includes(name))
+    instances.find((i) => i.origin?.lists && i.name === name)
   );
 }
 
@@ -124,59 +123,16 @@ const asPreset = (preset: PresetItem) => {
   return { selectedTasks, origin: { preset: preset.name, shipped: selectedTasks } };
 };
 
-/** 旧版本的预设里，默认关闭的步骤和它们的选项 */
-const ONCE_OFF: Record<string, Record<string, string>> = {
-  Advice: {},
-  Nightbook: {},
-  ForgeMake: { ForgeMakeMode: '直接铸造' },
-  Unlock: { UnlockMode: '直接解锁' },
-};
-
-/** 新旧版本的预设里，只有一边有的步骤 */
-const NOT_IN_BOTH = ['Advice', 'Teleport'];
-
-/** 关闭的步骤是不是旧版本的预设自带的，用户没有设置过 */
-function leftover(step: SelectedTask) {
-  const given = ONCE_OFF[step.taskName];
-  if (!given) return false;
-  const usual = { ...newStep(step.taskName), enabled: false };
-  const set = structuredClone(usual);
-  for (const [key, caseName] of Object.entries(given))
-    set.optionValues[key] = { type: 'select', caseName };
-  return [usual, set].some((known) => contentOf([known]) === contentOf([step]));
-}
-
-/** 更新清单曾经是一个预设。没有改过也没有定时的直接接着用，其他的留给用户 */
 function prepareLists() {
-  const { instances, autoStartInstanceId, updateInstance } = store();
-  const lists =
-    instances.find((i) => i.origin?.lists) ??
-    instances.find(
-      (i) =>
-        i.origin?.preset === LIST_GROUP &&
-        !isChanged(i) &&
-        i.id !== autoStartInstanceId &&
-        !i.preActions?.length &&
-        !i.schedulePolicies?.length,
-    );
-  const fresh = {
-    name: '更新清单',
-    selectedTasks: listTasks().map(newStep),
-    schedulePolicies: undefined,
-    origin: { lists: true as const },
-  };
-  if (!lists) put({ ...blank(fresh.name, []), ...fresh });
-  else if (
-    !isBusy(lists) &&
-    (!lists.origin?.lists || contentOf(lists.selectedTasks) !== contentOf(fresh.selectedTasks))
-  )
-    updateInstance(lists.id, fresh);
+  const { instances, updateInstance } = store();
+  const lists = instances.find((i) => i.origin?.lists);
+  const selectedTasks = listTasks().map(newStep);
+  if (!lists) put({ ...blank('更新清单', selectedTasks), origin: { lists: true } });
+  else if (!isBusy(lists) && contentOf(lists.selectedTasks) !== contentOf(selectedTasks))
+    updateInstance(lists.id, { selectedTasks });
 }
 
-/**
- * 让每个预设都有对应的工作流。没有改过的预设跟随新版本，改过的保留。
- * 旧版本的标签页没有记录来自哪个预设，名称和开启的步骤都相同时才算，其他的都是用户自己的。
- */
+/** 让每个预设都有对应的工作流。没有改过的预设跟随新版本，改过的保留 */
 export function preparePresets() {
   prepareLists();
   for (const { id, origin } of store().instances)
@@ -185,16 +141,7 @@ export function preparePresets() {
 
   for (const preset of presets()) {
     const fresh = asPreset(preset);
-    const running = (list: SelectedTask[]) =>
-      contentOf(list.filter((step) => step.enabled && !NOT_IN_BOTH.includes(step.taskName)));
-    const current =
-      store().instances.find((i) => i.origin?.preset === preset.name) ??
-      store().instances.find(
-        (i) =>
-          !i.origin &&
-          i.name === (preset.label ?? preset.name) &&
-          running(i.selectedTasks) === running(fresh.selectedTasks),
-      );
+    const current = store().instances.find((i) => i.origin?.preset === preset.name);
     if (!current) {
       put({ ...blank(presetName(preset), []), ...fresh });
       continue;
@@ -202,10 +149,7 @@ export function preparePresets() {
     if (isBusy(current)) continue;
     const name = presetName(preset, current.id);
     if (current.name !== name) store().updateInstance(current.id, { name });
-    if (!current.origin) {
-      const own = current.selectedTasks.some((step) => !step.enabled && !leftover(step));
-      store().updateInstance(current.id, own ? { origin: fresh.origin } : fresh);
-    } else if (
+    if (
       !isChanged(current) &&
       (contentOf(current.selectedTasks) !== contentOf(fresh.selectedTasks) ||
         current.selectedTasks.some((step) => !definitionOf(step.taskName)))

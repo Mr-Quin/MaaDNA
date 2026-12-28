@@ -1,40 +1,22 @@
 import type { RunHistoryRecord } from '@/services/runHistoryService';
-import type { TaskRunStatus } from '@/stores/types';
+import type { InstanceRun } from '@/stores/types';
 import type { Instance, SelectedTask } from '@/types/interface';
 
-type Statuses = Record<string, TaskRunStatus>;
-
 /** 正在运行哪些步骤，以及运行到第几个 */
-export function progressOf(instance: Instance, statuses: Statuses = {}) {
+export function progressOf({ selectedTasks }: Instance, run?: InstanceRun) {
   // 已关闭的步骤也有结果，不计入步数
-  const steps = instance.selectedTasks.filter(({ id, enabled }) => {
-    const status = statuses[id] ?? 'idle';
-    return status !== 'idle' && (enabled || status !== 'skipped');
-  });
-  const running = steps.findIndex((step) => statuses[step.id] === 'running');
-  const next = steps.findIndex((step) => statuses[step.id] === 'pending');
-  const at = [running, next, steps.length - 1].find((i) => i >= 0) ?? 0;
+  const runs = (run?.steps ?? []).filter(({ off }) => !off);
+  const steps = runs.map((step) => selectedTasks.find(({ id }) => id === step.id));
+  const first = (wanted: string) => runs.findIndex(({ status }) => status === wanted);
+  const at = [first('running'), first('pending'), runs.length - 1].find((i) => i >= 0) ?? 0;
   return { steps, at };
 }
 
-export type StepState = 'done' | 'failed' | 'running' | 'waiting' | undefined;
-
-const STATES: Partial<Record<string, StepState>> = {
-  succeeded: 'done',
-  failed: 'failed',
-  running: 'running',
-  pending: 'waiting',
-};
-
-export function stateOf(
-  step: SelectedTask,
-  running: boolean,
-  statuses: Statuses | undefined,
-  record: RunHistoryRecord | undefined,
-): StepState {
-  if (running) return STATES[statuses?.[step.id] ?? ''];
+/** 步骤在这次运行中是否成功，没有运行完时不知道 */
+export function stateOf(step: SelectedTask, record: RunHistoryRecord | undefined) {
   const status = record?.tasks.find((task) => task.stepId === step.id)?.status;
-  return status === 'succeeded' || status === 'failed' ? STATES[status] : undefined;
+  if (status === 'succeeded') return 'done';
+  return status === 'failed' ? 'failed' : undefined;
 }
 
 /** 日志可能带有图片和记录的位置，只取第一行文字 */

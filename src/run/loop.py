@@ -34,6 +34,8 @@ MAX_GIVE_UPS = 3
 # 打完过轮次再放弃的局不算连续失败，但一局都结算不了时总得停：上次结算以来放弃这么多次就停
 MAX_GIVE_UPS_WITHOUT_RESULT = 5
 LEAVE_WAIT = 60
+# 画面一直认不出来时，重新进关卡这么多次还没打完一轮就停
+MAX_RESTARTS = 5
 
 
 class JobStopped(Exception):
@@ -110,6 +112,7 @@ class RunLoop:
         self.before, self.runs_done = before, 0
         self.give_ups = 0
         self.give_ups_since_result = 0
+        self.restarts = 0
         self.live = False
         self.rounds_seen = 0
         self.fought = False
@@ -140,6 +143,12 @@ class RunLoop:
         # 自动轮次 N 是打完第一轮后再自动继续 N 次，弹窗上 N/N 时还会继续一轮，所以一局一共 N+1 轮；0 是关掉
         self.nav.set_auto_rounds(self.job.rounds - 1 if self.hands_off else 0)
         self.live = False
+
+    def restart(self):
+        self.restarts += 1
+        if self.restarts > MAX_RESTARTS:
+            raise GaveUpTooOften('多次重新进入关卡后仍无法识别游戏画面，任务已停止')
+        self.enter()
 
     def run(self):
         self.enter_with_retries()
@@ -197,7 +206,7 @@ class RunLoop:
             # in_run 只认得出 HUD，大世界里也有；开局前用导航确认真的在局内，HUD 刚进局时还没画出来，等几秒
             if not self.kit.until(lambda: self.nav.where().in_run, RUN_HUD_WAIT, self.pause):
                 self.dev.log("看着像局内但不是，重新导航到关卡")
-                self.enter()
+                self.restart()
                 return
             self.live = True
             self.rounds_seen = 0
@@ -244,6 +253,7 @@ class RunLoop:
             self.broken = False
         else:
             self.failures = 0
+        self.restarts = 0
         self.rounds_seen += 1
         self.tell_progress()
         self.behaviour.next_round()
@@ -333,6 +343,7 @@ class RunLoop:
         self.failures = 0
         self.give_ups = 0
         self.give_ups_since_result = 0
+        self.restarts = 0
         self.tell_progress()
         self.record(
             f'run{self.runs_done}-done',
@@ -379,7 +390,7 @@ class RunLoop:
                 if self.done():
                     return True
             self.record(f'run{self.runs_done + 1}-stalled', f"连续 {STALL_SECONDS} 秒无法识别游戏画面，重新前往关卡")
-            self.enter()
+            self.restart()
             self.renavigated_at = self.clock()
 
 

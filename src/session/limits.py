@@ -3,6 +3,8 @@
 「前往」这类只是跳转的按钮不在里面；花钱、花游戏里的货币、丢东西和退出账号的都在。
 """
 
+import re
+
 from src.device import anticheat
 
 # 这些字出现在画面上，说明再点一下可能就花出去了
@@ -21,6 +23,12 @@ SPEND = (
     '提交物品',
     '升华',
     '加速',
+    '开始铸造',
+    '铸造确认',
+    '追忆',
+    '解锁',
+    '增幅',
+    '编织',
     '￥',
     '¥',
     '分解',
@@ -47,7 +55,8 @@ class Refused(Exception):
 
 
 def spending(items):
-    return [i for i in items if any(word in i['t'] for word in SPEND)]
+    # 「已解锁」「未解锁」只是状态
+    return [i for i in items if any(word in re.sub('[已未]解锁', '', i['t']) for word in SPEND)]
 
 
 def close(item, x, y, dx, dy):

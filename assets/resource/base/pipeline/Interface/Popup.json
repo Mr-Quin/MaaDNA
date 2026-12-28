@@ -68,8 +68,40 @@
             "param": { "key": 27 }
         },
         "post_delay": 1000,
+        "next": ["[JumpBack]PopupAntiCheat", "__PopupSplashCross", "__PopupNoticeCross", "__PopupSplashClosed"],
         "max_hit": 20
     },
+    "__PopupSplashCross": {
+        "desc": "按 Esc 未关闭活动公告，点击右上角关闭",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["splash"] }
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1074, 167, 12, 12] }
+        },
+        "post_delay": 1000
+    },
+    "__PopupNoticeCross": {
+        "desc": "按 Esc 未关闭登录公告，点击右上角关闭",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "Screen",
+                "custom_recognition_param": { "is": ["notice"] }
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": { "target": [1239, 21, 12, 12] }
+        },
+        "post_delay": 1000
+    },
+    "__PopupSplashClosed": { "desc": "公告已关闭" },
     "PopupLettersRefreshed": {
         "desc": "确认委托密函已刷新",
         "recognition": {

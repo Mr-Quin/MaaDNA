@@ -8,7 +8,7 @@ import { loggers } from '@/utils/logger';
 import { useBlock } from './block';
 import { PageHead } from './parts';
 import { progressOf, reasonOf, stateOf } from './progress';
-import { engine, useRun } from './run';
+import { engine, useFullRecord, useRun } from './run';
 import { nameOf } from './steps';
 import { duration, moment, useNow } from './time';
 import { ICON } from './ui';
@@ -19,14 +19,14 @@ const PAGE = 'inventory/inventory.html';
 
 /** 更新到哪里了，或者上一次更新的结果 */
 function Progress({ lists }: { lists: Instance }) {
-  const statuses = useAppStore((s) => s.instanceTaskRunStatus[lists.id]);
-  const { since, failed, records, shown } = useRun();
+  const run = useAppStore((s) => s.instanceRun[lists.id]);
+  const { failed, shown } = useRun();
   const now = useNow(lists.isRunning);
-  const record = records[lists.id]?.find((r) => r.id === shown[lists.id]);
+  const record = useFullRecord(lists.id, shown[lists.id]);
 
   if (isBusy(lists)) {
-    const { steps, at } = progressOf(lists, statuses);
-    const began = since[lists.id];
+    const { steps, at } = progressOf(lists, run);
+    const began = run?.began;
     return (
       <p className="note s" role="status">
         {lists.isRunning && steps[at]
@@ -45,9 +45,7 @@ function Progress({ lists }: { lists: Instance }) {
       </p>
     );
   if (!record) return null;
-  const broken = lists.selectedTasks.filter(
-    (step) => stateOf(step, false, undefined, record) === 'failed',
-  );
+  const broken = lists.selectedTasks.filter((step) => stateOf(step, record) === 'failed');
   return (
     <div className="note s">
       <Result instance={lists} record={record} />

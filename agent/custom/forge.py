@@ -1,20 +1,16 @@
 """铸造清单。该做哪一步由 src/inventory/survey.py 决定，点击都在流水线里。"""
 
-import json
 import os
 
-import cv2
 from maa.custom_action import CustomAction
-from maa.custom_recognition import CustomRecognition
 from steps import trace
 
-from custom.message import progress, result, say
+from custom import collect
+from custom.collect import Desk
+from custom.message import result, say
 from custom.mission import reported
 from custom.report import publish
-from custom.screen import FrameClock, look
 from custom.settings import attach, names_in
-from device import Reader
-from src.device import anticheat
 from src.inventory import craft
 from src.inventory import forge as F
 from src.inventory.catalog import recipe
@@ -24,55 +20,39 @@ from src.inventory.survey import Survey
 from src.inventory.tree import coins, minutes
 from src.run.job import Failed
 
-ZOOM = 3
 # 日志里一次最多列出这么多个，其余的在清单文件里
 LISTED = 20
 
 
-class Bench:
-    """正在进行的一次。"""
+class Bench(Desk):
+    """更新铸造清单和铸造武器用的是同一个界面。"""
 
     def __init__(self):
-        self.survey, self.store, self.clock = None, None, FrameClock()
-        # 同一帧里各个节点都要问一遍，只读一次
-        self.frame, self.page = None, None
+        super().__init__(None, None, F.read_page, None)
+
+    def start(self, store, job=Survey, **options):
+        self.new_job = job
         # 关掉材料说明后列表和刚才一样，读过的小块不用再读
-        self.read = {}
+        self.crops = {}
+        super().start(store, known=lambda tab, *which: store.told(RECIPES[tab], *which), **options)
+
+    def read_page(self, scr, context, image):
+        return self.read(scr, lambda region: enlarged(context, image, region))
+
+    def step(self, page):
+        found = self.job.step(page)
+        # 「开始铸造」和确认窗口的按钮都在右边，只有铸造武器时能点
+        if found and F.on_button(*found[1]) and not (found[0] in ('open', 'pay', 'start', 'adjust') and isinstance(self.job, Smith)):
+            return None
+        return found
+
+    def take(self, step, spot, page):
+        self.job.take(step, spot, page)
+        if step == 'tip':
+            trace.line(f'{page.tip.name}：持有 {page.tip.held} 个，获取途径：{"、".join(page.tip.sources) or "未读出"}')
 
 
 bench = Bench()
-
-
-class ForgeStep(CustomRecognition):
-    """现在该做的正是参数 is 这一步时识别到，返回要点的位置。"""
-
-    def analyze(self, context, argv):
-        survey = bench.survey
-        if anticheat.tripped.is_set() or not survey:
-            return None
-        h, w = argv.image.shape[:2]
-        _, _, scr = look.at(context, argv.image)
-        if anticheat.tripped.is_set():
-            return None
-        if bench.frame is not scr:
-            bench.frame, bench.page = scr, F.read_page(scr, lambda region: enlarged(context, argv.image, region))
-        page, clock = bench.page, bench.clock
-        clock.look(scr, argv.node_name)
-        found = survey.step(page)
-        clock.looked()
-        if not found or found[0] != json.loads(argv.custom_recognition_param)['is']:
-            return None
-        step, (x, y) = found
-        # 「开始铸造」和确认窗口的按钮都在右边，只有铸造武器时能点
-        if F.on_button(x, y) and not (step in ('open', 'pay', 'start', 'adjust') and isinstance(survey, Smith)):
-            return None
-        clock.acting()
-        survey.take(step, (x, y), page)
-        if parts := survey.progress():
-            progress(context, parts)
-        if step == 'tip':
-            trace.line(f'{page.tip.name}：持有 {page.tip.held} 个，获取途径：{"、".join(page.tip.sources) or "未读出"}')
-        return self.AnalyzeResult(box=(round(x * w) - 3, round(y * h) - 3, 6, 6), detail={'step': step})
 
 
 def enlarged(context, image, region):
@@ -80,9 +60,9 @@ def enlarged(context, image, region):
     x0, y0, x1, y1 = region
     crop = image[round(y0 * h) : round(y1 * h), round(x0 * w) : round(x1 * w)]
     key = crop.shape, crop.tobytes()
-    if key not in bench.read:
-        bench.read[key] = Reader(context).line(cv2.resize(crop, None, fx=ZOOM, fy=ZOOM, interpolation=cv2.INTER_CUBIC), 0.3)
-    return bench.read[key]
+    if key not in bench.crops:
+        bench.crops[key] = collect.enlarged(context, image, region)
+    return bench.crops[key]
 
 
 class StartForge(CustomAction):
@@ -92,9 +72,7 @@ class StartForge(CustomAction):
 
     @reported
     def run(self, context, argv):
-        bench.__init__()
-        store = bench.store = Store(self.path)
-        bench.survey = Survey(known=lambda tab, *which: store.told(RECIPES[tab], *which), now=bench.clock.now)
+        bench.start(Store(self.path))
         return True
 
 
@@ -103,7 +81,7 @@ class ForgeRead(CustomAction):
 
     @reported
     def run(self, context, argv):
-        survey, store = bench.survey, bench.store
+        survey, store = bench.job, bench.store
         for tab, entries in survey.found.items():
             if entries and tab not in survey.tabs:
                 store.put(RECIPES[tab], items=survey.result(tab))
@@ -125,10 +103,8 @@ class StartMaking(CustomAction):
         names = names_in(want['名称']) if want['指定'] else []
         if want['指定'] and not names:
             raise Failed('请先展开「目标」，在「名称」中填写武器的名称')
-        bench.__init__()
-        store = bench.store = Store(self.path)
-        known = lambda tab, *which: store.told(RECIPES[tab], *which)
-        bench.survey = Smith(names, want['最多铸造'], not want['铸造'], known, bench.clock.now, want['补齐材料'])
+        rehearse, materials = not want['铸造'], want['补齐材料']
+        bench.start(Store(self.path), Smith, names=names, most=want['最多铸造'], rehearse=rehearse, materials=materials)
         return True
 
 
@@ -137,7 +113,7 @@ class MaterialsRead(CustomAction):
 
     @reported
     def run(self, context, argv):
-        smith = bench.survey
+        smith = bench.job
         if smith.starts and not smith.batches:
             bench.store.put(RECIPES[F.MATERIALS], items=smith.material_recipes)
             say(context, f'需要先铸造材料：{listed(smith.starts)}')
@@ -149,7 +125,7 @@ class WeaponMade(CustomAction):
 
     @reported
     def run(self, context, argv):
-        smith = bench.survey
+        smith = bench.job
         if smith.batches:
             name, times = list(smith.batches.items())[-1]
             bench.store.making(RECIPES[F.MATERIALS], name, times)
@@ -164,8 +140,8 @@ class WeaponMade(CustomAction):
 class MakingDone(CustomAction):
     @reported
     def run(self, context, argv):
-        smith = bench.survey
-        bench.survey = None
+        smith = bench.job
+        bench.start(None)
         context.tasker.clear_cache()
         for line in outcome(smith):
             say(context, line)
@@ -254,8 +230,8 @@ def counted(tab, recipes):
 class ForgeDone(CustomAction):
     @reported
     def run(self, context, argv):
-        survey, store = bench.survey, bench.store
-        bench.survey = None
+        survey, store = bench.job, bench.store
+        bench.start(None)
         context.tasker.clear_cache()
         if survey.problem:
             raise Failed(f'{survey.problem}。任务已停止，请在游戏中确认')

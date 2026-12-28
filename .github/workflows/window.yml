@@ -1,0 +1,57 @@
+name: Window
+
+on:
+  push:
+    branches: [ master ]
+    paths: [ 'tools/mxu/**', 'assets/tasks/**', 'uv.lock', '.github/workflows/window.yml' ]
+  pull_request:
+    paths: [ 'tools/mxu/**', 'assets/tasks/**', 'uv.lock', '.github/workflows/window.yml' ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  window:
+    name: Window and step runner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: MaaXYZ/MXU
+          ref: v2.13.1
+          path: mxu
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python tools/mxu/prepare.py mxu
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mxu/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            mxu/src-tauri/target
+          key: window-${{ runner.os }}-${{ hashFiles('mxu/src-tauri/Cargo.lock') }}
+      - working-directory: mxu
+        # MXU 自己的测试有几个本来就不通过，所以只运行我们的
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts
+      - run: |
+          pip install uv
+          uv sync --locked
+          library=$(find "$PWD/.venv" -name libMaaFramework.so)
+          cd mxu/src-tauri
+          MXU_TEST_MAA_LIBRARY=$library cargo test --lib -- --include-ignored commands::run_plan commands::steps commands::run_history commands::types run_requests

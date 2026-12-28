@@ -50,13 +50,13 @@ export function UnlockDialog({ onClose }: { onClose: () => void }) {
 
 export function ToolsPage() {
   const tools = useAppStore((s) => s.instances.find((i) => i.origin?.tools));
-  const statuses = useAppStore((s) => (tools ? s.instanceTaskRunStatus[tools.id] : undefined));
+  const run = useAppStore((s) => (tools ? s.instanceRun[tools.id] : undefined));
   const [asking, setAsking] = useState(false);
   const { stopping, failed } = useRun();
   const { locked } = useLatch();
   const block = useBlock(tools?.id);
   const busy = tools && isBusy(tools);
-  const { steps, at } = tools ? progressOf(tools, statuses) : { steps: [], at: 0 };
+  const { steps, at } = tools ? progressOf(tools, run) : { steps: [], at: 0 };
   const running = tools?.isRunning ? steps[at]?.taskName : undefined;
 
   return (

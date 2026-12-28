@@ -270,6 +270,10 @@ class TestKeptImages(unittest.TestCase):
         _, (screen, info) = read(IMAGES + 'start_screen_explore_attr.png')
         self.assertEqual((screen, info.get('element')), ('start', '水'))
 
+    def test_a_run_with_rewards_is_not_one_without(self):
+        _, (screen, info) = read(IMAGES + 'esc_menu.png')
+        self.assertEqual((screen, info['nothing_earned']), ('dungeon_menu', False))
+
     def test_the_reward_that_is_picked_and_how_many_are_held(self):
         mission = MissionControl(Still(IMAGES + 'letter_reward.png'), {})
         self.assertEqual([bool(mission.reward_selected(i)) for i in range(len(REWARD_COUNT_BOX))], [True, False, False])

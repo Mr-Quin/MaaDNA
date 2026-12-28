@@ -7,7 +7,7 @@ import { useBlock } from './block';
 import { resultLabel } from './look';
 import { PanelHead } from './parts';
 import { lastSaid, reasonOf, stateOf } from './progress';
-import { engine, hideResult, useRun } from './run';
+import { engine, hideResult, useFullRecord, useRun } from './run';
 import { aboutOf, definitionOf, isSpecial, jobOf, nameOf, unfilled, useManual } from './steps';
 import { duration, moment } from './time';
 import { ICON, openSettings } from './ui';
@@ -42,10 +42,11 @@ export function StepOptions({
 
 function LastRun({ instance, step }: { instance: Instance; step: SelectedTask }) {
   const records = useRun((s) => s.records[instance.id]);
-  const record = records?.find((r) => stateOf(step, false, undefined, r));
+  const latest = records?.find((r) => stateOf(step, r));
+  const record = useFullRecord(instance.id, latest?.id);
   const task = record?.tasks.find((t) => t.stepId === step.id);
   if (!record || !task) return null;
-  const good = stateOf(step, false, undefined, record) === 'done';
+  const good = stateOf(step, record) === 'done';
   const said = good ? lastSaid(record, step.id) : reasonOf(record, step.id).text;
   const took =
     task.startedAt && task.endedAt && Date.parse(task.endedAt) - Date.parse(task.startedAt);

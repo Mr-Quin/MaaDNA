@@ -69,13 +69,12 @@ class Pass:
         return start
 
     def scrolled(self, cards):
-        self.noted(cards)
-        names = [c.name for c in cards]
-        self.moved = self.moved or self.before not in (None, names)
-        self.before, self.scrolls = names, self.scrolls + 1 if names == self.before else 1
+        start = self.noted(cards)
+        self.moved = self.moved or self.before not in (None, start)
+        self.before, self.scrolls = start, self.scrolls + 1 if start == self.before else 1
 
     def at_end(self, cards):
-        if self.scrolls < STILL or [c.name for c in cards] != self.before:
+        if self.scrolls < STILL or self.place(cards) != self.before:
             return False
         # 不满三行时游戏也会补上空格子，所以有两行就一定能滚动
         if not self.moved and len(cards) > L.COLUMNS:

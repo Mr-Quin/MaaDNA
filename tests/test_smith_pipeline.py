@@ -2,13 +2,19 @@
 import os
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 
+from custom.collect import Desk  # noqa: E402
+from custom.forge import Bench, Smith, Survey  # noqa: E402
+from steps import trace  # noqa: E402
+
 from src.device.base import Screen  # noqa: E402
+from src.inventory import forge as F  # noqa: E402
 from tests.spending import SpendCase  # noqa: E402
 from tests.telling import Reports  # noqa: E402
 from tests.test_inventory import item  # noqa: E402
@@ -126,6 +132,40 @@ class SmithPipelineTest(SpendCase):
         self.assertEqual(page.runs, {})
         self.assertIn('需要铸造的材料已核对，未铸造：「爆弹」×8、「利刃药剂」×2，共需铜币 500,000', self.said)
         self.assertEqual(self.keys, [])
+
+    def test_a_bug_in_reading_or_deciding_stops_at_once_and_says_so(self):
+        for where, name in ((F, 'read_page'), (Smith, 'step'), (Smith, 'take')):
+            page, real, calls = Smithy(shelf(三角缪斯={'owned': 0})), getattr(where, name), []
+
+            def broken(*args, real=real, calls=calls):
+                # 已经要停下时照常运行
+                if where is Smith and args[0].problem:
+                    return real(*args)
+                calls.append(1)
+                raise KeyError('名称')
+
+            with self.subTest(name), patch.object(where, name, broken), patch.object(trace, 'log') as log:
+                self.assertFalse(self.forge(page, ('ForgeMakeMode', '直接铸造')))
+                self.assertIn('程序内部错误。任务已停止', self.said)
+                self.assertEqual((page.making, len(calls)), ([], 1))
+                self.assertEqual(sum("KeyError: '名称'" in c.args[0] for c in log.call_args_list), 1)
+
+    def test_a_new_run_does_not_count_the_time_since_the_last_one(self):
+        desk = Desk(None, None, None, Mock())
+        desk.start(Mock())
+        desk.clock.looked()
+        ended = desk.clock.idle
+        desk.start(Mock())
+        desk.clock.look(object(), '')
+        self.assertGreater(desk.clock.now(), ended)
+
+    def test_only_forging_may_click_the_buttons_on_the_right(self):
+        bench, store = Bench(), Mock(names=set)
+        button = (F.BUTTONS[0] + F.BUTTONS[2]) / 2, F.BUTTONS[1]
+        for job, step, allowed in ((Smith, 'open', True), (Smith, 'pay', True), (Smith, 'icon', False), (Survey, 'open', False)):
+            bench.start(store, job)
+            with self.subTest(step), patch.object(job, 'step', lambda *_, step=step: (step, button)):
+                self.assertEqual(bench.step(None), (step, button) if allowed else None)
 
 
 if __name__ == '__main__':

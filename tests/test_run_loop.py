@@ -61,6 +61,8 @@ class FakeNav:
         self.calls = []
 
     def go(self, target):
+        if len(self.calls) > 500:
+            raise AssertionError('一直在重新进关卡')
         self.calls.append(('go', target))
 
     def where(self):
@@ -366,6 +368,30 @@ class TestGivenSinks(unittest.TestCase):
     def test_an_unrecognised_screen_for_too_long_navigates_back(self):
         task, nav, loop, _, _ = run([O.OTHER, O.IN_RUN, O.RESULT], L.Job('target', runs=1), hold=120)
         self.assertEqual([c for c in nav.calls if c == ('go', 'target')], [('go', 'target')] * 2)
+
+    def test_a_screen_never_recognised_stops_the_job(self):
+        task, nav = FakeTask(), FakeNav('扼守/无尽')
+        with self.assertRaisesRegex(L.GaveUpTooOften, '仍无法识别游戏画面'):
+            run([O.OTHER], L.Job('target', runs=1), task=task, nav=nav)
+        self.assertEqual(nav.calls.count(('go', 'target')), 1 + L.MAX_RESTARTS)
+
+    def test_a_run_that_is_never_entered_stops_the_job(self):
+        task, nav = FakeTask(), FakeNav('扼守/无尽', in_run=False)
+        with self.assertRaisesRegex(L.GaveUpTooOften, '仍无法识别游戏画面'):
+            run([O.IN_RUN], L.Job('target', runs=1), task=task, nav=nav)
+        self.assertEqual(nav.calls.count(('go', 'target')), 1 + L.MAX_RESTARTS)
+
+    def test_stalls_far_apart_do_not_add_up(self):
+        # 每打完一轮、每打完一局都重新数
+        many, stalled, target = L.MAX_RESTARTS + 2, [O.OTHER] * 120, ('go', 'target')
+        _, nav, _, _, _ = run([*[*stalled, O.IN_RUN, O.ROUND_DIALOG] * many, O.RESULT], L.Job('target', rounds=50, runs=1))
+        self.assertEqual(nav.calls.count(target), 1 + many)
+        _, nav, _, _, _ = run([*stalled, O.IN_RUN, O.RESULT] * many, L.Job('target', runs=many))
+        self.assertEqual(nav.calls.count(target), 1 + many)
+
+    def test_a_lost_run_stops_the_job(self):
+        with self.assertRaisesRegex(L.RunLost, '第 1 局挑战失败，已完成 1 轮'):
+            run([O.IN_RUN, O.ROUND_DIALOG, O.RESULT], L.Job('target', rounds=1, runs=1), lost=True)
 
     def test_the_unrecognised_screen_is_kept_before_navigating_back(self):
         task = FakeTask()

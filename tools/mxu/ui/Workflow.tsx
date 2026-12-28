@@ -11,7 +11,7 @@ import { runRemaining, usual } from './estimate';
 import { lookOf } from './look';
 import { IconButton } from './parts';
 import { progressOf, resultText } from './progress';
-import { engine, hideResult, loadRecords, useRun, useStepRuns } from './run';
+import { engine, hideResult, loadRecords, useFullRecord, useRun, useStepRuns } from './run';
 import { StartPanel } from './StartPanel';
 import { StepCard } from './StepCard';
 import { StepPanel } from './StepPanel';
@@ -117,7 +117,6 @@ function Start({ instance }: { instance: Instance }) {
   const { id, name } = instance;
   const { starting, stopping, phase, waiting, failed, records } = useRun();
   const run = useAppStore((s) => s.instanceRun[id]);
-  const statuses = useAppStore((s) => s.instanceTaskRunStatus[id]);
   const elsewhere = useAppStore((s) => s.startingElsewhere.includes(id));
   const preparing = useAppStore((s) => Boolean(s.instanceStarting[id])) || elsewhere;
   const running = instance.isRunning;
@@ -138,7 +137,7 @@ function Start({ instance }: { instance: Instance }) {
   let plan = names ? names + (steps.length > SHOWN ? ` 等 ${steps.length} 步` : '') : '还没有步骤';
   let detail;
   if (running) {
-    const { steps: going, at } = progressOf(instance, statuses);
+    const { steps: going, at } = progressOf(instance, run);
     plan = run?.cleaning
       ? '正在返回大世界'
       : going[at]
@@ -244,7 +243,7 @@ export function Result({ instance, record }: { instance: Instance; record: RunHi
 
 export function WorkflowPage({ instance }: { instance: Instance }) {
   const { id, selectedTasks: steps } = instance;
-  const { records, shown } = useRun();
+  const shown = useRun((s) => s.shown[id]);
   const runs = useStepRuns(id);
   // 准备启动时 isRunning 还没有变
   useAppStore((s) => s.instanceStarting);
@@ -267,7 +266,7 @@ export function WorkflowPage({ instance }: { instance: Instance }) {
     return () => document.removeEventListener('keydown', shut);
   }, []);
 
-  const record = locked ? undefined : records[id]?.find((r) => r.id === shown[id]);
+  const record = useFullRecord(id, locked ? undefined : shown);
   const runOf = (stepId: string) => (instance.isRunning ? runs[stepId] : undefined);
   const left = steps.filter(({ id }) => runOf(id)?.status === 'pending' && !runOf(id)?.skip);
   const next = left[0] && !left[0].needs ? nameOf(left[0]) : undefined;

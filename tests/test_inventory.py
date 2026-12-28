@@ -3,11 +3,14 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent')]
+
+from custom.report import PAGE, publish  # noqa: E402
 
 from src.device.base import Screen  # noqa: E402
 from src.inventory import letters as L  # noqa: E402
@@ -182,6 +185,16 @@ class ReadTest(unittest.TestCase):
             shop.screen = flawed
             self.assertEqual(go(shop, errand), 'finish', hidden)
             self.assertEqual(set(errand.found['characters']), {s[0] for s in shop.stock[L.CHARACTERS]}, hidden)
+
+    def test_a_name_read_two_ways_does_not_hide_the_end(self):
+        names = ['甲一', '乙二', '丙三', '丁四', '戊五']
+        page = lambda n: [L.Card(name, 0, 0) for name in (*names, ('春玦戟', '春块戟')[n % 2])]
+        todo, scrolls = Pass(L.WEAPONS, True), 0
+        todo.scrolled([L.Card(name, 0, 0) for name in ('子', '丑', '寅', *names[:3])])
+        while not todo.at_end(page(scrolls)) and scrolls < 20:
+            todo.scrolled(page(scrolls))
+            scrolls += 1
+        self.assertEqual(scrolls, 2)
 
     def test_empty_list(self):
         shop, errand = Shop({}, 100), Errand((L.WEAPONS,))
@@ -539,6 +552,21 @@ class StoreTest(unittest.TestCase):
         store.grown('煜明', 6)
         offer = Store(self.path).items('characters')['煜明']
         self.assertEqual((offer['level'], offer['finished']), (6, False))
+
+    def test_a_file_in_use_is_written_a_moment_later(self):
+        real, failures = os.replace, [PermissionError(), PermissionError()]
+
+        def replace(*paths):
+            if failures:
+                raise failures.pop()
+            real(*paths)
+
+        with patch('os.replace', replace):
+            Store(self.path).put('clues', at_least=80)
+            self.assertEqual(Store(self.path).data['clues']['at_least'], 80)
+            failures += [PermissionError(), PermissionError()]
+            publish(Store(self.path))
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(self.path), PAGE)))
 
     def test_unreadable_file_is_set_aside(self):
         os.makedirs(os.path.dirname(self.path))

@@ -18,6 +18,8 @@ import json
 import os
 import time
 
+from src.run.record import write
+
 VERSION = 1
 KEEP_BOUGHT = 200
 # 铸造页的分类对应的部分
@@ -44,10 +46,7 @@ class Store:
         return data
 
     def save(self):
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path + '.new', 'w', encoding='utf-8') as f:
-            json.dump(self.data, f, ensure_ascii=False, indent=1)
-        os.replace(self.path + '.new', self.path)
+        write(self.path, self.data)
 
     def put(self, section, **what):
         self.data[section] = {'read_at': round(self.now()), **what}

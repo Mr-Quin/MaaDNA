@@ -79,6 +79,21 @@ class Playing(CustomAction):
         return True
 
 
+class Notice(Start):
+    """按 Esc 没有反应的公告，只能点右上角关闭。"""
+
+    def __init__(self, cross, *words):
+        super().__init__(BLANK)
+        self.cross, self.words = cross, words
+
+    def screen(self):
+        img = super().screen().img
+        return Screen(img, [] if self.clicks else [{'t': t, 'x': 0.2, 'y': 0.05} for t in self.words])
+
+    def click(self, x, y):
+        self.clicks += abs(x - self.cross[0]) < 12 and abs(y - self.cross[1]) < 12
+
+
 class LoginTest(unittest.TestCase):
     def setUp(self):
         anticheat.tripped.clear()
@@ -137,6 +152,12 @@ class LoginTest(unittest.TestCase):
         self.assertEqual((first.clicks, second.clicks), (0, 0))
         self.assertGreater(first.at, 100)
         self.assertLess(second.at, 12)
+
+    def test_a_notice_that_ignores_esc_is_closed_by_its_cross(self):
+        for game in (Notice((1080, 173), '不再提醒'), Notice((1245, 27), '活动公告', '系统公告')):
+            with self.subTest(game.words):
+                self.assertEqual(self.start(game), [True])
+                self.assertEqual((game.clicks, self.game.keys), (1, [27]))
 
     def test_a_mission_that_starts_on_an_unread_frame_alerts_too(self):
         game = Start(BLANK, BLANK, *[BOOT] * 12, TITLE)

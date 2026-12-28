@@ -96,6 +96,18 @@ class TestBag(unittest.TestCase):
                 self.assertEqual(S.classify(scr, atlas), ('menu', {'name': '背包'}))
 
 
+class TestSimilarScreens(unittest.TestCase):
+    def test_a_purchase_window_needs_its_cancel_button(self):
+        amount = ('兑换数量 1/20', 0.5, 0.56)
+        self.assertEqual(S.classify(screen(amount, ('取消', 0.4, 0.73)), {}), ('other_menu', {'purchase': True}))
+        self.assertEqual(S.classify(screen(amount), {})[0], 'unknown')
+
+    def test_the_round_dialog_offers_both_choices(self):
+        leave = ('撤离', 0.4, 0.7)
+        self.assertEqual(S.classify(screen(leave, (T.CONTINUE, 0.6, 0.7)), {})[0], 'round_dialog')
+        self.assertNotEqual(S.classify(screen(leave), {})[0], 'round_dialog')
+
+
 class TestLevelPositions(unittest.TestCase):
     def test_misread_label_is_ignored(self):
         # 55 被读成 50，落在拟合直线外
@@ -459,6 +471,12 @@ class TestStartScreen(unittest.TestCase):
     def test_letter_goal_backs_out_of_another_start_screen(self):
         nav, backend = navigator(Letter('驱逐'))
         info = {'via': T.TABS[0], 'mode': '扼守/无尽', 'lv': 60, 'tiers': [{'lv': 60, 'y': 0.3}], 'entries': [], 'column': None}
+        self.assertFalse(H.on_start(nav, screen(), info))
+        self.assertEqual(backend.actions, [('key', 'esc')])
+
+    def test_the_same_mission_in_another_letter_column_is_not_entered(self):
+        nav, backend = navigator(Letter('驱逐', column='武器'))
+        info = {'via': T.TABS[2], 'mode': '驱逐', 'lv': 40, 'tiers': [], 'entries': [{'mode': '驱逐', 'y': 0.22}], 'column': '角色'}
         self.assertFalse(H.on_start(nav, screen(), info))
         self.assertEqual(backend.actions, [('key', 'esc')])
 

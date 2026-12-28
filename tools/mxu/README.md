@@ -1,8 +1,11 @@
 # MXU 补丁
 
-本目录下有五个适用于 MXU v2.13.1 的补丁，以及 MaaDNA 界面的源码文件夹 `ui/`。部分补丁修改了相同的文件，需按文件名顺序应用。
+本目录包含把 MXU v2.13.1 改成 MaaDNA 界面所需的全部内容：
 
-`ui/` 包含 MaaDNA 界面的源码，构建时复制到 MXU 源码的 `src/maadna`。
+- `*.patch`：对 MXU 原有文件的修改。部分补丁修改了相同的文件，需按文件名顺序应用。
+- `new/`：MXU 中没有的文件，路径与 MXU 源码一致。其中 `run_plan.rs` 和 `steps.rs` 负责决定并提交工作流的下一个步骤。
+- `ui/`：MaaDNA 界面的源码，对应 MXU 源码的 `src/maadna`。
+- `prepare.py`：将以上内容和 `icons` 文件夹中的图标放入 MXU 源码。
 
 `hotkeys.patch` 将开始任务和停止任务的全局快捷键分开注册。在原版 MXU 中，若开始任务的快捷键已被其他程序占用，停止任务的快捷键也无法使用。
 
@@ -22,42 +25,35 @@
    cd MXU
    ```
 
-3. 将以下命令中的路径替换为本仓库中 `tools/mxu/` 的实际路径，应用这些补丁。
+3. 将以下命令中的 `C:\MaaDNA` 替换为本仓库的实际路径，应用补丁并放入新增的文件、界面源码和图标。
 
    ```powershell
-   git apply (Get-ChildItem "C:\MaaDNA\tools\mxu\*.patch" | Sort-Object Name).FullName
+   python "C:\MaaDNA\tools\mxu\prepare.py" .
    ```
 
-4. 将本仓库 `tools/mxu/ui` 文件夹复制到 MXU 源码目录下的 `src\maadna`。
-
-   ```powershell
-   Copy-Item "C:\MaaDNA\tools\mxu\ui" -Destination ".\src\maadna" -Recurse
-   ```
-
-5. 将本仓库 `icons` 文件夹中的 `icon.png` 和 `icon.ico` 复制到 MXU 源码目录下的 `src-tauri\icons`，覆盖原文件，使构建后的程序使用 MaaDNA 的图标。
-
-   ```powershell
-   Copy-Item "C:\MaaDNA\icons\icon.png", "C:\MaaDNA\icons\icon.ico" -Destination ".\src-tauri\icons" -Force
-   ```
-
-6. 安装依赖并构建 MXU。
+4. 安装依赖并构建 MXU。
 
    ```powershell
    pnpm install
    pnpm tauri build --no-bundle
    ```
 
-7. 将生成的 `src-tauri/target/release/mxu.exe` 压缩为 ZIP 文件。运行 `tools/install.py` 时，将该压缩包的路径传给 `--mxu`。
+5. 将生成的 `src-tauri/target/release/mxu.exe` 压缩为 ZIP 文件。运行 `tools/install.py` 时，将该压缩包的路径传给 `--mxu`。
 
-在 Mac 上安装 Node.js、pnpm、Rust 和 Xcode 命令行工具后，按步骤 2 在终端中下载并进入 MXU 源码目录。将下列命令中的 `~/MaaDNA` 替换为本仓库的实际路径，应用相同的补丁、复制界面源码和图标并构建 MXU。运行 `tools/install.py` 时，直接将生成的 `src-tauri/target/release/bundle/macos/mxu.app` 的路径传给 `--mxu`，无需压缩。
+在 Mac 上安装 Node.js、pnpm、Rust 和 Xcode 命令行工具后，按步骤 2 在终端中下载并进入 MXU 源码目录。将下列命令中的 `~/MaaDNA` 替换为本仓库的实际路径，准备源码并构建 MXU。运行 `tools/install.py` 时，直接将生成的 `src-tauri/target/release/bundle/macos/mxu.app` 的路径传给 `--mxu`，无需压缩。
 
 ```sh
-repo=~/MaaDNA
-git apply "$repo/tools/mxu/"*.patch
-cp -R "$repo/tools/mxu/ui" src/maadna
-cp "$repo/icons/icon.png" "$repo/icons/icon.ico" ./src-tauri/icons/
+python3 ~/MaaDNA/tools/mxu/prepare.py .
 pnpm install
 pnpm tauri build --bundles app --no-sign
+```
+
+修改 `new/`、`ui/` 或补丁后，在 MXU 源码目录中运行以下命令，与 GitHub 上的检查相同。标有 `ignore` 的测试需要 MaaFramework 的运行库，路径在 `MXU_TEST_MAA_LIBRARY` 中填写。
+
+```sh
+pnpm build
+node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts
+cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history
 ```
 
 MXU 和这些补丁均采用 AGPL-3.0 许可证。

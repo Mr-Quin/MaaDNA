@@ -126,7 +126,6 @@ function newMenu(done: () => void): MenuItem[] {
 
 function Running() {
   const instances = useAppStore((s) => s.instances);
-  const statuses = useAppStore((s) => s.instanceTaskRunStatus);
   useAppStore((s) => s.instanceStarting);
   useAppStore((s) => s.startingElsewhere);
   const { stopping } = useRun();
@@ -134,9 +133,9 @@ function Running() {
   const busy = instances.find(isBusy);
   const now = useNow(Boolean(busy));
   if (!busy) return null;
-  const { at, steps } = progressOf(busy, statuses[busy.id]);
-  const cleaning = runs[busy.id]?.cleaning;
-  const began = busy.isRunning && runs[busy.id]?.began;
+  const run = runs[busy.id];
+  const { at, steps } = progressOf(busy, run);
+  const began = busy.isRunning && run?.began;
   const { tools, lists } = busy.origin ?? {};
   const title = tools && steps[at] ? nameOf(steps[at]) : busy.name;
   const open = () => {
@@ -152,7 +151,7 @@ function Running() {
           <span className="dim xs num">
             {!busy.isRunning
               ? '正在准备'
-              : cleaning
+              : run?.cleaning
                 ? '正在返回大世界'
                 : `第 ${at + 1} 步，共 ${steps.length} 步`}
             {began && `，${ticking(now - began)}`}

@@ -24,7 +24,7 @@ jobs:
         id: built
         with:
           path: mxu.zip
-          key: mxu-v2.13.1-${{ runner.os }}-${{ hashFiles('tools/mxu/*.patch', 'tools/mxu/ui/*', 'icons/*', '.github/workflows/build.yml') }}
+          key: mxu-v2.13.1-${{ runner.os }}-${{ hashFiles('tools/mxu/**', 'icons/*', '.github/workflows/build.yml') }}
       - if: steps.built.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
         with:
@@ -32,10 +32,7 @@ jobs:
           ref: v2.13.1
           path: mxu
       - if: steps.built.outputs.cache-hit != 'true'
-        run: |
-          git -C mxu apply "$PWD"/tools/mxu/*.patch
-          cp -R tools/mxu/ui mxu/src/maadna
-          cp icons/icon.png icons/icon.ico mxu/src-tauri/icons/
+        run: python tools/mxu/prepare.py mxu
       - if: steps.built.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@v6
         with:

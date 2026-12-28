@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { useAppStore } from '@/stores/appStore';
 import {
   loadRunHistory,
+  loadRunRecord,
   RUN_HISTORY_UPDATED_EVENT,
   saveMissedRun,
 } from '@/services/runHistoryService';
@@ -13,7 +14,6 @@ import { maaService } from '@/services/maaService';
 import type { InstanceRun, StepRun } from '@/stores/types';
 import type { Instance } from '@/types/interface';
 import { loggers } from '@/utils/logger';
-import { hostNow } from './time';
 
 export type { InstanceRun, StepRun } from '@/stores/types';
 
@@ -25,12 +25,10 @@ interface RunState {
   failed?: { id: string; text: string };
   /** 正在等待启动前的程序的工作流 */
   waiting: string | null;
-  /** 各工作流的运行记录，最新的在前 */
+  /** 各工作流的运行记录，最新的在前。没有日志，要显示日志时用 useFullRecord */
   records: Record<string, RunHistoryRecord[]>;
   /** 要在步骤上显示结果的记录。再次运行、修改步骤或关闭后不再显示 */
   shown: Record<string, string | undefined>;
-  /** 开始运行的时间 */
-  since: Record<string, number | undefined>;
 }
 
 export const useRun = create<RunState>(() => ({
@@ -40,7 +38,6 @@ export const useRun = create<RunState>(() => ({
   waiting: null,
   records: {},
   shown: {},
-  since: {},
 }));
 
 interface Engine {
@@ -135,6 +132,26 @@ export async function loadRecords(id: string) {
   }
 }
 
+/** 包括日志的记录。日志读到之前是空的 */
+export function useFullRecord(instanceId = '', recordId = ''): RunHistoryRecord | undefined {
+  const brief = useRun((s) => s.records[instanceId]?.find(({ id }) => id === recordId));
+  const [full, setFull] = useState<RunHistoryRecord>();
+  // 运行结束前写入的记录，之后会用同一个 ID 再写入一次
+  const saved = brief?.endedAt;
+  useEffect(() => {
+    if (!saved) return;
+    let gone = false;
+    loadRunRecord(instanceId, recordId).then(
+      (record) => gone || setFull(record),
+      (e) => loggers.ui.warn('读取运行记录失败:', e),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [instanceId, recordId, saved]);
+  return brief && full?.id === recordId ? full : brief;
+}
+
 /** 运行结束后读入新的记录，并显示它的结果 */
 export function watchRuns() {
   const finished = new Set<string>();
@@ -156,9 +173,6 @@ export function watchRuns() {
       if (isRunning) {
         finished.delete(id);
         hideResult(id);
-        // 网页在运行途中打开时，后端知道开始的时间
-        const began = state.instanceRun[id]?.began ?? hostNow();
-        useRun.setState(({ since }) => ({ since: { ...since, [id]: began } }));
       } else {
         finished.add(id);
         // 网页收不到保存记录的事件

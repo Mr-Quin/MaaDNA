@@ -18,6 +18,7 @@ from src.inventory.ranks import ranked
 from src.inventory.report import page
 from src.inventory.store import Store
 from src.run.job import Failed
+from src.run.record import patiently
 
 PAGE = 'inventory.html'
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -52,7 +53,7 @@ def publish(store, copies=1):
     path = os.path.join(os.path.dirname(store.path), PAGE)
     with open(path + '.new', 'w', encoding='utf-8') as f:
         f.write(page(data, time.time(), parts, picture) + stamp())
-    os.replace(path + '.new', path)
+    patiently(lambda: os.replace(path + '.new', path))
     trace.line(f'持有清单页面已更新：{path}')
     return parts
 

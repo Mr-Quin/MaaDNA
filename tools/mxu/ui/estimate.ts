@@ -1,8 +1,4 @@
-import {
-  MAX_LOGS_PER_RUN,
-  type RunHistoryRecord,
-  type RunHistoryTask,
-} from '@/services/runHistoryService';
+import type { RunHistoryRecord, RunHistoryTask } from '@/services/runHistoryService';
 import { useAppStore } from '@/stores/appStore';
 import type { InstanceRun, StepProgress, StepRun } from '@/stores/types';
 import type { Instance, SelectedTask } from '@/types/interface';
@@ -12,21 +8,9 @@ import { isEndless, settingsOf } from './steps';
 /** 只看最近几次，游戏更新和换角色后用时会变 */
 const RECENT = 10;
 
-/** 旧的记录没有保存时间，用这个任务的第一条和最后一条日志代替 */
-function loggedTime({ logs }: RunHistoryRecord, { maaTaskId }: RunHistoryTask) {
-  if (maaTaskId === undefined) return undefined;
-  const own = logs.filter((entry) => entry.taskId === maaTaskId);
-  if (own.length < 2) return undefined;
-  // 日志过多时会删去最早的，这时不知道什么时候开始
-  if (logs.length >= MAX_LOGS_PER_RUN && own[0] === logs[0]) return undefined;
-  const times = own.map(({ timestamp }) => Date.parse(timestamp));
-  return Math.max(...times) - Math.min(...times);
-}
-
-function tookOf(record: RunHistoryRecord, task: RunHistoryTask) {
-  const { startedAt, endedAt } = task;
-  if (startedAt && endedAt) return Date.parse(endedAt) - Date.parse(startedAt);
-  return loggedTime(record, task);
+function tookOf({ startedAt, endedAt }: RunHistoryTask) {
+  if (!startedAt || !endedAt) return undefined;
+  return Date.parse(endedAt) - Date.parse(startedAt);
 }
 
 function median(times: number[]) {
@@ -53,7 +37,7 @@ export function usual(
   const ended = records.flatMap((record) =>
     record.tasks.flatMap((task) => {
       if (task.status !== 'succeeded') return [];
-      const took = tookOf(record, task);
+      const took = tookOf(task);
       return took === undefined ? [] : [{ task, took }];
     }),
   );

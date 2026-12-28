@@ -33,11 +33,20 @@ PAYS = {
 }
 PAY_STEPS = {'pay', 'start', 'recall', 'unlock'}
 INPUTS = ('Click', 'LongPress', 'Swipe', 'MultiSwipe', 'ClickKey', 'LongPressKey', 'InputText', 'Scroll', 'KeyDown', 'KeyUp', 'TouchDown')
+KEYS = ('ClickKey', 'LongPressKey', 'KeyDown', 'InputText')
+# 会进入关卡的动作。用到它们的任务中止以后还留在关卡中
+ENTERS = {'PlayMission', 'PlayLetters', 'PlayFarm', 'PlayTheatre', 'PlayMoonHunter', 'ReelIn'}
 
 
-def names(value):
-    for item in [value] if isinstance(value, str) else value:
-        yield re.sub(r'^(\[[^\]]+\])+', '', item) if isinstance(item, str) else item['name']
+def many(value):
+    """可以写成一项，也可以写成列表的字段。"""
+    return [value] if isinstance(value, str) else value
+
+
+def linked(node, links=LINKS):
+    """node 能走到的节点。"""
+    listed = [item for link in links for item in many(node.get(link, []))]
+    return [re.sub(r'^(\[[^\]]+\])+', '', item) if isinstance(item, str) else item['name'] for item in listed]
 
 
 def walk(value, key):
@@ -69,20 +78,16 @@ def type_of(node, part):
     return value if isinstance(value, str) else value.get('type', '')
 
 
+def is_input(node):
+    return type_of(node, 'action') in INPUTS or 'TapDot' in walk(node, 'custom_action')
+
+
 def check_guard(nodes, where, problems):
-    """框架自带的输入动作不看反作弊的停用标记，走到它之前要先看有没有反作弊提示。"""
+    """这些输入动作不看反作弊的停用标记，走到它之前要先看有没有反作弊提示。"""
     for name, node in nodes.items():
         for link in LINKS:
-            listed = node.get(link, [])
-            listed = [listed] if isinstance(listed, str) else listed
-            if not listed or listed[0] == GUARD:
-                continue
-            bare = [
-                n
-                for n in names(listed)
-                if n in nodes and type_of(nodes[n], 'action') in INPUTS and type_of(nodes[n], 'recognition') != 'Custom'
-            ]
-            if bare:
+            bare = [n for n in linked(node, [link]) if n in nodes and is_input(nodes[n])]
+            if bare and many(node[link])[0] != GUARD:
                 problems.append(f'{where[name]}: {name} 的 {link} 会执行 {"、".join(bare)}，开头要加 {GUARD}')
 
 
@@ -90,7 +95,7 @@ def check_nodes(nodes, where, problems):
     code = REGISTER.read_text('utf-8')
     known = {kind: set(re.findall(rf"register_custom_{kind}\('(\w+)'", code)) for kind in ('action', 'recognition')}
     for name, node in nodes.items():
-        used = [n for link in LINKS for n in names(node.get(link, []))]
+        used = linked(node)
         used += [n for group in walk(node, 'all_of') for n in group if isinstance(n, str)]
         used += [n for group in walk(node, 'any_of') for n in group if isinstance(n, str)]
         used += [n for key in ('forget', 'reset') for group in walk(node, key) for n in group]
@@ -100,7 +105,7 @@ def check_nodes(nodes, where, problems):
                 if custom not in names_known:
                     problems.append(f'{where[name]}: {name} 用了没有注册的 {custom}')
         for template in walk(node, 'template'):
-            for image in [template] if isinstance(template, str) else template:
+            for image in many(template):
                 if not (BASE / 'image' / image).exists():
                     problems.append(f'{where[name]}: {name} 缺图片 {image}')
 
@@ -114,18 +119,26 @@ def check_spending(nodes, where, problems):
         if tuple(next(walk(nodes[name], 'all_of'), ())) != parts:
             problems.append(f'{name} 要依次核对 {"、".join(parts)}')
         for other, node in nodes.items():
-            for link in LINKS:
-                if other != loop and name in names(node.get(link, [])):
-                    problems.append(f'{where[other]}: {other} 不能直接走到 {name}')
+            if other != loop and name in linked(node):
+                problems.append(f'{where[other]}: {other} 不能直接走到 {name}')
             if other != name and any(part in group for group in walk(node, 'all_of') for part in parts):
                 problems.append(f'{where[other]}: {other} 不能使用 {name} 核对的内容')
+    for loop in sorted({loop for _, loop in PAYS.values()}):
+        for name in linked(nodes[loop]):
+            node = nodes.get(name, {})
+            if name in PAYS or name.startswith('Popup') or not is_input(node):
+                continue
+            if type_of(node, 'recognition') != 'Custom':
+                problems.append(f'{where[name]}: {name} 在 {loop} 中点击，要由 agent 识别')
+            if type_of(node, 'action') in KEYS and list(walk(node['action'], 'key')) != [27]:
+                problems.append(f'{where[name]}: {name} 在 {loop} 中只能按 Esc')
     for part in checked:
         if set(nodes[part]) - {'desc', 'recognition'}:
             problems.append(f'{where[part]}: {part} 只能用来识别')
     if any(re.search(word, '第七根源') for texts in walk(nodes['__SourcePayTitle'], 'expected') for word in texts):
         problems.append('__SourcePayTitle 不能识别第七根源')
     for name, node in nodes.items():
-        used = {n for link in LINKS for n in names(node.get(link, []))}
+        used = set(linked(node))
         used |= {n for group in walk(node, 'any_of') for n in group if isinstance(n, str)}
         problems += [f'{where[name]}: {name} 不能使用 {part}' for part in sorted(used & checked)]
         spends = any(SPENDING.search(word) for texts in walk(node, 'expected') for word in texts)
@@ -133,7 +146,7 @@ def check_spending(nodes, where, problems):
         if (spends or asks) and name not in checked:
             problems.append(f'{where[name]}: {name} 识别的是会花费东西的按钮')
         if where[name] in ('Letters.json', 'Shop.json') and name.startswith(('Letter', 'Inventory', '__Shop')):
-            if type_of(node, 'action') in ('ClickKey', 'LongPressKey', 'KeyDown', 'InputText'):
+            if type_of(node, 'action') in KEYS:
                 problems.append(f'{where[name]}: {name} 在商店里按键')
 
 
@@ -171,6 +184,17 @@ def spending_choices(task, options):
     return found
 
 
+def reached_actions(nodes, entry):
+    """从 entry 开始可能运行的自定义动作。"""
+    left, seen = [entry], set()
+    while left:
+        name = left.pop()
+        if name in nodes and name not in seen:
+            seen.add(name)
+            left += linked(nodes[name])
+    return {action for name in seen for action in walk(nodes[name], 'custom_action')}
+
+
 def check_interface(nodes, problems):
     whole = json.loads((ASSETS / 'interface.json').read_text('utf-8'))
     files = [whole] + [json.loads((ASSETS / f).read_text('utf-8')) for f in whole['import']]
@@ -193,21 +217,41 @@ def check_interface(nodes, problems):
                 problems += [f'引用了不存在的选项 {o}' for o in used if o not in options]
         for override in walk(f, 'pipeline_override'):
             problems += [f'选项覆盖了不存在的节点 {n}' for n in override if n not in nodes]
-    listed = job_entries(JOBS.read_text('utf-8'))
+            problems += [
+                f'选项不能修改 {n} 的 {k}' for n, changes in override.items() for k in changes.keys() - {'enabled', 'max_hit', 'attach'}
+            ]
+    cases = {name: [c['name'] for c in option.get('cases', [])] for name, option in options.items()}
+    # 单选没有写默认值时，界面选中第一项
+    first = {name: [] if option.get('type') == 'checkbox' else cases[name][:1] for name, option in options.items()}
+    chosen = {(name, case) for name, option in options.items() for case in many(option.get('default_case') or first[name])}
+    problems += [f'选项 {name} 的默认值 {case} 不存在' for name, case in sorted(chosen) if case not in cases[name]]
+    presets = [t for f in files for preset in f.get('preset', []) for t in preset['task']]
+    chosen |= {(name, case) for t in presets for name, picked in t.get('option', {}).items() for case in many(picked)}
+    jobs = JOBS.read_text('utf-8')
+    listed = job_entries(jobs)
     for task in (t for f in files for t in f.get('task', [])):
         entry = listed.get(task['name'], '')
+        if bool(ENTERS & reached_actions(nodes, task['entry'])) != ('leaves: true' in entry):
+            problems.append(f'{task["name"]} 是否会进入关卡，check.py 的 ENTERS 和 jobs.ts 的 leaves 不一致')
         for option, case in spending_choices(task, options):
             if f"'{option}'" not in entry or f"'{case}'" not in entry:
                 problems.append(f'{task["name"]} 的「{case}」会消耗物品，要在 jobs.ts 的 uses 中写明')
-    for option, case in re.findall(r"(?:pick|ticked)\('(\w+)'\)(?: === |\.includes\()'(\w+)'", JOBS.read_text('utf-8')):
-        if case not in [c['name'] for c in options.get(option, {}).get('cases', [])]:
-            problems.append(f'jobs.ts 中的选项 {option} 没有「{case}」')
-    problems += [f'jobs.ts 中的 {name} 不是任务' for name in sorted(listed.keys() - tasks)]
+            if not re.search(rf"\babortable: [^,]*'{option}'", entry):
+                problems.append(f'{task["name"]} 的「{case}」会消耗物品，要在 jobs.ts 的 abortable 中按 {option} 判断')
+            if (option, case) in chosen:
+                problems.append(f'{task["name"]} 的「{case}」会消耗物品，不能是默认值，也不能写在预设中')
+    # 界面代码中直接写出的任务名和选项内容
+    mxu = JOBS.parent.parent
+    sources = [*JOBS.parent.glob('*.ts*'), *(mxu / 'new/src').rglob('*.ts*'), *mxu.glob('*.patch')]
+    code = '\n'.join(f.read_text('utf-8') for f in sources)
+    for option, case in re.findall(r"([A-Z]\w*)(?:'\)|\.caseName)(?: [!=]== |\.includes\()'([^']+)'", code):
+        if case not in cases.get(option, []):
+            problems.append(f'界面代码中的选项 {option} 没有「{case}」')
+    endless = re.findall(r"'([^']+)'", re.search(r'\bENDLESS = \[(.*?)\]', jobs, re.S)[1])
+    problems += [f'jobs.ts 的 ENDLESS 中的「{case}」不是选项的内容' for case in endless if not any(case in c for c in cases.values())]
+    named = re.findall(r"(?:\brunTool\(|\btaskName [!=]== |\{ name: (?='\w+', about:))'(\w+)'", code)
+    problems += [f'界面代码中的 {name} 不是任务' for name in sorted({*listed, *named} - tasks)]
     check_inputs(options, nodes, problems)
-    for name, option in options.items():
-        cases = [c['name'] for c in option.get('cases', [])]
-        default = option.get('default_case', [])
-        problems += [f'选项 {name} 的默认值 {d} 不存在' for d in ([default] if isinstance(default, str) else default) if d not in cases]
 
 
 def job_entries(text):
