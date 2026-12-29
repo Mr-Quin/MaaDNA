@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import time
+import zlib
 
 import cv2
 from maa.context import ContextEventSink
@@ -55,6 +56,8 @@ class Trace:
         self.count, self.pictured = 0, 0
         self.waiting = ''
         self.names, self.fails = dict(BUILT_IN), set()
+        # 最近识别过文字的那一帧的校验值，和它要盖住的地方
+        self.private = None, ()
 
     def set_up(self, data, pipeline):
         """data 是存记录的地方，pipeline 是节点定义，拿里面 desc 的第一句当说明。"""
@@ -142,7 +145,8 @@ class Trace:
         if self.folder and image is not None and image.size:
             self.count, self.pictured = self.count + 1, time.monotonic()
             file = f'{self.count:04}.jpg'
-            if self.save(view.cover(image, [view.UID]), file, WIDTH, 70):
+            key, boxes = self.private
+            if self.save(view.cover(image, boxes if key == zlib.crc32(image) else view.unread(image)), file, WIDTH, 70):
                 self.write(f'<figure><img loading="lazy" src="{file}"></figure>\n')
 
     def save(self, image, file, width, quality):

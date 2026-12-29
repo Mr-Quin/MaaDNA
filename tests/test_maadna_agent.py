@@ -31,6 +31,7 @@ from device import ContextDevice  # noqa: E402
 from src.device import anticheat  # noqa: E402
 from src.device.base import Device  # noqa: E402
 from src.inventory.store import Store  # noqa: E402
+from src.nav import screens  # noqa: E402
 from src.run import record  # noqa: E402
 from src.run.job import Failed, Played  # noqa: E402
 from tests.telling import Reports  # noqa: E402
@@ -915,6 +916,46 @@ class StepsTest(unittest.TestCase):
             line = next(line for line in lines if text in line)
             self.assertEqual('class="bad"' in line, 'Fail' in json.dumps(nodes[name].get('action', '')), name)
         self.assertFalse([line for line in lines if '大世界</p>' in line])
+
+
+class TracePictureTest(Case):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.trace = Trace()
+        self.trace.root = folder.name
+        patcher = patch.object(screen, 'trace', self.trace)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.trace.begin('ClaimMain')
+
+    def covered(self, image):
+        """存下来的图里，UID、聊天和名片是不是盖住了。"""
+        self.trace.picture(image)
+        saved = cv2.imread(os.path.join(self.trace.folder, f'{self.trace.count:04}.jpg'))
+        h, w = saved.shape[:2]
+        return [bool(saved[int(y * h), int(x * w)].max() < 40) for x, y in ((0.5, 0.98), (0.15, 0.97), (0.25, 0.07))]
+
+    def test_chat_is_covered_except_in_the_world_and_in_missions(self):
+        page = np.full((720, 1280, 3), 200, np.uint8)
+        self.assertEqual(self.covered(page), [True, True, False])
+        for name, (x0, y0, x1, y1) in (('world_menu', screens.WORLD_MENU_BOX), ('run_exit', screens.RUN_EXIT_BOX)):
+            icon, played = cv2.imread(os.path.join(ROOT, 'src', 'nav', f'{name}.png')), page.copy()
+            left, top, right, bottom = int(x0 * 1280), int(y0 * 720), int(x1 * 1280), int(y1 * 720)
+            played[top:bottom, left:right] = cv2.resize(icon, (right - left, bottom - top))
+            self.assertEqual(self.covered(played), [True, False, False], name)
+
+    def test_a_frame_that_was_read_is_covered_by_what_it_shows(self):
+        menu = np.full((720, 1280, 3), 200, np.uint8)
+        self.items = [word('UID 100000001', 250, 100), word('商店', 900, 400), word('Lv.60', 60, 690)]
+        self.assertEqual(screen.look.at(self.context, menu)[0], 'main_menu')
+        self.assertEqual(self.covered(menu), [True, False, True])
+        self.items, world = [word('Lv.60', 60, 690)], menu - 10
+        self.assertEqual(screen.look.at(self.context, world)[0], 'world')
+        self.assertEqual(self.covered(world), [True, False, False])
+        # 名片只在识别过的那一帧上盖住
+        self.assertEqual(self.covered(menu), [True, True, False])
 
 
 class TraceTest(unittest.TestCase):

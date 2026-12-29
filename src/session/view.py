@@ -34,6 +34,12 @@ def usual(screen):
     return (UID, *PROFILE) if screen == 'main_menu' else (UID,) if screen in ('world', *S.IN_RUN) else (UID, CHAT)
 
 
+def unread(img):
+    """没有识别过文字的画面要盖住的地方。大世界和关卡从左上角的图标就认得出来。"""
+    icons = (('world_menu', S.WORLD_MENU_BOX), ('run_exit', S.RUN_EXIT_BOX))
+    return usual('world' if any(S.icon_score(img, *icon) >= S.ICON_MIN for icon in icons) else 'unknown')
+
+
 def cover(img, boxes):
     img = np.array(img[..., :3])
     H, W = img.shape[:2]

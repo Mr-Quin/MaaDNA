@@ -47,6 +47,8 @@ class Look:
             except anticheat.AntiCheat:
                 halt.lock()
             self.key, self.seen = key, (*screens.classify(scr, ATLAS), scr)
+            if scr.items:
+                trace.private = key, view.private(self.seen[0], scr.items)
             if self.seen[0] != 'unknown':
                 self.booting = self.seen[0] in ('boot', 'title')
         return self.seen
