@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUTF8: '1'
+
 jobs:
   mxu:
     name: MXU
@@ -80,8 +83,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/checkout@v6
