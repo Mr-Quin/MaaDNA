@@ -27,10 +27,10 @@
         "on_error": ["FishingCannotStart", "FishingWrongScreen"]
     },
     "FishingSpot": {
-        "desc": "站在钓鱼点旁，按 F 打开钓鱼点页面",
+        "desc": "站在钓鱼点旁，按 F 打开钓鱼点页面。只有「钓鱼」一项时，它的位置比有两项时低半行",
         "recognition": {
             "type": "OCR",
-            "param": { "expected": ["^钓鱼$"], "roi": [820, 318, 190, 42] }
+            "param": { "expected": ["^钓鱼$"], "roi": [820, 318, 190, 62] }
         },
         "action": {
             "type": "ClickKey",

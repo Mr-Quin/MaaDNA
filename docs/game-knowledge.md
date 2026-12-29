@@ -248,7 +248,7 @@ A limited event with its own shop and ranking, not listed under 活动 on 2026-1
 
 ## 钓鱼 (fishing)
 
-Fishing spots are fish icons on the area map, visible only when zoomed in. 净界岛钓鱼点 is at the end of the Y-shaped dock south-east of the island, and 传送 lands a few steps from it. Standing at the spot shows 「F 钓鱼」 with 观察 below it; the page it opens lists the fish, the rod and the bait left, and 开始钓鱼 leads to the casting view. Guessed, not seen: without a rod or bait selected the button does nothing.
+Fishing spots are fish icons on the area map, visible only when zoomed in. 净界岛钓鱼点 is at the end of the Y-shaped dock south-east of the island, and 传送 lands a few steps from it. Standing at the spot shows 「F 钓鱼」, sometimes with 观察 below it (the list is centred on y=360 at 1280×720, so 钓鱼 is at 339 with 观察 and at 359 alone); the page it opens lists the fish, the rod and the bait left, and 开始钓鱼 leads to the casting view. Guessed, not seen: without a rod or bait selected the button does nothing.
 
 One round, seen on 2026-12-23:
 

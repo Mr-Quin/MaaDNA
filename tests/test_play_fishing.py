@@ -1,5 +1,7 @@
 # 溜鱼：从画面上认出进度条和鱼，让进度条跟住鱼，任何情况下都松开空格
+import json
 import unittest
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -116,6 +118,17 @@ class ReelInTest(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             reel_in(pond, clock=lambda: pond.now)
         self.assertEqual(pond.held, [('down', 'space'), ('up', 'space')])
+
+
+class PromptTest(unittest.TestCase):
+    def test_the_prompt_is_read_alone_or_above_another_but_never_below(self):
+        root = Path(__file__).parents[1] / 'assets/resource/base/pipeline/Play/Fishing.json'
+        nodes = json.loads(root.read_text(encoding='utf-8'))
+        _, top, _, height = nodes['FishingSpot']['recognition']['param']['roi']
+        # 一行字高 16，F 只对第一行有效
+        for middle, inside in ((339, True), (359, True), (381, False)):
+            with self.subTest(middle):
+                self.assertEqual(top <= middle - 8 and middle + 8 <= top + height, inside)
 
 
 if __name__ == '__main__':
