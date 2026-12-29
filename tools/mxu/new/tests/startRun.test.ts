@@ -17,10 +17,11 @@ let schedule: typeof import('../src/services/scheduleService');
 let unmount: () => void;
 
 let locked = false;
-let submitted = false;
+let submitted: Submitted | undefined;
 let requests: Partial<RunRequest>[] = [];
 let missed: RunHistoryRecord[] = [];
 let notices: unknown[] = [];
+type Submitted = { tasks: Record<string, unknown>[]; cleanup?: { entry: string } };
 const callbacks = new Map<number, (event: unknown) => void>();
 const listeners: [string, (event: unknown) => void][] = [];
 const listened = (event: string) => listeners.some(([name]) => name === event);
@@ -35,8 +36,8 @@ const commands: Record<string, (args: never) => unknown> = {
   send_notice: (notice) => void notices.push(notice),
   maa_find_win32_windows: () => [],
   maa_get_instance_state: () => ({ connected: true, resource_loaded: true }),
-  maa_start_tasks: () => {
-    submitted = true;
+  maa_start_tasks: (run: Submitted) => {
+    submitted = run;
     throw new Error('Agent 进程未能启动（exit code: 1）');
   },
   is_workstation_locked: () => false,
@@ -125,8 +126,15 @@ before(async () => {
           win32: { class_regex: '^UnrealWindow$', window_regex: '二重螺旋' },
         },
       ],
+      option: {
+        UnlockMode: { type: 'select', cases: [{ name: '只列出计划' }, { name: '直接解锁' }] },
+      },
       resource: [{ name: 'Official', path: ['./resource/base'] }],
-      task: [{ name: 'Farm', entry: 'Farm' }],
+      task: ['Farm', 'Theatre', 'Unlock', 'Claim'].map((name) => ({
+        name,
+        entry: `${name}Main`,
+        ...(name === 'Unlock' && { option: ['UnlockMode'] }),
+      })),
     },
     activeInstanceId: 'daily',
     configPersistenceReady: true,
@@ -163,7 +171,7 @@ beforeEach(() => {
   locked = false;
   missed = [];
   notices = [];
-  submitted = false;
+  submitted = undefined;
   appStore.useAppStore.setState({
     isAutoStartMode: false,
     instanceLogs: {},
@@ -219,13 +227,48 @@ test('a scheduled run without a game window leaves a record and tells the player
   assert.deepEqual(notices, [notice(NO_WINDOW)]);
 });
 
-test('a scheduled run whose agent does not connect tells the player', async () => {
+async function connect() {
   appStore.useAppStore.getState().setInstanceConnectionStatus('daily', 'Connected');
   await until(() => appStore.useAppStore.getState().instanceConnectionStatus.daily === 'Connected');
   await new Promise((resolve) => setTimeout(resolve));
+}
+
+test('a scheduled run whose agent does not connect tells the player', async () => {
+  await connect();
   await runOnSchedule();
   assert.ok(submitted);
   assert.deepEqual(notices, [notice('任务启动失败: Agent 进程未能启动（exit code: 1）')]);
+});
+
+test('the runner learns which steps can be aborted and which leave the player in a mission', async () => {
+  const start = async (...names: string[]) => {
+    const selectedTasks = names.map((taskName) => ({
+      id: taskName,
+      taskName,
+      enabled: true,
+      optionValues:
+        taskName === 'Unlock'
+          ? { UnlockMode: { type: 'select' as const, caseName: '直接解锁' } }
+          : {},
+      expanded: false,
+    }));
+    appStore.useAppStore.setState({ instances: [{ ...daily(), selectedTasks }] });
+    submitted = undefined;
+    await run.engine.start(daily());
+    return submitted as Submitted | undefined;
+  };
+  await connect();
+  const sent = await start('Theatre', 'Farm', 'Unlock');
+  assert.deepEqual(
+    sent?.tasks.map(({ entry, abortable, leaves, strands }) => [entry, abortable, leaves, strands]),
+    [
+      ['TheatreMain', true, true, true],
+      ['FarmMain', true, true, false],
+      ['UnlockMain', false, false, false],
+    ],
+  );
+  assert.equal(sent?.cleanup?.entry, 'AbortCleanup');
+  assert.equal((await start('Claim'))?.cleanup, null);
 });
 
 test('a scheduled run that comes while the workflow still runs tells the player', async () => {

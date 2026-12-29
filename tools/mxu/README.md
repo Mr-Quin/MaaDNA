@@ -61,7 +61,7 @@ python3 ~/MaaDNA/tools/mxu/licenses.py . src-tauri/target/release/bundle/macos/m
 
 ```sh
 pnpm build
-node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts tests/startRun.test.ts
+node --import tsx --test tests/scheduleService.test.ts $(cd ~/MaaDNA/tools/mxu/new && ls tests/*.test.ts)
 cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history commands::types notice run_requests split_args web_access web_server
 ```
 

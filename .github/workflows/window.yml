@@ -48,7 +48,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts tests/startRun.test.ts
+          node --import tsx --test tests/scheduleService.test.ts $(cd ../tools/mxu/new && ls tests/*.test.ts)
       - run: |
           pip install uv
           uv sync --locked
