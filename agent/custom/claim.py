@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 
 import cv2
 from maa.custom_action import CustomAction
@@ -20,6 +21,7 @@ BANNED = ('前往', '购买', '解锁', '充值', '寻觅', '签约', '商店', 
 SAME_SPOT = 0.02
 # 压在图上的小字原样认常常漏掉或认错，放大后再认
 ZOOM = 3
+COUNT = re.compile(r'[\d\s/]+')
 
 # 这次任务里点过的位置：{节点名: [(x, y)]}，换任务时清空
 tapped = {}
@@ -88,12 +90,22 @@ class RedDot(CustomRecognition):
         """每个位置旁边最近的字。"""
         h, w = image.shape[:2]
         xs, ys = spots[::2], spots[1::2]
-        x0, x1 = max(0, int((min(xs) - 0.1) * w)), min(w, int((max(xs) + 0.1) * w))
+        x0, x1 = max(0, int((min(xs) - 0.16) * w)), min(w, int((max(xs) + 0.1) * w))
         y0, y1 = max(0, int((min(ys) - 0.06) * h)), min(h, int((max(ys) + 0.06) * h))
         crop = cv2.resize(image[y0:y1, x0:x1], None, fx=ZOOM, fy=ZOOM, interpolation=cv2.INTER_CUBIC)
         items = [dict(i, x=(x0 + i['x'] * (x1 - x0)) / w, y=(y0 + i['y'] * (y1 - y0)) / h) for i in Reader(context).read(crop, h)]
         scr = Screen(image, items)
-        return [nearest_text(scr, x, y) for x, y in zip(xs, ys)]
+        return [label(scr, x, y) for x, y in zip(xs, ys)]
+
+
+def label(scr, x, y):
+    """旁边最近的字。最近的是进度数字，例如「190/100」时，取同一行左边的名称。"""
+    text = nearest_text(scr, x, y)
+    if not COUNT.fullmatch(text):
+        return text
+    number = min((i for i in scr.items if i['t'] == text), key=lambda i: (i['x'] - x) ** 2 + (i['y'] - y) ** 2)
+    names = [i for i in scr.items if i['x'] < number['x'] and abs(i['y'] - number['y']) < SAME_SPOT and not COUNT.fullmatch(i['t'])]
+    return max(names, key=lambda i: i['x'])['t'] if names else text
 
 
 class TapDot(CustomAction):

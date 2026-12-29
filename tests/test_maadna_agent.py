@@ -185,6 +185,15 @@ class RedDotTest(Case):
             self.items = [word(banned, 640, 360)]
             self.assertIsNone(self.find(with_dot(674, 335), '{"offset": [-34, 25]}'), banned)
 
+    def test_a_number_beside_the_dot_stands_for_the_name_before_it(self):
+        def label(*items):
+            return claim.label(claim.Screen(None, list(items)), 1192 / 1280, 406 / 720)
+
+        number, below = word('190/100', 1178, 402), word('挑战博弈', 1130, 470)
+        self.assertEqual(label(word('常规博弈', 1089, 402), number, below), '常规博弈')
+        self.assertEqual(label(word('常规博弈', 1089, 402), word('190', 1146, 401), word('/100', 1200, 404), below), '常规博弈')
+        self.assertEqual(label(number, below), '190/100')
+
     def test_a_dot_that_does_not_go_away_is_tapped_twice_only(self):
         self.items = [word('历练', 640, 360)]
         img = with_dot(674, 335)
