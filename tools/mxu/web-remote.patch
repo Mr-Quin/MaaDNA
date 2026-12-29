@@ -712,7 +712,21 @@ diff --git a/src-tauri/src/commands/state.rs b/src-tauri/src/commands/state.rs
 diff --git a/src-tauri/src/commands/system.rs b/src-tauri/src/commands/system.rs
 --- a/src-tauri/src/commands/system.rs
 +++ b/src-tauri/src/commands/system.rs
-@@ -850,7 +850,8 @@ pub fn starts_in_tray() -> bool {
+@@ -578,12 +578,7 @@ pub async fn run_action(
+         instance_id, program, args, wait_for_exit, use_cmd
+     );
+ 
+-    // 使用 shell 语义解析参数至数组（支持引号）
+-    let args_vec: Vec<String> = if args.trim().is_empty() {
+-        vec![]
+-    } else {
+-        shell_words::split(&args).map_err(|e| format!("Failed to parse args: {}", e))?
+-    };
++    let args_vec = super::utils::split_args(&args)?;
+ 
+     let mut cmd = super::utils::build_launch_command(&program, &args_vec, use_cmd);
+ 
+@@ -850,7 +845,8 @@ pub fn starts_in_tray() -> bool {
  
  #[tauri::command]
  pub fn should_skip_startup_tasks() -> bool {
@@ -722,7 +736,7 @@ diff --git a/src-tauri/src/commands/system.rs b/src-tauri/src/commands/system.rs
  }
  
  /// 获取命令行 -i/--instance 参数指定的启动实例名称
-@@ -1264,12 +1265,10 @@ pub fn get_webview2_dir() -> WebView2DirInfo {
+@@ -1264,12 +1260,10 @@ pub fn get_webview2_dir() -> WebView2DirInfo {
  
  // 隐藏窗口时 WebKit 可能暂停 JS 计时器。只在 Rust 等到下一个分钟边界，
  // 匹配、去重及任务启动仍复用前端同一条路径，不重放已经过去的分钟。
@@ -1426,6 +1440,68 @@ diff --git a/src-tauri/src/commands/utils.rs b/src-tauri/src/commands/utils.rs
      #[cfg(target_os = "macos")]
      if !exe_dir.join("interface.json").exists() {
          if let Some(project_dir) = macos_app_bundle(exe_path)
+@@ -660,6 +740,61 @@ mod bundle_resource_tests {
+ /// 计划任务启动时，MXU 被关在限制性 Job 中，该标志才真正触发错误。
+ ///
+ /// `cmd /c` 本身已改变了 PPID 链，进程树隔离目的已达成，因此移除该标志。
++/// 把一行参数分成几个。反斜杠是路径的一部分，只有 `\"` 表示引号本身
++pub fn split_args(line: &str) -> Result<Vec<String>, String> {
++    let (mut args, mut current, mut quote) = (Vec::new(), None::<String>, None);
++    let mut chars = line.chars().peekable();
++    while let Some(c) = chars.next() {
++        match c {
++            '\\' if quote != Some('\'') && chars.peek() == Some(&'"') => {
++                chars.next();
++                current.get_or_insert_default().push('"');
++            }
++            '"' | '\'' if quote.is_none() => {
++                quote = Some(c);
++                current.get_or_insert_default();
++            }
++            _ if quote == Some(c) => quote = None,
++            _ if quote.is_none() && c.is_whitespace() => args.extend(current.take()),
++            _ => current.get_or_insert_default().push(c),
++        }
++    }
++    if quote.is_some() {
++        return Err("参数中的引号不成对".into());
++    }
++    args.extend(current);
++    Ok(args)
++}
++
++#[cfg(test)]
++mod split_args_tests {
++    use super::split_args;
++
++    #[test]
++    fn a_windows_path_keeps_its_backslashes() {
++        for (line, expected) in [
++            (
++                r"-File D:\tools\a.ps1 back",
++                vec!["-File", r"D:\tools\a.ps1", "back"],
++            ),
++            (
++                r#"--log "D:\my games\log.txt""#,
++                vec!["--log", r"D:\my games\log.txt"],
++            ),
++            (
++                r#"-Command "ls 'C:\x\*'" ''"#,
++                vec!["-Command", r"ls 'C:\x\*'", ""],
++            ),
++            (r#"say \"hi\" --a="b c""#, vec!["say", "\"hi\"", "--a=b c"]),
++            (r"\\server\share  /e", vec![r"\\server\share", "/e"]),
++            ("  ", vec![]),
++        ] {
++            assert_eq!(split_args(line).unwrap(), expected, "{line}");
++        }
++        assert!(split_args(r#""C:\my games\""#).is_err());
++    }
++}
++
+ pub fn build_launch_command(
+     program: &str,
+     args: &[String],
 diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
 --- a/src-tauri/src/lib.rs
 +++ b/src-tauri/src/lib.rs
@@ -1545,6 +1621,154 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
              #[cfg(target_os = "macos")]
              commands::notification::shutdown_macos_notifications();
              commands::telemetry::on_app_exit();
+diff --git a/src-tauri/src/mxu_actions.rs b/src-tauri/src/mxu_actions.rs
+--- a/src-tauri/src/mxu_actions.rs
++++ b/src-tauri/src/mxu_actions.rs
+@@ -188,6 +188,32 @@ fn mxu_waituntil_action_fn(
+     true
+ }
+ 
++type Telling = fn(
++    &maa_framework::context::Context,
++    &maa_framework::custom::ActionArgs,
++    &dyn Fn(String),
++) -> bool;
++
++/// 让动作能把原因写在步骤的日志里。游戏窗口已经关闭时也要能写，所以不经过框架
++fn telling(
++    app: &AppHandle,
++    instance_id: &str,
++    action: Telling,
++) -> impl Fn(&maa_framework::context::Context, &maa_framework::custom::ActionArgs) -> bool {
++    let (app, instance_id) = (app.clone(), instance_id.to_string());
++    move |ctx, args| {
++        action(ctx, args, &|text| {
++            let details = serde_json::json!({ "task_id": ctx.task_id(), "text": text });
++            crate::commands::utils::emit_callback_event(
++                &app,
++                &instance_id,
++                "MXU.Step.Warning".to_string(),
++                details.to_string(),
++            );
++        })
++    }
++}
++
+ // ============================================================================
+ // MXU_LAUNCH Custom Action
+ // ============================================================================
+@@ -200,6 +226,7 @@ const MXU_LAUNCH_ACTION: &str = "MXU_LAUNCH_ACTION";
+ fn mxu_launch_action_fn(
+     _ctx: &maa_framework::context::Context,
+     args: &maa_framework::custom::ActionArgs,
++    tell: &dyn Fn(String),
+ ) -> bool {
+     let param_str = args.param;
+     info!("[MXU_LAUNCH] Received param: {}", param_str);
+@@ -215,7 +242,7 @@ fn mxu_launch_action_fn(
+     let program = match json.get("program").and_then(|v| v.as_str()) {
+         Some(p) if !p.trim().is_empty() => p.to_string(),
+         _ => {
+-            warn!("[MXU_LAUNCH] Missing or empty 'program' parameter");
++            tell("没有填写要运行的程序".into());
+             return false;
+         }
+     };
+@@ -257,18 +284,11 @@ fn mxu_launch_action_fn(
+         program, args_str, wait_for_exit
+     );
+ 
+-    let args_vec: Vec<String> = if args_str.trim().is_empty() {
+-        Vec::new()
+-    } else {
+-        match shell_words::split(&args_str) {
+-            Ok(parsed) => parsed,
+-            Err(e) => {
+-                warn!(
+-                    "[MXU_LAUNCH] Failed to parse arguments with shell_words ({}); falling back to whitespace split: {}",
+-                    e, args_str
+-                );
+-                args_str.split_whitespace().map(|s| s.to_string()).collect()
+-            }
++    let args_vec = match crate::commands::utils::split_args(&args_str) {
++        Ok(parsed) => parsed,
++        Err(e) => {
++            tell(format!("程序未能启动：{e}"));
++            return false;
+         }
+     };
+ 
+@@ -286,10 +306,14 @@ fn mxu_launch_action_fn(
+             Ok(status) => {
+                 let exit_code = status.code().unwrap_or(-1);
+                 info!("[MXU_LAUNCH] Process exited with code: {}", exit_code);
++                if exit_code != 0 {
++                    tell(format!("程序已退出，但返回了错误代码 {exit_code}"));
++                }
+                 true
+             }
+             Err(e) => {
+                 log::error!("[MXU_LAUNCH] Failed to run program: {}", e);
++                tell(format!("程序未能启动：{e}"));
+                 false
+             }
+         }
+@@ -301,6 +325,7 @@ fn mxu_launch_action_fn(
+             }
+             Err(e) => {
+                 log::error!("[MXU_LAUNCH] Failed to spawn program: {}", e);
++                tell(format!("程序未能启动：{e}"));
+                 false
+             }
+         }
+@@ -319,6 +344,7 @@ const MXU_WEBHOOK_ACTION: &str = "MXU_WEBHOOK_ACTION";
+ fn mxu_webhook_action_fn(
+     _ctx: &maa_framework::context::Context,
+     args: &maa_framework::custom::ActionArgs,
++    tell: &dyn Fn(String),
+ ) -> bool {
+     let param_str = args.param;
+     info!("[MXU_WEBHOOK] Received param: {}", param_str);
+@@ -334,7 +360,7 @@ fn mxu_webhook_action_fn(
+     let url = match json.get("url").and_then(|v| v.as_str()) {
+         Some(u) if !u.trim().is_empty() => u.to_string(),
+         _ => {
+-            warn!("[MXU_WEBHOOK] Missing or empty 'url' parameter");
++            tell("没有填写请求地址".into());
+             return false;
+         }
+     };
+@@ -359,12 +385,16 @@ fn mxu_webhook_action_fn(
+             if status.is_success() {
+                 true
+             } else {
+-                warn!("[MXU_WEBHOOK] Non-success status code: {}", status);
++                tell(format!(
++                    "请求已发送，但服务器返回了错误代码 {}",
++                    status.as_u16()
++                ));
+                 true // 仍然返回成功，只要请求发出去了
+             }
+         }
+         Err(e) => {
+             log::error!("[MXU_WEBHOOK] Request failed: {}", e);
++            tell(format!("请求未能发送：{}", e.without_url()));
+             false
+         }
+     }
+@@ -1076,8 +1106,10 @@ pub fn register_all_mxu_actions(
+ 
+     reg_action!(MXU_SLEEP_ACTION, mxu_sleep_action_fn);
+     reg_action!(MXU_WAITUNTIL_ACTION, mxu_waituntil_action_fn);
+-    reg_action!(MXU_LAUNCH_ACTION, mxu_launch_action_fn);
+-    reg_action!(MXU_WEBHOOK_ACTION, mxu_webhook_action_fn);
++    let launch = telling(app_handle, instance_id, mxu_launch_action_fn);
++    reg_action!(MXU_LAUNCH_ACTION, launch);
++    let webhook = telling(app_handle, instance_id, mxu_webhook_action_fn);
++    reg_action!(MXU_WEBHOOK_ACTION, webhook);
+     let notify_app_handle = app_handle.clone();
+     let notify_action = move |ctx: &maa_framework::context::Context,
+                               args: &maa_framework::custom::ActionArgs| {
 diff --git a/src-tauri/src/single_instance.rs b/src-tauri/src/single_instance.rs
 --- a/src-tauri/src/single_instance.rs
 +++ b/src-tauri/src/single_instance.rs
@@ -6049,25 +6273,32 @@ diff --git a/src/utils/useMaaCallbackLogger.ts b/src/utils/useMaaCallbackLogger.
        break;
      }
  
-@@ -571,12 +558,12 @@ function handleCallback(
+@@ -571,13 +558,21 @@ function handleCallback(
        break;
  
      // ==================== MXU 自身消息 ====================
 -    case 'MXU.Agent.Exited':
--      addLog(instanceId, {
++    case 'MXU.Step.Warning':
+       addLog(instanceId, {
 -        type: 'error',
 -        message: t('logs.messages.agentExited', { status: details.exit_status ?? '' }),
--      });
++        type: 'warning',
++        message: String(details.text),
++        taskId: details.task_id,
+       });
+       break;
+ 
 +    case 'MXU.Agent.Exited': {
 +      const message = t('logs.messages.agentExited', { status: details.exit_status ?? '' });
 +      addLog(instanceId, { type: 'error', message });
 +      void noticeBroken(instanceId, message);
-       break;
++      break;
 +    }
- 
++
      default:
        // 未知消息类型，可以选择记录到控制台
-@@ -590,7 +577,7 @@ function handleCallback(
+       // log.debug('Unknown maa callback:', message, details);
+@@ -590,7 +585,7 @@ function handleCallback(
   */
  export function useMaaAgentLogger() {
    const { t } = useTranslation();

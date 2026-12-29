@@ -50,7 +50,10 @@ export function reasonOf(record: RunHistoryRecord, stepId: string) {
 }
 
 export const lastSaid = (record: RunHistoryRecord, stepId: string) =>
-  firstLine(logsOf(record, stepId).find((entry) => entry.type === 'focus')?.message ?? '');
+  firstLine(
+    logsOf(record, stepId).find(({ type }) => type === 'focus' || type === 'warning')?.message ??
+      '',
+  );
 
 export function resultText(record: RunHistoryRecord) {
   const failed = record.tasks.filter((task) => task.status === 'failed').length;

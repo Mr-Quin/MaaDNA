@@ -602,6 +602,15 @@ function recorded(more: Partial<RunHistoryTask>, ...logs: Partial<LogEntry>[]) {
   return record;
 }
 
+test('a step says that its program failed although the step itself is done', () => {
+  const record = recorded(
+    { status: 'succeeded', stepId: 'x' },
+    { type: 'warning', message: '程序已退出，但返回了错误代码 3' },
+    { type: 'success', message: '任务完成: 运行程序' },
+  );
+  assert.equal(progress.lastSaid(record, 'x'), '程序已退出，但返回了错误代码 3');
+});
+
 test('a failed step gives its reason, not the caption of the picture below it', () => {
   const picture = 'traces/20260101-120000-传送到指定地点';
   const record = recorded(

@@ -298,3 +298,18 @@ test('an agent that exits during a run is reported', async () => {
   assert.equal(title, 'MaaDNA：「日常」意外中断');
   assert.match(message, /^Agent 进程意外退出（exit code: 0xc0000005）/);
 });
+
+test('what a built-in step warns about is written in the log', async () => {
+  emit('maa-callback', {
+    instance_id: 'daily',
+    message: 'MXU.Step.Warning',
+    details: JSON.stringify({ task_id: 7, text: '程序未能启动：找不到文件' }),
+  });
+  const logs = () => appStore.useAppStore.getState().instanceLogs.daily ?? [];
+  await until(() => logs().length > 0);
+  const [{ type, message, taskId }] = logs();
+  assert.deepEqual(
+    { type, message, taskId },
+    { type: 'warning', message: '程序未能启动：找不到文件', taskId: 7 },
+  );
+});
