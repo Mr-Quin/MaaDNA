@@ -31,6 +31,8 @@ PAYS = {
     'RecallPay': (('__RecallPayTitle', '__RecallPayButton', '__RecallPayStep'), 'UnlockLoop'),
     'SourcePay': (('__SourcePayTitle', '__SourcePayButton', '__SourcePayStep'), 'UnlockLoop'),
 }
+# 提交惠赠物品的节点和它所在的界面，以及勾选「声名」才打开的入口
+GIVE, GIVE_PAGE, GIVE_ENTRY = 'ClaimRenownSubmit', 'ClaimRenownGiftPage', 'ClaimRenown'
 PAY_STEPS = {'pay', 'start', 'recall', 'unlock'}
 INPUTS = ('Click', 'LongPress', 'Swipe', 'MultiSwipe', 'ClickKey', 'LongPressKey', 'InputText', 'Scroll', 'KeyDown', 'KeyUp', 'TouchDown')
 KEYS = ('ClickKey', 'LongPressKey', 'KeyDown', 'InputText')
@@ -150,6 +152,25 @@ def check_spending(nodes, where, problems):
                 problems.append(f'{where[name]}: {name} 在商店里按键')
 
 
+def check_giving(nodes, where, problems):
+    """惠赠会交出物品，只能在「惠赠」界面提交，并且只能经过 GIVE_ENTRY 走到那里。"""
+    if nodes[GIVE_ENTRY].get('enabled') is not False:
+        problems.append(f'{GIVE_ENTRY} 要默认关闭')
+    left, seen = [GIVE], {GIVE_ENTRY}
+    while left:
+        target = left.pop()
+        if target in seen:
+            continue
+        seen.add(target)
+        for name, node in nodes.items():
+            if target not in linked(node):
+                continue
+            if name == GIVE_PAGE if target == GIVE else name.startswith(GIVE_ENTRY):
+                left.append(name)
+            else:
+                problems.append(f'{where[name]}: {name} 不能直接走到 {target}')
+
+
 def check_inputs(options, nodes, problems):
     """界面不拦截填错的内容。int 会原样拼进 JSON，05 让整组选项失效，清空变成 0，所以只留给框架自己读的 max_hit。
 
@@ -220,6 +241,9 @@ def check_interface(nodes, problems):
             problems += [
                 f'选项不能修改 {n} 的 {k}' for n, changes in override.items() for k in changes.keys() - {'enabled', 'max_hit', 'attach'}
             ]
+    opens = [o for f in files for o in walk(f, 'pipeline_override') if o.keys() & {GIVE, GIVE_PAGE, GIVE_ENTRY}]
+    if opens != [c['pipeline_override'] for c in options['ClaimPages']['cases'] if c['name'] == GIVE_ENTRY]:
+        problems.append(f'只有「声名」选项能修改 {GIVE_ENTRY} 和提交惠赠物品的节点')
     cases = {name: [c['name'] for c in option.get('cases', [])] for name, option in options.items()}
     # 单选没有写默认值时，界面选中第一项
     first = {name: [] if option.get('type') == 'checkbox' else cases[name][:1] for name, option in options.items()}
@@ -316,6 +340,7 @@ def main():
     check_nodes(nodes, where, problems)
     check_guard(nodes, where, problems)
     check_spending(nodes, where, problems)
+    check_giving(nodes, where, problems)
     check_interface(nodes, problems)
     check_results({f.stem: f.read_text('utf-8') for f in REGISTER.parent.glob('*.py')}, JOBS.read_text('utf-8'), problems)
     if len(sys.argv) > 1:

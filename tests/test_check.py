@@ -131,6 +131,29 @@ class SpendingRuleTest(unittest.TestCase):
             self.assertIn(told, '\n'.join(self.problems(change)), change.__name__)
 
 
+class GivingTest(unittest.TestCase):
+    """惠赠物品只在「惠赠」界面提交，并且只在勾选「声名」时。"""
+
+    def test_another_way_to_the_submit_button_is_found(self):
+        self.assertEqual(problems(check.check_giving), [])
+
+        def enable(nodes):
+            del nodes['ClaimRenown']['enabled']
+
+        def button(nodes):
+            nodes['ClaimRenownPage']['next'].append('[JumpBack]ClaimRenownSubmit')
+
+        def page(nodes):
+            nodes['ClaimGuild']['next'] = ['ClaimRenownGiftPage']
+
+        def region(nodes):
+            nodes['ClaimGuild']['on_error'] = ['ClaimRenownPage']
+
+        for change, told in ((enable, '要默认关闭'), (button, '不能直接走到'), (page, '不能直接走到'), (region, '不能直接走到')):
+            found = problems(check.check_giving, change)
+            self.assertEqual((len(found), told in ''.join(found)), (1, True), change.__name__)
+
+
 class InterfaceTest(unittest.TestCase):
     """assets/tasks、jobs.ts 和界面代码互相对得上。"""
 
@@ -201,6 +224,14 @@ class InterfaceTest(unittest.TestCase):
             ('assets/tasks/Presets.json', swap(preset, preset + '"option": {"LetterBuyMode": "直接购买"},')),
         ):
             self.assertIn('不能是默认值', '\n'.join(self.problems(file, edit)))
+
+    def test_only_its_own_option_hands_in_items(self):
+        claim, own = 'assets/tasks/Claim.json', '"ClaimRenown": { "enabled": true }'
+        for old, new in (
+            ('"ClaimGuild": { "enabled": true }', f'"ClaimGuild": {{ "enabled": true }}, {own}'),
+            ('"entry": "ClaimMain",', f'"entry": "ClaimMain", "pipeline_override": {{ {own} }},'),
+        ):
+            self.assertIn('只有「声名」选项', '\n'.join(self.problems(claim, swap(old, new))))
 
     def test_an_input_that_could_break_the_settings_is_found(self):
         field = {'name': 'n', 'default': '3', 'pipeline_type': 'int', 'verify': '^[0-9]{1,3}$'}
