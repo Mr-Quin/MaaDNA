@@ -118,7 +118,9 @@ class RunLoop:
         self.fought = False
         self.left = False
         self.acted_on, self.acted_at = None, 0
-        self.renavigated_at = 0
+        self.entered_at = 0
+        # 上一次认出阶段并处理完的时间。处理一拍可能很久，所以从处理完算起
+        self.settled_at = 0
         self.failures = 0
         self.broken = False
         # 每一局怎么结束的：(打完|失败|放弃, 打完几轮)
@@ -143,6 +145,7 @@ class RunLoop:
         # 自动轮次 N 是打完第一轮后再自动继续 N 次，弹窗上 N/N 时还会继续一轮，所以一局一共 N+1 轮；0 是关掉
         self.nav.set_auto_rounds(self.job.rounds - 1 if self.hands_off else 0)
         self.live = False
+        self.entered_at = self.clock()
 
     def restart(self):
         self.restarts += 1
@@ -159,22 +162,23 @@ class RunLoop:
             if state != last:
                 self.dev.log(f"当前阶段：{NAMES[state]}")
                 last = state
+            try:
+                if getattr(self, f'on_{state or "switching"}')(now):
+                    break
+            except (LetterNotHeld, *self.stops):
+                raise
+            except Exception as e:
+                self.failures += 1
+                self.broken = True
+                self.dev.log(traceback.format_exc())
+                why = f'{e}' if isinstance(e, (MissionStuck, NavError, DeviceError)) else '程序内部错误'
+                self.record(f'run{self.runs_done + 1}-{state}-error', f"「{NAMES[state]}」阶段出错：{why}")
+                if self.failures >= MAX_FAILURES:
+                    raise JobStopped(f"连续出错 {self.failures} 次，任务已停止。最后一次出错：{why}") from e
+                self.dev.log("重新导航到关卡")
+                self.enter()
             if state is not None:
-                try:
-                    if getattr(self, 'on_' + state)(now):
-                        break
-                except (LetterNotHeld, *self.stops):
-                    raise
-                except Exception as e:
-                    self.failures += 1
-                    self.broken = True
-                    self.dev.log(traceback.format_exc())
-                    why = f'{e}' if isinstance(e, (MissionStuck, NavError, DeviceError)) else '程序内部错误'
-                    self.record(f'run{self.runs_done + 1}-{state}-error', f"「{NAMES[state]}」阶段出错：{why}")
-                    if self.failures >= MAX_FAILURES:
-                        raise JobStopped(f"连续出错 {self.failures} 次，任务已停止。最后一次出错：{why}") from e
-                    self.dev.log("重新导航到关卡")
-                    self.enter()
+                self.settled_at = self.clock()
             self.dev.sleep(0.1)
         self.nav.go(World())
 
@@ -374,7 +378,12 @@ class RunLoop:
     def acted(self, now):
         self.acted_on, self.acted_at = self.observer.since, now
 
+    def on_switching(self, now):
+        return self.stalled(self.settled_at, now)
+
     def on_esc_menu(self, now):
+        if self.stalled(self.observer.since, now, '局内菜单未能关闭'):
+            return True
         if now - self.observer.since >= ESC_MENU_WAIT:
             self.mission.close_menu()
 
@@ -383,15 +392,20 @@ class RunLoop:
             self.acted(now)
             if self.nav.dismiss_popup():
                 return
-        if now - max(self.observer.since, self.renavigated_at) >= STALL_SECONDS:
-            # 已经撤离或打满了轮次，结算界面却一直认不出来：这一局其实打完了，先记上再重新导航，不然会一直重开
-            if self.live and self.played_out():
-                self.finish_run()
-                if self.done():
-                    return True
-            self.record(f'run{self.runs_done + 1}-stalled', f"连续 {STALL_SECONDS} 秒无法识别游戏画面，重新前往关卡")
-            self.restart()
-            self.renavigated_at = self.clock()
+        return self.stalled(self.observer.since, now)
+
+    def stalled(self, since, now, why='无法识别游戏画面'):
+        """从 since 起一直没有进展就重新进关卡。返回 True 表示要打的局数已经打完。"""
+        if now - max(since, self.entered_at) < STALL_SECONDS:
+            return False
+        # 已经撤离或打满了轮次，结算界面却一直认不出来：这一局其实打完了，先记上再重新导航，不然会一直重开
+        if self.live and self.played_out():
+            self.finish_run()
+            if self.done():
+                return True
+        self.record(f'run{self.runs_done + 1}-stalled', f"连续 {STALL_SECONDS} 秒{why}，重新前往关卡")
+        self.restart()
+        return False
 
 
 def outcome_text(runs):

@@ -381,6 +381,34 @@ class TestGivenSinks(unittest.TestCase):
             run([O.IN_RUN], L.Job('target', runs=1), task=task, nav=nav)
         self.assertEqual(nav.calls.count(('go', 'target')), 1 + L.MAX_RESTARTS)
 
+    def test_a_menu_that_never_closes_stops_the_job(self):
+        task, nav = FakeTask(), FakeNav('扼守/无尽')
+        with self.assertRaises(L.GaveUpTooOften):
+            run(None, L.Job('target', runs=1), task=task, nav=nav, frames=[O.IN_RUN] * 2 + [O.ESC_MENU] * 2000 + [O.RESULT] * 2)
+        self.assertEqual(nav.calls.count(('go', 'target')), 1 + L.MAX_RESTARTS)
+        self.assertIn('连续 20 秒局内菜单未能关闭，重新前往关卡', task.logs)
+
+    def test_a_screen_that_keeps_changing_stops_the_job(self):
+        task, nav = FakeTask(), FakeNav('扼守/无尽')
+        with self.assertRaises(L.GaveUpTooOften):
+            run(None, L.Job('target', runs=1), task=task, nav=nav, frames=[O.OTHER, O.RESULT] * 1000 + [O.IN_RUN] * 2 + [O.RESULT] * 2)
+        self.assertEqual(nav.calls.count(('go', 'target')), 1 + L.MAX_RESTARTS)
+
+    def test_a_long_fight_is_not_a_stall(self):
+        # 一拍里打了很久，接着有几帧看不清
+        class Fights(behaviour('扼守')):
+            def __init__(self, kit):
+                self.dev = kit.dev
+
+            def tick(self):
+                self.dev.sleep(L.STALL_SECONDS * 3)
+                return True
+
+        frames = [O.IN_RUN] * 3 + [O.OTHER, O.RESULT, O.OTHER] + ([O.IN_RUN] * 2 + [O.RESULT] * 2) * 2
+        _, nav, loop, _, _ = run(None, L.Job('target', runs=1), behaviours=(Fights,), frames=frames)
+        self.assertEqual(nav.calls.count(('go', 'target')), 1)
+        self.assertEqual(loop.runs, [('打完', 0)])
+
     def test_stalls_far_apart_do_not_add_up(self):
         # 每打完一轮、每打完一局都重新数
         many, stalled, target = L.MAX_RESTARTS + 2, [O.OTHER] * 120, ('go', 'target')
