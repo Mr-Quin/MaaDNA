@@ -377,5 +377,6 @@ This project is built on [MaaFramework](https://github.com/MaaXYZ/MaaFramework).
 - [MaaFramework](https://github.com/MaaXYZ/MaaFramework) provides the automation framework.
 - [MXU](https://github.com/MaaXYZ/MXU) provides the user interface.
 - [MaaCommonAssets](https://github.com/MaaXYZ/MaaCommonAssets) provides the OCR model.
+- [DNA Builder](https://github.com/pa001024/dna-builder) provides the item data and icons.
 
-Licensed under AGPL-3.0. See [LICENSE](LICENSE).
+Licensed under AGPL-3.0. See [LICENSE](LICENSE). [NOTICE.md](NOTICE.md) lists the third-party components in the packages and their licenses.

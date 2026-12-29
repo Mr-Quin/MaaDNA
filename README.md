@@ -419,5 +419,6 @@ uv run --with jsonschema --with referencing python tools/check.py "C:\Downloads\
 - [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 提供自动化框架。
 - [MXU](https://github.com/MaaXYZ/MXU) 提供操作界面。
 - [MaaCommonAssets](https://github.com/MaaXYZ/MaaCommonAssets) 提供文字识别模型。
+- [DNA Builder](https://github.com/pa001024/dna-builder) 提供物品数据和图标。
 
-本项目采用 AGPL-3.0 许可证，详见 [LICENSE](LICENSE)。
+本项目采用 AGPL-3.0 许可证，详见 [LICENSE](LICENSE)。安装包中的第三方组件及其许可证见 [NOTICE.md](NOTICE.md)。

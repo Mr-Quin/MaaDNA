@@ -72,6 +72,7 @@ def mac(mxu, out, to):
     copy(ROOT / 'assets', inside)
     copy(ROOT / 'src', inside / 'src')
     copy(ROOT / 'LICENSE', inside / 'LICENSE')
+    copy(ROOT / 'NOTICE.md', inside / 'NOTICE.md')
     shutil.copytree(sys.base_prefix, inside / 'python', symlinks=True, ignore=SKIP)
     # 苹果芯片的 Mac 不运行没有签名的程序。这里没有开发者证书，只能做本机签名
     subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(app)], check=True)
@@ -128,6 +129,7 @@ def main():
     copy(ROOT / 'agent', out / 'agent')
     copy(ROOT / 'src', out / 'src')
     copy(ROOT / 'LICENSE', out / 'LICENSE')
+    copy(ROOT / 'NOTICE.md', out / 'NOTICE.md')
     copy(args.ocr, out / 'resource' / 'base' / 'model' / 'ocr')
     if args.version:
         file = out / 'interface.json'
