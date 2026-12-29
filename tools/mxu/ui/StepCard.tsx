@@ -9,7 +9,7 @@ import { IconButton, Switch } from './parts';
 import { lookOf, pastResult, progressText, resultLabel, type Look } from './look';
 import { firstLine, reasonOf } from './progress';
 import { abortStep, skipStep, useRun, type StepRun } from './run';
-import { aboutOf, isEndless, jobOf, nameOf, pairsOf, useManual, usesOf } from './steps';
+import { aboutOf, isEndless, jobOf, nameOf, pairsOf, shutNeed, useManual, usesOf } from './steps';
 import { about, clock, duration, hostNow, ticking, toLocal, useNow } from './time';
 import { ICON, openPanel, openRecord, useUi } from './ui';
 import { removeStep, toggleStep } from './workflows';
@@ -211,7 +211,8 @@ export function StepCard({
     !look &&
     (misplaced
       ? '此步骤需要提前进入指定界面，请移到第一步'
-      : isEndless(step) && '此步骤可能一直运行，后面的步骤可能不会运行');
+      : shutNeed(step, instance.selectedTasks) ||
+        (isEndless(step) && '此步骤可能一直运行，后面的步骤可能不会运行'));
 
   useEffect(() => {
     if (look === 'running') box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

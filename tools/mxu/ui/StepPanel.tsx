@@ -5,6 +5,7 @@ import { PiDescription } from '@/components/PiContent';
 import type { Instance, SelectedTask } from '@/types/interface';
 import { useBlock } from './block';
 import { resultLabel } from './look';
+import { Needs } from './Needs';
 import { PanelHead } from './parts';
 import { lastSaid, reasonOf, stateOf } from './progress';
 import { engine, hideResult, useFullRecord, useRun } from './run';
@@ -117,6 +118,7 @@ export function StepPanel({
             </button>
           </div>
         )}
+        <Needs instance={instance} step={step} locked={locked} />
         <LastRun instance={instance} step={step} />
         {!locked && (
           <div className="sect">

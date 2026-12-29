@@ -6,7 +6,7 @@ import {
   generateId,
   sanitizeOptionValues,
 } from '@/stores/helpers';
-import type { Instance, PresetItem, SelectedTask } from '@/types/interface';
+import type { Instance, PresetItem, SelectedTask, StepNeed } from '@/types/interface';
 import { mapNeeds, renewIds, tidyNeeds } from '@/utils/stepNeeds';
 import { getImportErrorType, importTabConfigFromFile } from '@/utils/tabExportImport';
 import { MXU_LAUNCH_TASK_NAME } from '@/types/specialTasks';
@@ -226,6 +226,16 @@ export function toggleStep(id: string, stepId: string) {
   editSteps(id, (steps) =>
     steps.map((step) => (step.id === stepId ? { ...step, enabled: !step.enabled } : step)),
   );
+}
+
+export function setNeeds(id: string, stepId: string, needs: StepNeed[]) {
+  // 其他步骤的条件不能换成新的数组，否则撤销删除时会当作改过
+  editSteps(id, (steps) => {
+    const known = (other: string) => steps.find((step) => step.id === other)?.id;
+    return steps.map((step) =>
+      step.id === stepId ? { ...step, needs: mapNeeds(needs, known) } : step,
+    );
+  });
 }
 
 /** 把步骤移到第 gap 个空位，0 是最前面 */

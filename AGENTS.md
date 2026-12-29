@@ -29,7 +29,7 @@ An option the agent reads gets an entry in `NUMBERS` or `WORDS` in `agent/custom
 
 ## Steps are a graph
 
-A run is a graph of steps, drawn as a list. `needs` on a step names the steps it waits for and, with `on`, the results it requires; without `needs` it follows the step above however that ended. The interface shows conditions but cannot edit them yet. `run_plan.rs` picks the next step, `steps.rs` posts it to MaaFramework one at a time.
+A run is a graph of steps, drawn as a list. `needs` on a step names the steps it waits for and, with `on`, the results it requires; without `needs` it follows the step above however that ended. The player edits conditions in the step's panel (`Needs.tsx`), which offers only the steps above: a step below already waits for this one. `run_plan.rs` picks the next step, `steps.rs` posts it to MaaFramework one at a time.
 
 - Every step ends with one result: `done`, `failed`, `skipped`, `aborted`, `blocked`, `stopped`, or one the job reports with `result()` in `agent/custom/message.py`. Declare those in `results` in `jobs.ts`; `tools/check.py` compares both sides.
 - A job that spends is not `abortable`. A job that can be aborted inside a mission has `leaves`, and `AbortCleanup` then returns to the world before the next step. `tools/check.py` compares both with what the pipeline reaches.

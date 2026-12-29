@@ -143,13 +143,54 @@ export function settingsOf(task: SelectedTask) {
   return hash.toString(36);
 }
 
+/**
+ * 编辑条件时可以选择的结果，最常用的「已完成」在前。这个步骤现在得不到的不列出，已经选中的除外。
+ * 「已停止」会结束整个运行，后面的步骤不会再看条件。
+ */
+export function choicesOf(step: SelectedTask, chosen: string[] = []) {
+  const possible: Record<string, boolean> = {
+    aborted: canAbort(step),
+    // 有这种结果的任务，只列出计划时才能中止
+    plan: canAbort(step),
+    blocked: Boolean(step.needs?.length),
+    stopped: false,
+  };
+  const names = { done: RESULTS.done, ...resultsOf(step.taskName) };
+  const unknown = chosen.filter((result) => !(result in names));
+  return [
+    ...Object.entries(names).filter(
+      ([result]) => (possible[result] ?? true) || chosen.includes(result),
+    ),
+    ...unknown.map((result) => [result, result] as [string, string]),
+  ];
+}
+
+/** 步骤的名称。有重名的步骤时加上卡片上的序号 */
+export function calledIn(steps: SelectedTask[], step: SelectedTask) {
+  const name = nameOf(step);
+  if (!steps.some((other) => other !== step && nameOf(other) === name)) return name;
+  const number = steps.filter(({ enabled }) => enabled).indexOf(step) + 1;
+  return number ? `${name}（第 ${number} 个步骤）` : `${name}（已关闭）`;
+}
+
+/** 条件中的步骤已关闭或不会运行，所以这个步骤也不会运行。没有问题时是空的 */
+export function shutNeed(step: SelectedTask, steps: SelectedTask[], path: string[] = []): string {
+  if (path.includes(step.id)) return '';
+  for (const { step: id, on } of step.needs ?? []) {
+    const other = steps.find((one) => one.id === id);
+    if (!other || !on?.length) continue;
+    const name = `「${calledIn(steps, other)}」`;
+    if (!other.enabled) {
+      if (!on.includes('skipped')) return `${name}已关闭，此步骤不会运行`;
+    } else if (!on.includes('blocked') && shutNeed(other, steps, [...path, step.id]))
+      return `${name}不会运行，此步骤也不会运行`;
+  }
+  return '';
+}
+
 /** 说明一个步骤的运行条件，没有时是空的 */
 export function needsText(step: SelectedTask, steps: SelectedTask[]) {
-  const called = (at: number) => {
-    const name = `「${nameOf(steps[at])}」`;
-    const same = steps.filter((other) => nameOf(other) === nameOf(steps[at])).length > 1;
-    return same ? `${name}（第 ${at + 1} 个步骤）` : name;
-  };
+  const called = (at: number) => `「${calledIn(steps, steps[at])}」`;
   const known = (step.needs ?? [])
     .map(({ step: id, on }) => ({ at: steps.findIndex((other) => other.id === id), on }))
     .filter(({ at }) => at >= 0);

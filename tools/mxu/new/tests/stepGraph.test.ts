@@ -21,6 +21,7 @@ let estimate: typeof import('../src/maadna/estimate');
 let run: typeof import('../src/maadna/run');
 let filter: typeof import('../src/utils/taskRunFilter');
 let sharing: typeof import('../src/utils/tabExportImport');
+let sonner: typeof import('sonner');
 let maa: typeof import('../src/services/maaService');
 
 const select = (...names: string[]) => ({
@@ -88,6 +89,7 @@ before(async () => {
   filter = await load('/src/utils/taskRunFilter.ts');
   sharing = await load('/src/utils/tabExportImport.ts');
   maa = await load('/src/services/maaService.ts');
+  sonner = await import('sonner');
 });
 
 after(async () => {
@@ -133,6 +135,13 @@ beforeEach(() => {
     instanceRun: {},
   } as never);
 });
+
+/** 提示中的「撤销」 */
+function undoOf(change: () => void) {
+  change();
+  const { action } = sonner.toast.getToasts().at(-1) as { action: { onClick: () => void } };
+  return action.onClick;
+}
 
 const CONDITION: StepNeed[] = [{ step: 'a', on: ['no_mission', 'no_letters'] }];
 const PAIR = () => [step('a', 'Letters'), step('b', 'Farm', CONDITION)];
@@ -238,6 +247,18 @@ test('removing a step removes the conditions on it, copying keeps them', () => {
   );
 });
 
+test('undoing a removal restores conditions even after another step was edited', () => {
+  const both = [CONDITION[0], { step: 'x', on: ['done'] }];
+  put(step('a', 'Letters'), step('x'), step('b', 'Farm', both), step('c'));
+  const undo = undoOf(() => workflows.removeStep('flow', 'a'));
+  workflows.setNeeds('flow', 'c', [{ step: 'x', on: ['failed'] }]);
+  undo();
+  assert.deepEqual(
+    flow().selectedTasks.map(({ needs }) => needs),
+    [undefined, undefined, both, [{ step: 'x', on: ['failed'] }]],
+  );
+});
+
 test('a full run includes disabled steps, which never wait', () => {
   const tasks = [
     step('a'),
@@ -304,11 +325,70 @@ test('conditions are described with the names of steps and results', () => {
   assert.match(steps.needsText(b, [a, step('x', 'Letters'), b]), /（第 1 个步骤）/);
 });
 
+const mode = (caseName: string) =>
+  step('a', 'LetterBuy', undefined, {
+    optionValues: { LetterBuyMode: { type: 'select', caseName } },
+  });
+
+test('conditions can be edited, and an empty list follows the list order again', () => {
+  put(...PAIR());
+  const needs = () => flow().selectedTasks[1].needs;
+  workflows.setNeeds('flow', 'b', [{ step: 'a', on: [] }, { step: 'gone' }]);
+  assert.deepEqual(needs(), [{ step: 'a' }]);
+  workflows.setNeeds('flow', 'b', CONDITION);
+  assert.deepEqual(needs(), CONDITION);
+  workflows.setNeeds('flow', 'b', []);
+  assert.equal(needs(), undefined);
+});
+
+test('only results the step can give are offered, and chosen ones stay', () => {
+  const offered = (of: SelectedTask, chosen?: string[]) =>
+    steps.choicesOf(of, chosen).map(([result]) => result);
+  const own = ['no_mission', 'no_letters'];
+  assert.deepEqual(offered(step('a', 'Letters')), ['done', ...own, 'failed', 'skipped', 'aborted']);
+  assert.deepEqual(offered(step('a', '__MXU_LAUNCH__')), ['done', 'failed', 'skipped']);
+  assert.ok(offered(step('a', 'Farm', CONDITION)).includes('blocked'));
+  assert.ok(offered(mode('只列出计划')).includes('plan'));
+  assert.ok(!offered(mode('直接购买')).includes('plan'));
+  assert.deepEqual(offered(step('a', '__MXU_LAUNCH__'), ['stopped', 'old']).slice(-2), [
+    'stopped',
+    'old',
+  ]);
+});
+
+test('a step that cannot run because of its condition is reported, and so are those after it', () => {
+  const off = step('a', 'Letters', undefined, { enabled: false });
+  const b = (on?: string[]) => step('b', 'Farm', [{ step: 'a', on }]);
+  const c = (...on: string[]) => step('c', 'LetterBuy', [{ step: 'b', on }]);
+  const said = (...list: SelectedTask[]) => steps.shutNeed(list.at(-1)!, list);
+  assert.equal(said(off, b(['done'])), '「挑战委托密函」已关闭，此步骤不会运行');
+  assert.equal(said(off, b(['done', 'skipped'])), '');
+  assert.equal(said(off, b()), '');
+  assert.equal(said(off, b(['done']), c('done')), '「刷取魔之楔」不会运行，此步骤也不会运行');
+  assert.equal(said(off, b(['done']), c('blocked')), '');
+  assert.equal(said(step('x', 'Farm', undefined, { enabled: false }), ...PAIR()), '');
+  assert.equal(said(step('b', 'Farm', [{ step: 'c', on: ['done'] }]), c('done')), '');
+});
+
+test('namesakes are told apart by the numbers on their cards', () => {
+  const list = [
+    step('x', 'Farm', undefined, { enabled: false }),
+    step('a', 'Letters'),
+    step('b', 'Letters'),
+    step('c', 'Letters', undefined, { enabled: false }),
+  ];
+  assert.deepEqual(
+    list.map((one) => steps.calledIn(list, one)),
+    [
+      '刷取魔之楔',
+      '挑战委托密函（第 1 个步骤）',
+      '挑战委托密函（第 2 个步骤）',
+      '挑战委托密函（已关闭）',
+    ],
+  );
+});
+
 test('steps that spend cannot be aborted', () => {
-  const mode = (caseName: string) =>
-    step('a', 'LetterBuy', undefined, {
-      optionValues: { LetterBuyMode: { type: 'select', caseName } },
-    });
   assert.equal(steps.canAbort(mode('直接购买')), false);
   assert.equal(steps.canAbort(mode('只列出计划')), true);
   assert.equal(steps.canAbort(step('a', '__MXU_SLEEP__')), true);

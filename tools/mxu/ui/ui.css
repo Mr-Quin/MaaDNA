@@ -1012,6 +1012,22 @@ body {
     .sect.wide {
       justify-items: stretch;
     }
+    .need {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .need .select {
+      min-width: 0;
+    }
+    .need .grow {
+      min-width: max-content;
+    }
+    .sect.wide > .chip {
+      justify-self: start;
+    }
     .about p + p {
       margin-top: 6px;
     }
