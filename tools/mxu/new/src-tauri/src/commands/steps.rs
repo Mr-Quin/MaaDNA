@@ -540,6 +540,28 @@ pub(super) mod tests {
 
     #[test]
     #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
+    fn a_finished_run_gives_up_its_resource_when_another_loads() {
+        use crate::commands::maa_core::take_idle_resources;
+        let rig = Rig::start(vec![step("a", "Quick")]);
+        let take = |keep: &str| take_idle_resources(&mut rig.state.instances.lock().unwrap(), keep);
+        assert!(take("other").is_empty());
+        assert!(rig.wait_completed());
+        let (tasker, completion) = rig.with(|instance| {
+            (
+                instance.tasker.clone().unwrap(),
+                Arc::clone(&instance.run_completion),
+            )
+        });
+        completion.finish_when_idle(|| tasker.running(), || {}, || {});
+        assert!(take("test").is_empty());
+        let (tasker, resource) = take("other").pop().unwrap();
+        assert!(tasker.is_some() && resource.is_some());
+        assert_eq!(rig.results(), ["done"]);
+        assert!(rig.with(|instance| instance.resource.is_none()));
+    }
+
+    #[test]
+    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
     fn a_real_abort_continues_with_the_clean_up_and_the_next_step() {
         let rig = Rig::start(vec![
             step("a", "Slow"),
