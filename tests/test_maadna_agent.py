@@ -937,14 +937,17 @@ class TracePictureTest(Case):
         h, w = saved.shape[:2]
         return [bool(saved[int(y * h), int(x * w)].max() < 40) for x, y in ((0.5, 0.98), (0.15, 0.97), (0.25, 0.07))]
 
-    def test_chat_is_covered_except_in_the_world_and_in_missions(self):
+    def test_chat_is_covered_except_in_missions_where_there_is_none(self):
         page = np.full((720, 1280, 3), 200, np.uint8)
         self.assertEqual(self.covered(page), [True, True, False])
-        for name, (x0, y0, x1, y1) in (('world_menu', screens.WORLD_MENU_BOX), ('run_exit', screens.RUN_EXIT_BOX)):
+        for name, (x0, y0, x1, y1), chat in (
+            ('world_menu', screens.WORLD_MENU_BOX, True),
+            ('run_exit', screens.RUN_EXIT_BOX, False),
+        ):
             icon, played = cv2.imread(os.path.join(ROOT, 'src', 'nav', f'{name}.png')), page.copy()
             left, top, right, bottom = int(x0 * 1280), int(y0 * 720), int(x1 * 1280), int(y1 * 720)
             played[top:bottom, left:right] = cv2.resize(icon, (right - left, bottom - top))
-            self.assertEqual(self.covered(played), [True, False, False], name)
+            self.assertEqual(self.covered(played), [True, False, chat], name)
 
     def test_a_frame_that_was_read_is_covered_by_what_it_shows(self):
         menu = np.full((720, 1280, 3), 200, np.uint8)
@@ -953,7 +956,7 @@ class TracePictureTest(Case):
         self.assertEqual(self.covered(menu), [True, False, True])
         self.items, world = [word('Lv.60', 60, 690)], menu - 10
         self.assertEqual(screen.look.at(self.context, world)[0], 'world')
-        self.assertEqual(self.covered(world), [True, False, False])
+        self.assertEqual(self.covered(world), [True, False, True])
         # 名片只在识别过的那一帧上盖住
         self.assertEqual(self.covered(menu), [True, True, False])
 

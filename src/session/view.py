@@ -8,6 +8,8 @@ from src.nav import screens as S
 
 UID = (0.38, 0.955, 0.64, 1.0)
 CHAT = (0.0, 0.94, 0.38, 1.0)
+# 大世界里别人的聊天显示在左上角的聊天图标下面，最多三条
+WORLD_CHAT = (0.142, 0.06, 0.335, 0.23)
 PROFILE = ((0.055, 0.005, 0.335, 0.13), (0.17, 0.13, 0.335, 0.21))
 
 
@@ -31,13 +33,15 @@ def around(screen, items):
 
 
 def usual(screen):
-    return (UID, *PROFILE) if screen == 'main_menu' else (UID,) if screen in ('world', *S.IN_RUN) else (UID, CHAT)
+    if screen in S.IN_RUN:
+        return (UID,)
+    return {'main_menu': (UID, *PROFILE), 'world': (UID, WORLD_CHAT)}.get(screen, (UID, CHAT))
 
 
 def unread(img):
     """没有识别过文字的画面要盖住的地方。大世界和关卡从左上角的图标就认得出来。"""
-    icons = (('world_menu', S.WORLD_MENU_BOX), ('run_exit', S.RUN_EXIT_BOX))
-    return usual('world' if any(S.icon_score(img, *icon) >= S.ICON_MIN for icon in icons) else 'unknown')
+    icons = (('world', 'world_menu', S.WORLD_MENU_BOX), ('dungeon', 'run_exit', S.RUN_EXIT_BOX))
+    return usual(next((screen for screen, *icon in icons if S.icon_score(img, *icon) >= S.ICON_MIN), 'unknown'))
 
 
 def cover(img, boxes):
