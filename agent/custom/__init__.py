@@ -16,6 +16,8 @@ def register(server, data):
     server.register_custom_recognition('RedDot', claim.RedDot())
     server.register_custom_action('Forget', claim.Forget())
     server.register_custom_action('TapDot', claim.TapDot())
+    server.register_custom_action('PageMissed', claim.PageMissed())
+    server.register_custom_action('ClaimDone', claim.ClaimDone())
     server.register_custom_action('CheckSettings', mission.CheckSettings())
     server.register_custom_action('LeaveRun', mission.LeaveRun(data))
     server.register_custom_action('QuitRun', mission.QuitRun(data))

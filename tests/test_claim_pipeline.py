@@ -126,6 +126,38 @@ class Collections:
             self.missed.append((x, y))
 
 
+class Menu:
+    """主菜单和点进去的界面。opens 是 {界面名: 点第几次才打开}，0 是一直打不开。"""
+
+    def __init__(self, opens):
+        self.opens, self.taps, self.page = opens, dict.fromkeys(opens, 0), None
+        self.spots = {name: (150 + 90 * n, 400) for n, name in enumerate(opens)}
+        self.waiting = set(opens)
+
+    def screen(self):
+        img, words = np.zeros((720, 1280, 3), np.uint8), [('UID', 100, 60), ('商店', 900, 300)]
+        if self.page:
+            words = [(self.page, 110, 20)]
+        else:
+            words += [(name, *spot) for name, spot in self.spots.items()]
+            for name in self.waiting:
+                x, y = self.spots[name]
+                mark(img, x + 34, y - 25)
+        img[700:, : 20 * len(words)] = 255
+        return Screen(img, [{'t': t, 'x': x / 1280, 'y': y / 720} for t, x, y in words])
+
+    def click(self, x, y):
+        if self.page:
+            self.page = None if x < 40 and y < 40 else self.page
+            return
+        name = next((n for n, (a, b) in self.spots.items() if abs(x - a) < 20 and abs(y - b) < 20), None)
+        if name:
+            self.taps[name] += 1
+            if self.taps[name] == self.opens[name]:
+                self.page = name
+                self.waiting.remove(name)
+
+
 class Words(CustomRecognition):
     """代替文字识别：roi 里有没有要找的字。"""
 
@@ -226,6 +258,38 @@ class ClaimCollectionsTest(ClaimPipelineTest):
                 self.assertTrue(self.claim(page))
                 self.assertEqual(page.claimed, [('陈列室', t) for t in gallery] + [('魔之匣', t) for t in wedges])
                 self.assertEqual((page.missed, page.panel), ([], False))
+
+
+class ClaimMissedTest(ClaimPipelineTest):
+    def claim(self, **opens):
+        nodes, more, said = check.load([])[0], {}, []
+        for name, node in nodes.items():
+            if name.startswith(('Claim', 'Popup', '__Claim')):
+                look = node.get('recognition') or {}
+                more[name] = dict(FAST)
+                if look.get('type') == 'OCR':
+                    want = {'custom_recognition': 'Words', 'custom_recognition_param': look['param']['expected']}
+                    more[name]['recognition'] = {'type': 'Custom', 'param': want | {'roi': look['param']['roi']}}
+        for name in opens:
+            more[name] |= {'enabled': True, 'timeout': 200}
+        more['PopupGotItems'] = FAST | NEVER
+        more['SceneAnyEnterMainMenu'] = FAST | {'action': {'type': 'Click', 'param': {'target': [24, 14]}}, 'next': []}
+        more['__ClaimFinish']['next'] = []
+        pages = {'ClaimTraining': '历练', 'ClaimGuild': '协会', 'ClaimForge': '铸造'}
+        with patch.object(claim, 'say', lambda context, text: said.append(text)):
+            self.assertTrue(self.run_from('ClaimMain', Menu({pages[name]: when for name, when in opens.items()}), more))
+        return said
+
+    def test_pages_that_never_open_are_named(self):
+        self.assertEqual(
+            self.claim(ClaimTraining=1, ClaimGuild=0, ClaimForge=0),
+            ['以下界面未能打开，请手动领取：协会、铸造。其他所选界面可领取的奖励均已领取'],
+        )
+
+    def test_a_page_that_opens_at_the_second_try_is_not_named(self):
+        for when in (1, 2):
+            with self.subTest(when):
+                self.assertEqual(self.claim(ClaimTraining=1, ClaimForge=when), ['已检查所选界面，可领取的奖励均已领取'])
 
 
 if __name__ == '__main__':

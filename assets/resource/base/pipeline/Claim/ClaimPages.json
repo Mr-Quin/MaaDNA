@@ -20,7 +20,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "历练", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -113,7 +113,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "协会", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -227,7 +227,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "吟游诗集", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -299,7 +299,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "铸造", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -350,7 +350,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "成就", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -423,7 +423,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "陈列室", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -501,7 +501,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "声名", "reset": ["ClaimSpace", "PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,
@@ -749,7 +749,7 @@
             "type": "Custom",
             "param": {
                 "custom_action": "TapDot",
-                "custom_action_param": { "reset": ["PopupBlankClose", "PopupGotItems"] }
+                "custom_action_param": { "page": "魔之匣", "reset": ["PopupBlankClose", "PopupGotItems"] }
             }
         },
         "post_delay": 1000,

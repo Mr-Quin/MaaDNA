@@ -9,6 +9,7 @@ import cv2
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
+from custom.message import say
 from device import Reader
 from src.device import anticheat
 from src.device.base import Screen
@@ -24,6 +25,8 @@ ZOOM = 3
 tapped = {}
 # 参数里写了 once 的节点点过的字，滚动以后也不清空
 read = {}
+# 最近一次点开的界面，和最后一次没能打开的界面。界面名是 TapDot 的参数 page
+opening, missed = [None], []
 current = [None]
 
 
@@ -33,6 +36,7 @@ def start_over(context):
         current[0] = job
         tapped.clear()
         read.clear()
+        missed.clear()
 
 
 def known(text, names):
@@ -96,13 +100,17 @@ class TapDot(CustomAction):
     """点红点并记一次。
 
     换到新的一页内容时，参数 forget 是可以重新点的红点节点，reset 是命中次数要重新数的节点，
-    不然 max_hit 会被前一页用完。
+    不然 max_hit 会被前一页用完。page 是点开的界面的名称。
     """
 
     def run(self, context, argv):
         want = json.loads(argv.custom_action_param or 'null') or {}
         found = argv.reco_detail.best_result.detail if argv.reco_detail and argv.reco_detail.best_result else None
         x, y, w, h = argv.box
+        if page := want.get('page'):
+            opening[0] = page
+            if page in missed:
+                missed.remove(page)
         if not context.tasker.controller.post_click(x + w // 2, y + h // 2).wait().succeeded:
             return False
         found = json.loads(found) if isinstance(found, str) else found
@@ -121,6 +129,24 @@ class Forget(CustomAction):
 
     def run(self, context, argv):
         forget(json.loads(argv.custom_action_param))
+        return True
+
+
+class PageMissed(Forget):
+    """记下没能打开的界面，参数同 Forget。再次点开时 TapDot 会去掉。"""
+
+    def run(self, context, argv):
+        missed.append(opening[0])
+        return super().run(context, argv)
+
+
+class ClaimDone(CustomAction):
+    def run(self, context, argv):
+        start_over(context)
+        if missed:
+            say(context, f'以下界面未能打开，请手动领取：{"、".join(missed)}。其他所选界面可领取的奖励均已领取')
+        else:
+            say(context, '已检查所选界面，可领取的奖励均已领取')
         return True
 
 

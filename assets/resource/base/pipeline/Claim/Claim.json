@@ -36,7 +36,10 @@
             "type": "And",
             "param": { "all_of": ["InMainMenu"] }
         },
-        "focus": { "Node.Recognition.Succeeded": "已检查所选界面，可领取的奖励均已领取" },
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "ClaimDone" }
+        },
         "next": ["__SceneInWorld", "[JumpBack]SceneAnyEnterWorld"]
     },
     "ClaimSpace": {
@@ -77,7 +80,7 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "Forget",
+                "custom_action": "PageMissed",
                 "custom_action_param": {
                     "forget": [
                         "ClaimTraining",

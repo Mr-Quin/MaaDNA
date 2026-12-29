@@ -18,7 +18,7 @@
         },
         "action": {
             "type": "Custom",
-            "param": { "custom_action": "TapDot" }
+            "param": { "custom_action": "TapDot", "custom_action_param": { "page": "活动" } }
         },
         "post_delay": 1000,
         "next": ["ClaimEventsPage"],
