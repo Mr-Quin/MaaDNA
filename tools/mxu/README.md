@@ -54,8 +54,8 @@ pnpm tauri build --bundles app --no-sign
 
 ```sh
 pnpm build
-node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts
-cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history web_access web_server
+node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts tests/startRun.test.ts
+cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history commands::types notice run_requests web_access web_server
 ```
 
 MXU 和这些补丁均采用 AGPL-3.0 许可证。

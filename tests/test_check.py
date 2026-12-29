@@ -190,6 +190,11 @@ class InterfaceTest(unittest.TestCase):
             for task in ('LetterBuy', 'ForgeMake', 'Unlock'):
                 self.assertRegex(found, f'{task} 的「.*」会消耗物品，要在 jobs.ts 的 abortable', new)
 
+    def test_an_option_that_spends_must_be_reset_by_the_import(self):
+        found = self.problems('mxu/ui/jobs.ts', swap("'ForgeMakeMode', 'UnlockMode'", "'UnlockMode'"))
+        self.assertEqual(len(found), 1)
+        self.assertIn('要把 ForgeMakeMode 写进 jobs.ts 的 MODES', found[0])
+
     def test_names_written_in_the_interface_code_must_exist(self):
         for file, old, new, name in (
             ('assets/tasks/Runs.json', '"不限局数"', '"无限"', '不限局数'),

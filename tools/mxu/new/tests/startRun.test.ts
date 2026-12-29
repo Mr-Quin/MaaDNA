@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer, type ViteDevServer } from 'vite';
+import type { RunHistoryRecord } from '../src/services/runHistoryService';
+import type { RunRequest } from '../src/services/runRequestService';
+
+const ADDRESS = 'https://ntfy.sh/secret';
+const LOCKED = '检测到反作弊提示，任务已锁定。解除锁定后才能运行。';
+const NO_WINDOW = '任务启动失败: 未搜索到任何窗口';
+
+let server: ViteDevServer;
+let appStore: typeof import('../src/stores/appStore');
+let run: typeof import('../src/maadna/run');
+let schedule: typeof import('../src/services/scheduleService');
+let unmount: () => void;
+
+let locked = false;
+let submitted = false;
+let requests: Partial<RunRequest>[] = [];
+let missed: RunHistoryRecord[] = [];
+let notices: unknown[] = [];
+const callbacks = new Map<number, (event: unknown) => void>();
+const listeners: [string, (event: unknown) => void][] = [];
+const listened = (event: string) => listeners.some(([name]) => name === event);
+const emit = (event: string, payload = {}) =>
+  listeners.forEach(([name, listener]) => name === event && listener({ payload }));
+
+const commands: Record<string, (args: never) => unknown> = {
+  local_file_exists: ({ filename }: { filename: string }) =>
+    locked && filename === 'config/anticheat_stop',
+  take_run_requests: () => requests.splice(0),
+  save_run_history: ({ record }: { record: RunHistoryRecord }) => void missed.push(record),
+  send_notice: (notice) => void notices.push(notice),
+  maa_find_win32_windows: () => [],
+  maa_get_instance_state: () => ({ connected: true, resource_loaded: true }),
+  maa_start_tasks: () => {
+    submitted = true;
+    throw new Error('Agent connection timeout');
+  },
+  is_workstation_locked: () => false,
+  get_data_dir: () => '.',
+  get_config_snapshot: () => ({
+    config: { version: '1.0', instances: [], settings: {} },
+    revision: '1',
+  }),
+  is_elevated: () => true,
+  'plugin:event|listen': ({ event, handler }: { event: string; handler: number }) => {
+    listeners.push([event, callbacks.get(handler)!]);
+    return handler;
+  },
+};
+
+before(async () => {
+  const items = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => items.set(key, value),
+    removeItem: (key: string) => items.delete(key),
+  };
+  // Toolbar 用 headless 渲染时没有内容，所以不需要真的 DOM
+  const page = Object.assign(new EventTarget(), { nodeType: 9, activeElement: null });
+  const container = Object.assign(new EventTarget(), {
+    nodeType: 1,
+    tagName: 'DIV',
+    namespaceURI: 'http://www.w3.org/1999/xhtml',
+    ownerDocument: page,
+  });
+  const window = Object.assign(new EventTarget(), {
+    location: new URL('http://fixture.invalid/'),
+    document: page,
+    localStorage: storage,
+    sessionStorage: storage,
+    HTMLIFrameElement: class {},
+    __TAURI__: {},
+    __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+    __TAURI_INTERNALS__: {
+      invoke: async (command: string, args: never) => commands[command]?.(args) ?? null,
+      transformCallback: (callback: (event: unknown) => void) => {
+        callbacks.set(callbacks.size + 1, callback);
+        return callbacks.size;
+      },
+    },
+  });
+  for (const [name, value] of Object.entries({
+    window: Object.assign(window, { self: window, top: window }),
+    localStorage: storage,
+    sessionStorage: storage,
+  }))
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+
+  server = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false,
+    optimizeDeps: { noDiscovery: true, include: [] },
+    resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
+    server: { middlewareMode: true, ws: false, watch: null },
+    appType: 'custom',
+  });
+  const load = async <T>(path: string) => (await server.ssrLoadModule(path)) as T;
+  await load('/src/i18n/index.ts');
+  const config = await load<typeof import('../src/services/configService')>(
+    '/src/services/configService.ts',
+  );
+  await config.loadConfig('.', 'MaaDNA');
+  appStore = await load('/src/stores/appStore.ts');
+  run = await load('/src/maadna/run.ts');
+  schedule = await load('/src/services/scheduleService.ts');
+  const { Toolbar } = await load<typeof import('../src/components/Toolbar')>(
+    '/src/components/Toolbar.tsx',
+  );
+  const { useMaaCallbackLogger } = await load<typeof import('../src/utils/useMaaCallbackLogger')>(
+    '/src/utils/useMaaCallbackLogger.ts',
+  );
+  appStore.useAppStore.setState({
+    backendOS: 'windows',
+    projectInterface: {
+      interface_version: 2,
+      name: 'MaaDNA',
+      controller: [
+        {
+          name: 'Win32',
+          type: 'Win32',
+          win32: { class_regex: '^UnrealWindow$', window_regex: '二重螺旋' },
+        },
+      ],
+      resource: [{ name: 'Official', path: ['./resource/base'] }],
+      task: [{ name: 'Farm', entry: 'Farm' }],
+    },
+    activeInstanceId: 'daily',
+    configPersistenceReady: true,
+    globalOptionValues: { Notice: { type: 'input', values: { address: ADDRESS } } },
+  } as never);
+
+  // sonner 载入时如果有 document，会往里面添加样式
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: page });
+  const { createElement } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(container as never);
+  const Window = () => {
+    useMaaCallbackLogger();
+    return createElement(Toolbar, { headless: true, showAddPanel: false, onToggleAddPanel() {} });
+  };
+  root.render(createElement(Window));
+  unmount = () => root.unmount();
+  await until(() => listened('run-request') && listened('maa-callback'));
+});
+
+after(async () => {
+  unmount?.();
+  await server?.close();
+});
+
+async function until(done: () => boolean) {
+  for (const end = Date.now() + 5000; !done(); await new Promise((r) => setTimeout(r, 5)))
+    assert.ok(Date.now() < end, 'timed out');
+}
+
+const daily = () => appStore.useAppStore.getState().instances[0];
+
+beforeEach(() => {
+  locked = false;
+  missed = [];
+  notices = [];
+  submitted = false;
+  appStore.useAppStore.setState({
+    isAutoStartMode: false,
+    instanceLogs: {},
+    instanceConnectionStatus: {},
+    instances: [
+      {
+        id: 'daily',
+        name: '日常',
+        isRunning: false,
+        selectedTasks: [
+          { id: 'farm', taskName: 'Farm', enabled: true, optionValues: {}, expanded: false },
+        ],
+      },
+    ],
+  });
+});
+
+async function runOnSchedule() {
+  const now = Date.now();
+  const times = [now, now + 60_000].map((at) => new Date(at).toTimeString().slice(0, 5));
+  const policy = { id: 'p', name: '每天', enabled: true, weekdays: [0, 1, 2, 3, 4, 5, 6], times };
+  appStore.useAppStore.setState({ instances: [{ ...daily(), schedulePolicies: [policy] }] });
+  localStorage.removeItem('mxu_schedule_triggeredSlots');
+  await schedule.scheduleService.check();
+}
+
+const autostart = () =>
+  new Promise((onSettled) =>
+    document.dispatchEvent(
+      new CustomEvent('mxu-start-tasks', { detail: { source: 'autostart', onSettled } }),
+    ),
+  );
+
+const notice = (reason: string, title = 'MaaDNA：「日常」未能运行') => ({
+  address: ADDRESS,
+  title,
+  message: reason,
+});
+const reasons = () => missed.map(({ logs }) => logs[0].message);
+
+test('the anti-cheat lock refuses a scheduled run and tells the player', async () => {
+  locked = true;
+  await runOnSchedule();
+  assert.ok(!submitted);
+  assert.deepEqual(reasons(), [LOCKED]);
+  assert.deepEqual(notices, [notice(LOCKED)]);
+});
+
+test('a scheduled run without a game window leaves a record and tells the player', async () => {
+  await runOnSchedule();
+  assert.ok(!submitted);
+  assert.deepEqual(reasons(), [NO_WINDOW]);
+  assert.deepEqual(notices, [notice(NO_WINDOW)]);
+});
+
+test('a scheduled run whose agent does not connect tells the player', async () => {
+  appStore.useAppStore.getState().setInstanceConnectionStatus('daily', 'Connected');
+  await until(() => appStore.useAppStore.getState().instanceConnectionStatus.daily === 'Connected');
+  await new Promise((resolve) => setTimeout(resolve));
+  await runOnSchedule();
+  assert.ok(submitted);
+  assert.deepEqual(notices, [notice('任务启动失败: Agent connection timeout')]);
+});
+
+test('a scheduled run that comes while the workflow still runs tells the player', async () => {
+  appStore.useAppStore.setState({ instances: [{ ...daily(), isRunning: true }] });
+  await runOnSchedule();
+  assert.equal(notices.length, 1);
+  assert.match(reasons()[0], /「日常」仍在运行，未再次运行。$/);
+  assert.deepEqual(notices, [notice(reasons()[0])]);
+});
+
+test('only --autostart tells the player, not a start they are watching', async () => {
+  await run.engine.start(daily());
+  await autostart();
+  assert.deepEqual(reasons(), [NO_WINDOW, NO_WINDOW]);
+  assert.deepEqual(notices, []);
+
+  appStore.useAppStore.setState({ isAutoStartMode: true });
+  await autostart();
+  assert.deepEqual(notices, [notice(NO_WINDOW)]);
+});
+
+test('--autostart while MaaDNA is open tells the player, a start from the web page does not', async () => {
+  for (const [request, expected] of [
+    [{ instanceId: 'daily', instanceName: '' }, []],
+    [{ instanceId: '', instanceName: '日常' }, [notice(NO_WINDOW)]],
+  ] as const) {
+    missed = [];
+    requests = [{ id: 1, stop: false, ...request }];
+    emit('run-request');
+    await until(() => missed.length > 0);
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(notices, expected);
+  }
+});
+
+test('nothing is sent without an address', async () => {
+  const { globalOptionValues } = appStore.useAppStore.getState();
+  appStore.useAppStore.setState({ globalOptionValues: {} });
+  await runOnSchedule();
+  appStore.useAppStore.setState({ globalOptionValues });
+  assert.deepEqual(reasons(), [NO_WINDOW]);
+  assert.deepEqual(notices, []);
+});
+
+test('an agent that exits during a run is reported', async () => {
+  emit('maa-callback', {
+    instance_id: 'daily',
+    message: 'MXU.Agent.Exited',
+    details: JSON.stringify({ agent_index: 0, exit_status: 'exit code: 0xc0000005' }),
+  });
+  await until(() => notices.length > 0);
+  const [{ title, message }] = notices as { title: string; message: string }[];
+  assert.equal(title, 'MaaDNA：「日常」意外中断');
+  assert.match(message, /^Agent 进程意外退出（exit code: 0xc0000005）/);
+});

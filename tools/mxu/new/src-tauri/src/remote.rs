@@ -13,28 +13,33 @@ struct Client {
     output: BufReader<ChildStdout>,
 }
 
+/// 在 MaaDNA 的文件夹里运行自带的 Python
+pub fn python(args: &[&str]) -> Result<Command, String> {
+    let folder = crate::commands::utils::get_exe_directory()?;
+    let python = if cfg!(windows) {
+        "python/python.exe"
+    } else {
+        "python/bin/python3"
+    };
+    let mut command = Command::new(folder.join(python));
+    command.args(args).current_dir(&folder);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    Ok(command)
+}
+
 impl Client {
     fn start() -> Result<Self, String> {
-        let folder = crate::commands::utils::get_exe_directory()?;
-        let python = if cfg!(windows) {
-            "python/python.exe"
-        } else {
-            "python/bin/python3"
-        };
-        let mut command = Command::new(folder.join(python));
-        command
-            .args(["-B", "-m", "src.remote.client"])
-            .current_dir(&folder)
+        let mut child = python(&["-B", "-m", "src.remote.client"])?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| e.to_string())?;
         let output = child.stdout.take().ok_or("no stdout")?;
         Ok(Self {
             child,

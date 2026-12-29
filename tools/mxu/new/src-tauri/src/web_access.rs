@@ -170,6 +170,10 @@ async fn check(
     next: Next,
 ) -> Response {
     let path = request.uri().path();
+    // 界面不从网页启动预任务，而这个请求可以运行任意程序
+    if path.starts_with("/api/maa/instances/") && path.ends_with("/pretask") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let caller = if from_this_computer(peer, request.headers()) {
         Caller::Local
     } else {
@@ -303,6 +307,11 @@ mod tests {
             ))));
             let app = Router::new()
                 .route("/api/maa/state", get(|| async { "state" }))
+                .route("/api/maa/instances/:id/pretask", post(|| async { "ran" }))
+                .route(
+                    "/api/maa/instances/:id/pretask/stop",
+                    post(|| async { "set" }),
+                )
                 .fallback(|| async { "page" });
             Self {
                 access,
@@ -350,6 +359,24 @@ mod tests {
         let page = Page::new();
         for from in [HERE, "[::1]:50000", "[::ffff:127.0.0.1]:50000"] {
             assert_eq!(page.get(from, "/api/maa/state", &[]).await, StatusCode::OK);
+        }
+    }
+
+    #[tokio::test]
+    async fn no_caller_can_start_a_program_as_a_pretask() {
+        let page = Page::new();
+        let cookie = page.sign_in(&page.access.code()).await.unwrap();
+        for (path, expected) in [
+            ("/api/maa/instances/a/pretask", StatusCode::FORBIDDEN),
+            ("/api/maa/instances/a/pretask/stop", StatusCode::OK),
+        ] {
+            for from in [HERE, DEVICE] {
+                let request = Request::post(path)
+                    .header("cookie", &cookie)
+                    .body(Body::from(r#"{"program":"calc.exe","args":[]}"#))
+                    .unwrap();
+                assert_eq!(page.send(from, request).await.status(), expected, "{from}");
+            }
         }
     }
 

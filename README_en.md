@@ -161,7 +161,7 @@ You can also set a trigger time in Windows Task Scheduler, select `MaaDNA.exe` a
 
 ### Notification when a run ends
 
-Enter an address in 设置 → 通知 → 通知地址 (Settings → Notification → Notification address), and the app sends each task's result there when the workflow ends. Leave it empty to send nothing. Nothing is sent when you stop it yourself, but a stop caused by an anti-cheat message is sent. The message holds task names, start and end times, results, and each task's last log message. It never holds screenshots or account information.
+Enter an address in 设置 → 通知 → 通知地址 (Settings → Notification → Notification address), and the app sends each task's result there when the workflow ends. Leave it empty to send nothing. Nothing is sent when you stop it yourself, but a stop caused by an anti-cheat message is sent. If a scheduled run or one started with `--autostart` cannot start, or the task process dies during a run, the reason is sent too. The message holds task names, start and end times, results, and each task's last log message. It never holds screenshots or account information.
 
 If the game is waiting at the sign-in screen during a run, the app tells you right away: a dialog in the main window, a system notification, and a message to the notification address if you entered one. It waits about 10 minutes and carries on once you have signed in. If nobody signs in, the task fails, and later tasks in the same run neither remind you again nor wait that long.
 

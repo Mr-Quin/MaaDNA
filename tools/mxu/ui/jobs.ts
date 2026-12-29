@@ -21,6 +21,8 @@ export interface Job {
   abortable?: (v: Values) => boolean;
   /** 中止后留在关卡中，要先运行 AbortCleanup 退出 */
   leaves?: true;
+  /** 关卡会被认成大世界，所以失败后也要先运行 AbortCleanup，再运行后面的步骤 */
+  strands?: true;
   /** agent 用 message.result 报告的结果，都属于正常结束 */
   results?: Record<string, string>;
 }
@@ -61,8 +63,8 @@ export const JOBS: Record<string, Job> = {
   },
   Nightbook: { fights: true, manual: true, leaves: true },
   Commission: { fights: true, manual: true, leaves: true },
-  Theatre: { first: true, fights: true, leaves: true },
-  MoonHunter: { first: true, fights: true, leaves: true, uses: () => ['门票'] },
+  Theatre: { first: true, fights: true, leaves: true, strands: true },
+  MoonHunter: { first: true, fights: true, leaves: true, strands: true, uses: () => ['门票'] },
   Fishing: { first: true, leaves: true, uses: () => ['鱼饵'] },
   Claim: { uses: (v) => (v.ticked('ClaimPages').includes('ClaimRenown') ? ['惠赠物品'] : []) },
   LetterBuy: {

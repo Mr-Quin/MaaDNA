@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -273,6 +274,19 @@ class NoticeTest(Case):
         self.assertEqual(len(self.inbox.got), 1)
         self.assertIn('已发送', said[0])
         self.assertIn('请先', said[1])
+
+    def test_the_window_can_send_one_without_the_agent(self):
+        def send(address):
+            asked = {'address': address, 'title': 'MaaDNA：「日常」未能运行', 'message': '任务启动失败: 未搜索到任何窗口'}
+            command = [sys.executable, '-I', os.path.join('agent', 'notice.py')]
+            done = subprocess.run(command, cwd=ROOT, input=json.dumps(asked, ensure_ascii=False).encode(), capture_output=True, timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr.decode(errors='replace'))
+            return done.stdout.decode()
+
+        self.assertEqual(send(self.url + '/secret'), '')
+        self.assertEqual(self.inbox.got, [('POST', '/secret', 'MaaDNA：「日常」未能运行\n任务启动失败: 未搜索到任何窗口')])
+        self.inbox.code = 404
+        self.assertEqual(send(self.url + '/secret'), '服务器返回 404')
 
     def test_a_server_that_does_not_answer_is_given_up_in_time(self):
         with patch.object(notify, 'TOTAL', 0.1), patch.object(notify.urllib.request, 'urlopen', lambda *_, **__: time.sleep(1)):

@@ -76,6 +76,8 @@ pub struct RunPlan {
     steps: Vec<Step>,
     cleanup: Option<TaskConfig>,
     needs_cleanup: bool,
+    /// 失败的步骤可能还在关卡中，只在后面还有步骤要操作游戏时才清理
+    stranded: bool,
     current: Option<(Turn, i64)>,
     abort: Option<Abort>,
     began: Option<i64>,
@@ -170,8 +172,9 @@ impl RunPlan {
             } else if !met {
                 step.end(BLOCKED, now);
             } else {
-                if self.needs_cleanup && !is_builtin(&step.task.entry) {
+                if (self.needs_cleanup || self.stranded) && !is_builtin(&step.task.entry) {
                     self.needs_cleanup = false;
+                    self.stranded = false;
                     if let Some(cleanup) = &self.cleanup {
                         return Some((Turn::Cleanup, cleanup.clone()));
                     }
@@ -218,6 +221,7 @@ impl RunPlan {
         };
         step.end(result, now);
         self.needs_cleanup |= result == ABORTED && step.task.leaves;
+        self.stranded |= result == FAILED && step.task.strands;
     }
 
     /// 停止整个运行。正在运行的步骤可能恰好自己结束，那时 `finish` 会改写它的结果。
@@ -724,6 +728,32 @@ mod tests {
         run.succeed();
         assert_eq!(run.posted.last().unwrap(), "d");
         assert_eq!(run.plan.succeeded(), Some(true));
+    }
+
+    #[test]
+    fn a_failure_that_may_strand_the_game_is_cleaned_up_before_the_next_step_that_plays() {
+        let theatre = || TaskConfig {
+            leaves: true,
+            strands: true,
+            ..step("theatre")
+        };
+        let builtin = TaskConfig {
+            entry: "MXU_SLEEP".into(),
+            ..step("wait")
+        };
+        let mut run = Run::new(vec![theatre(), builtin.clone(), step("b"), step("c")]);
+        run.finish(Failed);
+        run.succeed();
+        assert_eq!(run.posted, ["theatre", "wait", CLEANUP]);
+        run.succeed();
+        run.succeed();
+        assert_eq!(run.posted[3..], ["b", "c"]);
+
+        let mut run = Run::new(vec![theatre(), builtin]);
+        run.finish(Failed);
+        run.succeed();
+        assert_eq!(run.posted, ["theatre", "wait"]);
+        assert!(!run.plan.is_open());
     }
 
     #[test]

@@ -252,12 +252,15 @@ def check_interface(nodes, problems):
     presets = [t for f in files for preset in f.get('preset', []) for t in preset['task']]
     chosen |= {(name, case) for t in presets for name, picked in t.get('option', {}).items() for case in many(picked)}
     jobs = JOBS.read_text('utf-8')
+    modes = re.findall(r"'([^']+)'", re.search(r'\bMODES = \[(.*?)\]', jobs, re.S)[1])
     listed = job_entries(jobs)
     for task in (t for f in files for t in f.get('task', [])):
         entry = listed.get(task['name'], '')
         if bool(ENTERS & reached_actions(nodes, task['entry'])) != ('leaves: true' in entry):
             problems.append(f'{task["name"]} 是否会进入关卡，check.py 的 ENTERS 和 jobs.ts 的 leaves 不一致')
         for option, case in spending_choices(task, options):
+            if option not in modes:
+                problems.append(f'{task["name"]} 的「{case}」会消耗物品，要把 {option} 写进 jobs.ts 的 MODES，导入工作流时才会改回默认值')
             if f"'{option}'" not in entry or f"'{case}'" not in entry:
                 problems.append(f'{task["name"]} 的「{case}」会消耗物品，要在 jobs.ts 的 uses 中写明')
             if not re.search(rf"\babortable: [^,]*'{option}'", entry):
