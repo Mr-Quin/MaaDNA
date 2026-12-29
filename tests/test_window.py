@@ -1,4 +1,4 @@
-# 用真正的 MaaFramework 运行每个任务：游戏窗口不是 16:9
+# 用真正的 MaaFramework 运行每个任务：游戏窗口不是 16:9，或者中途关闭
 import json
 import os
 import sys
@@ -28,14 +28,17 @@ ENTRIES = {t['entry'] for f in (check.ASSETS / 'tasks').glob('*.json') for t in 
 
 
 class Game(CustomController):
-    """size 是窗口的宽高。"""
+    """size 是窗口的宽高。截过 left 张图以后窗口关闭，None 是一直开着。"""
 
-    def __init__(self, size):
-        self.size, self.inputs = size, []
+    def __init__(self, size, left=None):
+        self.size, self.left, self.inputs = size, left, []
         super().__init__()
 
     def connect(self):
         return True
+
+    def connected(self):
+        return self.left != 0
 
     def request_uuid(self):
         return 'game'
@@ -44,6 +47,10 @@ class Game(CustomController):
         return 0
 
     def screencap(self):
+        if self.left is not None:
+            self.left = max(0, self.left - 1)
+            if not self.left:
+                return np.zeros((0, 0, 3), np.uint8)
         return np.full((self.size[1], self.size[0], 3), 60, np.uint8)
 
     def click(self, x, y):
@@ -102,6 +109,13 @@ class GameWindowTest(unittest.TestCase):
             self.assertTrue(window.is_wide(*size), size)
         for size in ((1920, 1200), (2560, 1080), (3440, 1440), (1920, 1017), (1024, 768)):
             self.assertFalse(window.is_wide(*size), size)
+
+    def test_a_closed_window_is_the_reason(self):
+        # 前一个有自己的失败说明，后一个没有
+        for entry, waits in (('ClaimMain', 'SceneAnyEnterMainMenu'), ('FishingMain', 'FishingBegin')):
+            with self.subTest(entry):
+                found = self.run_task(entry, Game((1280, 720), left=3), **{waits: {'timeout': 500}})
+                self.assertEqual(found, (FAILED, '游戏窗口已关闭'))
 
 
 if __name__ == '__main__':

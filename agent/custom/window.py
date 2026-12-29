@@ -1,15 +1,18 @@
-"""每个步骤开始时检查游戏窗口的宽高比。
+"""每个步骤开始时检查游戏窗口的宽高比，游戏窗口关闭时说明原因。
 
 流水线没有所有任务都经过的节点，只有框架的通知每个任务都会收到。
 """
 
 from maa.context import ContextEventSink
-from steps import BUILT_IN, trace
+from steps import BUILT_IN, record, trace
+
+from custom.message import say
 
 # 这些任务不看游戏画面
 NO_GAME = {*BUILT_IN, 'LiftStopMain', 'TestNoticeMain', 'AdviceMain'}
 # 窗口的宽高只能是整数，1366×768 也算 16:9
 ROUNDING = 2
+CLOSED = '游戏窗口已关闭'
 
 
 def is_wide(width, height):
@@ -26,6 +29,10 @@ class GameWindow(ContextEventSink):
             self.checked = details['task_id']
             if trace.entry not in NO_GAME:
                 self.check_size(context)
+        elif msg == 'Node.PipelineNode.Failed' and not context.tasker.controller.connected:
+            # 一个步骤失败时，里外几层节点会依次失败
+            if not record.last or record.last['said'] != CLOSED:
+                say(context, CLOSED)
 
     def check_size(self, context):
         controller = context.tasker.controller
