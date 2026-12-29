@@ -5,6 +5,7 @@ import { maaService } from '@/services/maaService';
 import { useAppStore } from '@/stores/appStore';
 import type { Instance } from '@/types/interface';
 import { getDesktopWindowFilters } from '@/utils/controller';
+import { loggers } from '@/utils/logger';
 import { isTauri } from '@/utils/paths';
 import {
   cannotRunHere,
@@ -24,7 +25,11 @@ export const useLatch = create(() => ({ locked: false }));
 
 export const isLocked = () => localFileExists(LATCH);
 
-const readLatch = async () => useLatch.setState({ locked: await isLocked() });
+const readLatch = () =>
+  isLocked().then(
+    (locked) => useLatch.setState({ locked }),
+    (e) => loggers.ui.warn('读取反作弊锁定状态失败:', e),
+  );
 
 export function useWatchLatch() {
   const running = useAppStore((s) => s.instances.some((i) => i.isRunning));

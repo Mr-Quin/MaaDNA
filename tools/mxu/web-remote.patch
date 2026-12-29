@@ -4600,6 +4600,38 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
      restartMessage: '更改 Web 服务设置需要重启才能生效，是否立即重启？',
      restartLater: '稍后重启',
      restartNow: '立即重启',
+diff --git a/src/services/contentResolver.ts b/src/services/contentResolver.ts
+--- a/src/services/contentResolver.ts
++++ b/src/services/contentResolver.ts
+@@ -162,21 +162,18 @@ export async function readLocalFileBase64(filename: string): Promise<string> {
+ }
+ 
+ /**
+- * 检查本地文件是否存在
++ * 检查本地文件是否存在。网页连接断开时无法得知，抛出错误
+  */
+ export async function localFileExists(filename: string): Promise<boolean> {
+   if (isTauri()) {
+     return await invoke<boolean>('local_file_exists', { filename });
+   } else {
+-    try {
+-      const response = await fetch(
+-        `${getApiBase()}/local-file?path=${encodeURIComponent(filename)}`,
+-        { method: 'HEAD' },
+-      );
+-      return response.ok;
+-    } catch {
+-      return false;
+-    }
++    const response = await fetch(
++      `${getApiBase()}/local-file?path=${encodeURIComponent(filename)}`,
++      { method: 'HEAD' },
++    );
++    if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
++    return response.ok;
+   }
+ }
+ 
 diff --git a/src/services/interfaceLoader.ts b/src/services/interfaceLoader.ts
 --- a/src/services/interfaceLoader.ts
 +++ b/src/services/interfaceLoader.ts

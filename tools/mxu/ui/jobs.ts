@@ -13,8 +13,8 @@ export interface Job {
   first?: true;
   /** 使用「战斗设置」 */
   fights?: true;
-  /** 可以使用「战斗设置」中的委托手册 */
-  manual?: true;
+  /** 按现在的选项能否使用「战斗设置」中的委托手册 */
+  manual?: (v: Values) => boolean;
   /** 一直运行到玩家停止 */
   endless?: true;
   /** 按现在的选项能否中途中止。没有写的都可以 */
@@ -31,20 +31,20 @@ export interface Job {
 export const JOBS: Record<string, Job> = {
   Letters: {
     fights: true,
-    manual: true,
+    manual: () => true,
     leaves: true,
     uses: () => ['密函'],
     results: { no_mission: '没有合适的委托', no_letters: '没有可用的密函' },
   },
   Farm: {
     fights: true,
-    manual: true,
+    manual: () => true,
     leaves: true,
     results: { nothing: '没有需要刷取的魔之楔' },
   },
   Goal: {
     fights: true,
-    manual: true,
+    manual: (v) => v.pick('GoalMode') === '直接执行',
     leaves: true,
     uses: (v) =>
       v.pick('GoalMode') === '直接执行'
@@ -61,8 +61,8 @@ export const JOBS: Record<string, Job> = {
       plan: '已列出计划',
     },
   },
-  Nightbook: { fights: true, manual: true, leaves: true },
-  Commission: { fights: true, manual: true, leaves: true },
+  Nightbook: { fights: true, manual: () => true, leaves: true },
+  Commission: { fights: true, manual: () => true, leaves: true },
   Theatre: { first: true, fights: true, leaves: true, strands: true },
   MoonHunter: { first: true, fights: true, leaves: true, strands: true, uses: () => ['门票'] },
   Fishing: { first: true, leaves: true, uses: () => ['鱼饵'] },

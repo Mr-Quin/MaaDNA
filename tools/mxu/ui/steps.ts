@@ -89,7 +89,8 @@ export const useManual = () =>
 
 export function usesOf(task: SelectedTask, chosenManual: string): string[] {
   const { uses, manual } = jobOf(task.taskName);
-  return [...(uses?.(valuesOf(task)) ?? []), ...(manual && chosenManual ? ['委托手册'] : [])];
+  const values = valuesOf(task);
+  return [...(uses?.(values) ?? []), ...(chosenManual && manual?.(values) ? ['委托手册'] : [])];
 }
 
 /** 正在使用的选项，包括选中的选项里面的 */

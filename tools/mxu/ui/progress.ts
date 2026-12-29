@@ -56,10 +56,9 @@ export const lastSaid = (record: RunHistoryRecord, stepId: string) =>
   );
 
 export function resultText(record: RunHistoryRecord) {
-  const failed = record.tasks.filter((task) => task.status === 'failed').length;
+  const count = (status: string) => record.tasks.filter((task) => task.status === status).length;
   if (record.result === 'stopped') return { text: '已停止', tone: '' };
   if (record.result === 'succeeded') {
-    const count = (status: string) => record.tasks.filter((task) => task.status === status).length;
     const [aborted, skipped, blocked] = ['aborted', 'skipped', 'blocked'].map(count);
     const others = [
       ...(aborted ? [`中止 ${aborted} 个步骤`] : []),
@@ -70,5 +69,7 @@ export function resultText(record: RunHistoryRecord) {
     return { text: others.length ? `已完成，${others.join('，')}` : '全部完成', tone: 'ok' };
   }
   if (!record.tasks.length) return { text: '没有开始运行', tone: 'bad' };
-  return { text: `${failed} 个步骤失败`, tone: 'bad' };
+  const failed = count('failed');
+  const text = failed ? `${failed} 个步骤失败` : `运行中断，${count('pending')} 个步骤未完成`;
+  return { text, tone: 'bad' };
 }

@@ -43,9 +43,9 @@ export function usual(
   );
   // 没有可做的事而提前结束的很快，只有这样的记录时才参考
   const full = ended.filter(({ task }) => !task.result || task.result === 'done');
-  const done = full.some(({ task }) => task.stepId === step.id) ? full : ended;
   const own = ({ task }: (typeof ended)[number]) => task.stepId === step.id;
   const same = ({ task }: (typeof ended)[number]) => task.taskName === step.taskName;
+  const done = full.some(ended.some(own) ? own : same) ? full : ended;
   const alike = done.filter((run) => run.task.settings === settings && (own(run) || same(run)));
   // 只列出计划的用时由设置决定，设置相同才能参考
   const planned = ended.filter(

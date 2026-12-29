@@ -155,15 +155,24 @@ export function useFullRecord(instanceId = '', recordId = ''): RunHistoryRecord 
 /** 运行结束后读入新的记录，并显示它的结果 */
 export function watchRuns() {
   const finished = new Set<string>();
+  // 开始运行时最新的记录，保存得慢时要避免把它当成这次的结果
+  const previous = new Map<string, string | undefined>();
   const show = async (id: string) => {
     const [latest] = await loadRecords(id);
     const running = useAppStore.getState().instances.find((i) => i.id === id)?.isRunning;
-    if (!latest || running || !finished.delete(id)) return;
+    if (!latest || running || latest.id === previous.get(id) || !finished.delete(id)) return;
     useRun.setState(({ shown }) => ({ shown: { ...shown, [id]: latest.id } }));
   };
   const saved = (e: Event) =>
     void show((e as CustomEvent<{ instanceId: string }>).detail.instanceId);
   window.addEventListener(RUN_HISTORY_UPDATED_EVENT, saved);
+
+  // 网页收不到保存记录的事件
+  const poll = (id: string, left = 10) =>
+    setTimeout(async () => {
+      if (finished.has(id)) await show(id);
+      if (finished.has(id) && left > 1) poll(id, left - 1);
+    }, 1500);
 
   const stop = useAppStore.subscribe((state, before) => {
     if (state.instances === before.instances) return;
@@ -173,10 +182,10 @@ export function watchRuns() {
       if (isRunning) {
         finished.delete(id);
         hideResult(id);
+        void loadRecords(id).then(([latest]) => previous.set(id, latest?.id));
       } else {
         finished.add(id);
-        // 网页收不到保存记录的事件
-        setTimeout(() => finished.has(id) && void show(id), 1500);
+        poll(id);
       }
     }
   });
