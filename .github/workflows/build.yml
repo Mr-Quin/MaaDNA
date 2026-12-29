@@ -53,15 +53,17 @@ jobs:
           pnpm install --frozen-lockfile
           if [ "$RUNNER_OS" = macOS ]; then
             RUSTFLAGS='' pnpm tauri build --bundles app
+            python3 ../tools/mxu/licenses.py . src-tauri/target/release/bundle/macos/mxu.app/Contents/Resources/THIRD-PARTY.txt
             cd src-tauri/target/release/bundle/macos
             ditto -c -k --keepParent mxu.app "$GITHUB_WORKSPACE/mxu.zip"
             exit
           fi
           pnpm tauri build --no-bundle
+          python ../tools/mxu/licenses.py . src-tauri/target/release/THIRD-PARTY.txt
           cd src-tauri/target/release
           grep -q mxu-web-guard mxu.exe
           if grep -qi 'vcruntime140' mxu.exe; then echo 'mxu.exe needs the C++ runtime'; exit 1; fi
-          7z a "$GITHUB_WORKSPACE/mxu.zip" mxu.exe
+          7z a "$GITHUB_WORKSPACE/mxu.zip" mxu.exe THIRD-PARTY.txt
       - uses: actions/upload-artifact@v7
         with:
           name: mxu-${{ runner.os }}

@@ -40,14 +40,21 @@
    pnpm tauri build --no-bundle
    ```
 
-5. 将生成的 `src-tauri/target/release/mxu.exe` 压缩为 ZIP 文件。运行 `tools/install.py` 时，将该压缩包的路径传给 `--mxu`。
+5. 运行以下命令，生成 Rust 和 npm 组件的许可证列表。
 
-在 Mac 上安装 Node.js、pnpm、Rust 和 Xcode 命令行工具后，按步骤 2 在终端中下载并进入 MXU 源码目录。将下列命令中的 `~/MaaDNA` 替换为本仓库的实际路径，准备源码并构建 MXU。运行 `tools/install.py` 时，直接将生成的 `src-tauri/target/release/bundle/macos/mxu.app` 的路径传给 `--mxu`，无需压缩。
+   ```powershell
+   python "C:\MaaDNA\tools\mxu\licenses.py" . src-tauri\target\release\THIRD-PARTY.txt
+   ```
+
+6. 将 `src-tauri/target/release` 中的 `mxu.exe` 和 `THIRD-PARTY.txt` 一起压缩为 ZIP 文件。运行 `tools/install.py` 时，将该压缩包的路径传给 `--mxu`。使用 `--package` 时，压缩包中必须包含 `THIRD-PARTY.txt`。
+
+在 Mac 上安装 Node.js、pnpm、Rust 和 Xcode 命令行工具后，按步骤 2 在终端中下载并进入 MXU 源码目录。将下列命令中的 `~/MaaDNA` 替换为本仓库的实际路径，准备源码、构建 MXU，并生成 Rust 和 npm 组件的许可证列表。`THIRD-PARTY.txt` 为必需文件，路径必须为 `src-tauri/target/release/bundle/macos/mxu.app/Contents/Resources/THIRD-PARTY.txt`。运行 `tools/install.py` 时，直接将生成的 `src-tauri/target/release/bundle/macos/mxu.app` 的路径传给 `--mxu`，无需压缩。
 
 ```sh
 python3 ~/MaaDNA/tools/mxu/prepare.py .
 pnpm install
 pnpm tauri build --bundles app --no-sign
+python3 ~/MaaDNA/tools/mxu/licenses.py . src-tauri/target/release/bundle/macos/mxu.app/Contents/Resources/THIRD-PARTY.txt
 ```
 
 修改 `new/`、`ui/` 或补丁后，在 MXU 源码目录中运行以下命令，与 GitHub 上的检查相同。标有 `ignore` 的测试需要 MaaFramework 的运行库，路径在 `MXU_TEST_MAA_LIBRARY` 中填写。

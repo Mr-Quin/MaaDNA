@@ -20,7 +20,9 @@ def one(pattern, where):
 class NoticeTest(unittest.TestCase):
     def test_every_component_is_listed_with_the_version_in_the_package(self):
         build = text('.github', 'workflows', 'build.yml')
-        want = {p['name']: p['version'] for p in tomllib.loads(text('uv.lock'))['package'] if p['name'] != 'maadna'}
+        # maaagentbinary 由 install.py 删去
+        left_out = {'maadna', 'maaagentbinary'}
+        want = {p['name']: p['version'] for p in tomllib.loads(text('uv.lock'))['package'] if p['name'] not in left_out}
         want |= {name: one(rf'repository: MaaXYZ/{name}\n\s+ref: (\S+)', build) for name in ('MXU', 'MaaCommonAssets')}
         want |= {
             'Python': one(r'--managed-python --no-project --python (\S+)', build),

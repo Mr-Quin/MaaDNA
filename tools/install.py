@@ -25,6 +25,7 @@ UNUSED_DLLS = (
     'MaaRecordControlUnit',
     'ViGEmClient',
 )
+LICENSES = 'THIRD-PARTY.txt'
 SKIP = shutil.ignore_patterns('__pycache__', '*.pyc')
 # MaaFramework 要用微软的 C++ 运行库，刚装好的 Windows 上没有
 RUNTIME = ('msvcp140', 'msvcp140_1', 'msvcp140_atomic_wait', 'concrt140', 'vcruntime140', 'vcruntime140_1')
@@ -55,6 +56,8 @@ def mac(mxu, out, to):
     app = out / 'MaaDNA.app'
     shutil.rmtree(app, ignore_errors=True)
     shutil.copytree(mxu, app, symlinks=True)
+    if not (app / 'Contents' / 'Resources' / LICENSES).exists():
+        sys.exit(f'{mxu} 里缺少 Contents/Resources/{LICENSES}，用 tools/mxu/licenses.py 生成')
     version = json.loads((ROOT / 'assets' / 'interface.json').read_text('utf-8'))['version']
     info = app / 'Contents' / 'Info.plist'
     about = plistlib.loads(info.read_bytes())
@@ -118,8 +121,11 @@ def main():
         sys.exit(f'生成安装包时，{out} 必须是空文件夹')
     with zipfile.ZipFile(args.mxu) as z:
         window = [z.read(item) for item in z.namelist() if item.lower().endswith('mxu.exe')]
+        licenses = z.read(LICENSES) if LICENSES in z.namelist() else None
     if len(window) != 1:
         sys.exit(f'{args.mxu} 里应该有一个 mxu.exe，找到 {len(window)} 个')
+    if args.package and not licenses:
+        sys.exit(f'{args.mxu} 里缺少 {LICENSES}，用 tools/mxu/licenses.py 生成')
     if missing := [name for name in ('det.onnx', 'rec.onnx', 'keys.txt') if not (args.ocr / name).is_file()]:
         sys.exit(f'{args.ocr} 里缺少 {"、".join(missing)}')
 
@@ -147,7 +153,12 @@ def main():
         (out / 'maafw' / f'{name}.dll').unlink(missing_ok=True)
     for name in RUNTIME:
         copy(Path(os.environ['SystemRoot'], 'System32', f'{name}.dll'), out / 'maafw' / f'{name}.dll')
+    # 用来控制安卓设备，MaaDNA 用不到
+    for unused in exe.parent.glob('Lib/site-packages/[Mm]aa[Aa]gent[Bb]inary*'):
+        shutil.rmtree(unused)
     (out / 'MaaDNA.exe').write_bytes(window[0])
+    if licenses:
+        (out / LICENSES).write_bytes(licenses)
     settings = out / 'config' / 'mxu-MaaDNA.json'
     if not settings.exists():
         settings.parent.mkdir(exist_ok=True)
