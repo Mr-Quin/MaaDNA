@@ -352,7 +352,6 @@ claude mcp add maadna -- ssh <电脑名称> "C:\Downloads\MaaDNA\python\python.e
 | [src/remote](src/remote)、[agent/remote.py](agent/remote.py) | 远程控制客户端，以及在远程电脑上启动 MaaDNA 的程序 |
 | [src/session](src/session) | 智能体会话、操作限制、录制和 MCP 协议 |
 | [tools](tools) | 构建与资源检查脚本 |
-| [harness](harness) | 菜单导航的测试、录制与模拟工具 |
 
 Pipeline 中以 `__` 开头的节点仅供所在文件内部使用。
 
@@ -378,14 +377,6 @@ assets/resource/base/model/ocr/
 ├── rec.onnx
 └── keys.txt
 ```
-
-以下菜单导航测试无需启动游戏，也无需文字识别模型。
-
-```powershell
-uv run python -m unittest harness.test_world
-```
-
-部分测试依赖本地录制的游戏画面和识别结果，缺少这些数据时会跳过。录制和模拟方法见 [harness/README.md](harness/README.md)。
 
 ### 提交前检查
 

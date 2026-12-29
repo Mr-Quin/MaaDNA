@@ -310,7 +310,6 @@ The app uses on-screen text to block actions such as making purchases, topping u
 | [src/remote](src/remote) and [agent/remote.py](agent/remote.py) | The remote control client and the program that starts MaaDNA on the remote PC |
 | [src/session](src/session) | Agent sessions, action restrictions, recordings, and the MCP protocol |
 | [tools](tools) | Build and resource validation scripts |
-| [harness](harness) | Testing, recording, and simulation tools for menu navigation |
 
 Pipeline nodes whose names start with `__` are private to the file that defines them.
 
@@ -336,14 +335,6 @@ assets/resource/base/model/ocr/
 ├── rec.onnx
 └── keys.txt
 ```
-
-The following menu navigation tests run without launching the game or installing the OCR model.
-
-```powershell
-uv run python -m unittest harness.test_world
-```
-
-Some tests depend on locally recorded game screenshots and recognition results. They are skipped if the data is missing. See [harness/README.md](harness/README.md) for recording and simulation instructions.
 
 ### Pre-commit checks
 
