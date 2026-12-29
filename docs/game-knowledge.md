@@ -217,6 +217,18 @@ The device is operated once per run. After that, with auto rounds on, the game h
 - The page is not always the level of the enemy: Lv.10 enemies are on page 20, and enemies of Lv.75 and Lv.80 are mixed over pages 75 and 80 (`PAGES` in `src/inventory/goals.py` has the lists, read from the game on every page). Page 20 has 6 stages, 30 has 4, 40 has 5, 50 has 8, 55 has 6, 60 has 19, 65 has 11, 70 has 6, 75 has 12, 80 has 13.
 - Stage names match the ones 魔之匣 lists as sources, except that the game's font makes Ⅱ read as II, ⅡI or IⅡI.
 
+## 梦魇残声 (weekly bosses)
+
+Seen up to the start button. The fight, its end and the reward screens have not been seen yet.
+
+- Route: 历练 → 梦魇残声 → pick a boss in the row at the bottom → 前往挑战 → the map opens with the boss marked → 前往. The game loads straight into the boss's arena.
+- Five bosses: 西比尔, 嗜晶者, 羽化者, 炼火的典狱长, 雪国的野兽. The last one is cut off at the right until the row is scrolled.
+- 本周奖励次数 n/5 is one count shared by all of them. 首次通关不消耗奖励次数 stands under some bosses: the first clear does not use the count. Entering shows no price.
+- In the arena, a column of blue light starts the fight. It is ahead of the arrival point and slightly to the left, about four seconds of walking. The prompt 「F 开启挑战」 appears only right beside it. OCR reads the gear icon of the prompt as G, and G opens 教学.
+- The panel after F: levels Lv.30 to Lv.80 on the left, the highest one already picked, then 完成挑战可获得, the weekly count, 开始匹配 (with other players) and 开始挑战 (alone). `screens.classify` calls it `start`, the same as the start page of a mission.
+- 炼火的典狱长 at Lv.80 lists 10,000 铜币, 3 of a purple material and 3 to 5 of a weapon item for one win. Only the icons were seen, so which items they are is a guess until one is opened.
+- In the texts of the game, OCR reads 梦魇 as 梦魔. `text_zh.py` holds the misread form on purpose.
+
 ## 沉浸式戏剧
 
 Route: 历练 → 歧路足音 → tile 沉浸式戏剧 → 前往 → 经典剧目 or 热映剧目 → 第N幕 → lineup page.
