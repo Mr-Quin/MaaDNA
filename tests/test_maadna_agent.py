@@ -253,6 +253,20 @@ class HaltTest(Case):
             screen.Halt().set_up(data)
             self.assertFalse(anticheat.tripped.is_set())
 
+    def test_a_message_first_seen_while_a_step_fails_locks_the_next_process(self):
+        @mission.reported
+        def run(action, context, argv):
+            raise Failed('没有这个关卡')
+
+        self.context.tasker.controller.cached_image = BLACK
+        self.items = [word('检测到游戏环境异常(4331003)', 640, 340)]
+        with tempfile.TemporaryDirectory() as data, patch.object(screen, 'halt', screen.Halt()) as halt:
+            halt.set_up(data)
+            self.assertFalse(run(None, self.context, None))
+            anticheat.tripped.clear()
+            screen.Halt().set_up(data)
+            self.assertTrue(anticheat.tripped.is_set())
+
 
 class ReportedTest(Case):
     def test_the_user_is_told_about_the_anti_cheat_before_everything_stops(self):

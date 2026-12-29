@@ -45,7 +45,7 @@ class Look:
             try:
                 anticheat.check(scr.items)
             except anticheat.AntiCheat:
-                pass
+                halt.lock()
             self.key, self.seen = key, (*screens.classify(scr, ATLAS), scr)
             if self.seen[0] != 'unknown':
                 self.booting = self.seen[0] in ('boot', 'title')
@@ -163,14 +163,17 @@ class Halt:
         if os.path.exists(self.path):
             anticheat.tripped.set()
 
+    def lock(self):
+        anticheat.tripped.set()
+        if self.path:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, 'w', encoding='utf-8') as f:
+                f.write(time.strftime('%Y-%m-%d %H:%M:%S'))
+
     def now(self, context):
         """锁定并停止。停止以后界面不再收到消息，也随时可能关掉这个进程，所以别的都要先做完。"""
-        anticheat.tripped.set()
         try:
-            if self.path:
-                os.makedirs(os.path.dirname(self.path), exist_ok=True)
-                with open(self.path, 'w', encoding='utf-8') as f:
-                    f.write(time.strftime('%Y-%m-%d %H:%M:%S'))
+            self.lock()
             say(context, ANTICHEAT, display=['log', 'dialog'])
         finally:
             context.tasker.post_stop()
