@@ -98,7 +98,7 @@ A material's tooltip lists its 获取途径, and each row links to the place it 
 | 联袂演绎 / 沉浸式戏剧 | event character and 剧目票根 | spend tickets in 观剧纪念 |
 | 星耀纪念 | 星耀赠礼 gifts and 星耀硬币 | two gifts arrive a day and pile up to 24. 开启星耀赠礼 opens all of them at 3 星耀硬币 each; coins come from commissions and also buy from 星耀商店 |
 | 寻珍演练 | locked behind 世界纪游·巨阙惊锋 | |
-| 文明博弈 | goals for points, in two tabs: 常规博弈 and 挑战博弈, which gets new goals every few days | finished goals wait for 领取; Space is 全部领取 on each tab |
+| 文明博弈 | goals for points, in two tabs: 常规博弈 and 挑战博弈, which gets new goals every few days | finished goals wait for 领取; Space is 全部领取 on each tab. The points of a day turn into rewards on the next one, collected with 领取奖励 at the bottom left of 常规博弈. Until then the entry shows a red dot beside the points, such as 190/100 |
 | 奉香群英试, 夜莺飞往彩色的梦 | permanent (常驻 tab) | |
 
 The daily reward task (日常领奖) handles the 活动 option: 全部领取, badged buttons, and the login cards. It never taps 升华天赋, 编织, 前往, 购买 or 解锁.

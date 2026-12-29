@@ -74,6 +74,7 @@
                     "reset": [
                         "ClaimEventAll",
                         "ClaimEventSubSpace",
+                        "ClaimEventSubButton",
                         "ClaimEventSubPage",
                         "ClaimEventBadge",
                         "ClaimEventTip",
@@ -172,7 +173,12 @@
             }
         },
         "max_hit": 12,
-        "next": ["[JumpBack]PopupAntiCheat", "ClaimEventSubSpace", "ClaimBackToRoot"]
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "ClaimEventSubSpace",
+            "ClaimEventSubButton",
+            "ClaimBackToRoot"
+        ]
     },
     "ClaimEventSubSpace": {
         "desc": "按空格键全部领取",
@@ -193,6 +199,23 @@
             "target": [60, 60, 800, 560],
             "timeout": 2500
         }
+    },
+    "ClaimEventSubButton": {
+        "desc": "点击「领取奖励」。文明博弈前一天的积分换成的奖励在左下角领取",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [95, 600, 245, 50],
+                "expected": ["^领取奖励$"]
+            }
+        },
+        "action": { "type": "Click" },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [60, 60, 800, 560],
+            "timeout": 2500
+        },
+        "max_hit": 2
     },
     "ClaimEventAll": {
         "desc": "点击「全部领取」。领完会变灰但字还在，所以限制次数",
