@@ -10,13 +10,13 @@ from custom.message import say
 
 # 这些任务不看游戏画面
 NO_GAME = {*BUILT_IN, 'LiftStopMain', 'TestNoticeMain', 'AdviceMain'}
-# 窗口的宽高只能是整数，1366×768 也算 16:9
-ROUNDING = 2
+# 1366×768 和 1360×768 也当作 16:9，画面拉伸不到 1% 不影响点击
+TOLERANCE = 0.01
 CLOSED = '游戏窗口已关闭'
 
 
 def is_wide(width, height):
-    return abs(width - height * 16 / 9) <= ROUNDING
+    return abs(width * 9 / (height * 16) - 1) <= TOLERANCE
 
 
 class GameWindow(ContextEventSink):
@@ -42,7 +42,7 @@ class GameWindow(ContextEventSink):
         width, height = controller.resolution
         if not is_wide(width, height):
             now = f'游戏窗口的宽高比不是 16:9（当前为 {width}×{height}）'
-            why = f'{now}。请在游戏设置中改为 1920×1080 或 1280×720 等分辨率，然后重新运行任务'
+            why = f'{now}。请在游戏设置中选择 16:9 的分辨率（如 1280×720），使用窗口模式时不要最大化窗口，然后重新运行任务'
             context.override_pipeline(
                 {trace.entry: {'next': ['WindowWrongSize']}, 'WindowWrongSize': {'focus': {'Node.Action.Starting': why}}}
             )

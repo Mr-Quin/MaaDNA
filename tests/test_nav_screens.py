@@ -18,15 +18,22 @@ PHASES = {
     'letter_reward': O.LETTER_REWARD,
     'letter_select_from_ingame': O.LETTER,
     'manual_select_from_start': O.MANUAL,
+    'reset_confirm': O.OTHER,
     'result_defence': O.RESULT,
     'start_screen_defence': O.START,
     'start_screen_explore_attr': O.START,
+    'start_screen_3': O.OTHER,
     'start_screen_other_layout': O.START,
     'syr_hud': O.IN_RUN,
     'syr_hud_fighting': O.IN_RUN,
+    'syr_result': O.OTHER,
+    'syr_start': O.OTHER,
     'theatre_esc_menu': O.ESC_MENU,
     'theatre_fighting': O.IN_RUN,
     'theatre_fighting_layer2': O.IN_RUN,
+    'theatre_restart_confirm': O.OTHER,
+    'theatre_result_fail': O.OTHER,
+    'theatre_result_win': O.OTHER,
     'theatre_start': O.IN_RUN,
 }
 
@@ -52,6 +59,11 @@ class TestKeptImages(unittest.TestCase):
         for name, phase in PHASES.items():
             with self.subTest(name):
                 self.assertEqual(O.observe(Still(name)), phase)
+
+    def test_a_result_page_whose_icons_look_different_is_read_by_its_words(self):
+        still = Still('result_defence')
+        still.img = np.full((720, 1280, 3), 60, np.uint8)
+        self.assertEqual(O.observe(still), O.RESULT)
 
     def test_the_chosen_enemy_element(self):
         name = 'start_screen_explore_attr'

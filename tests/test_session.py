@@ -265,9 +265,12 @@ class LimitsTest(unittest.TestCase):
             (False, drawn(('是否消耗100月石刷新？', 640, 342), no, yes)),
             (False, drawn(('月石晶胚', 576, 475), no, yes)),
             (False, drawn(('消耗材料', 640, 342), no, yes)),
+            (False, drawn(('是否消耗100月石刷新？', 640, 342), no, ('Space 确定', 772, 417))),
+            (False, drawn(('是否消耗100月石刷新？', 640, 342), no, ('确认选择', 772, 417))),
+            (False, drawn(('是否消耗100月石刷新？', 640, 342), no, ('确定(5)', 772, 417))),
         ):
             with self.subTest(items[0]['t']):
-                button = next(i for i in items if i['t'] in limits.CONFIRM)
+                button = next(i for i in items if limits.CONFIRM.fullmatch(i['t']))
                 tries = [self.allowed(limits.check_click, items, button['x'], button['y'], named=named) for named in (True, False)]
                 tries += [self.allowed(limits.check_key, items, key) for key in ('space', 'f')]
                 self.assertEqual(set(tries), {free})
@@ -282,6 +285,18 @@ class LimitsTest(unittest.TestCase):
             self.assertTrue(self.allowed(limits.check_key, items, 'space'), text)
         for text in ('不使用', '重铸回收器概率获取'):
             self.assertTrue(self.allowed(limits.check_click, [{'t': text, 'x': 0.5, 'y': 0.7}], 0.5, 0.7), text)
+
+    def test_a_key_printed_on_such_a_button_is_refused_too(self):
+        label, hint = {'t': '提交', 'x': 0.88, 'y': 0.93}, {'t': 'F', 'x': 0.83, 'y': 0.93}
+        for items, key, free in (
+            ([{**label, 't': 'Space 升级'}], 'space', False),
+            ([{**label, 't': 'F提交'}], 'f', False),
+            ([label, hint], 'f', False),
+            ([label, hint], 'space', True),
+            ([label, {**hint, 'x': 0.2}], 'f', True),
+        ):
+            with self.subTest(items[0]['t'], key=key, free=free):
+                self.assertEqual(self.allowed(limits.check_key, items, key), free)
 
     def test_the_menus_can_still_be_walked_by_their_texts(self):
         refused = set()

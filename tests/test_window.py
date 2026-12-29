@@ -94,7 +94,7 @@ class GameWindowTest(unittest.TestCase):
             return tasks[-1]['result'], tasks[-1]['said']
 
     def test_every_step_that_uses_the_game_fails_with_the_size(self):
-        why = '游戏窗口的宽高比不是 16:9（当前为 1920×1200）。请在游戏设置中改为 1920×1080 或 1280×720 等分辨率，然后重新运行任务'
+        why = '游戏窗口的宽高比不是 16:9（当前为 1920×1200）。请在游戏设置中选择 16:9 的分辨率（如 1280×720），使用窗口模式时不要最大化窗口，然后重新运行任务'
         for entry in sorted(ENTRIES - window.NO_GAME):
             with self.subTest(entry):
                 game = Game((1920, 1200))
@@ -105,7 +105,7 @@ class GameWindowTest(unittest.TestCase):
         self.assertIn('更新', said)
 
     def test_which_sizes_are_wide(self):
-        for size in ((1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (1365, 768)):
+        for size in ((1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (1360, 768)):
             self.assertTrue(window.is_wide(*size), size)
         for size in ((1920, 1200), (2560, 1080), (3440, 1440), (1920, 1017), (1024, 768)):
             self.assertFalse(window.is_wide(*size), size)

@@ -43,7 +43,8 @@ SPEND = (
 USE = re.compile('(?<![不已未在])(使用|提交|升级|突破|强化|萃取|回收)(?![中器])')
 # 弹窗上有这些字时，确认就会花出去。「消耗品」是物品的分类
 COST = re.compile('(?<!不)消耗(?!品)|月石|晶胚')
-CONFIRM = ('确定', '确认', '同意', '继续', '是')
+# 按钮上的键名和倒计时常和文字连成一段
+CONFIRM = re.compile(r'(?:Space|Esc|F)?\s*(?:确定|确认|同意|继续|是)(?:选择)?\s*(?:[(（]?\d+\s*[sS秒]?[)）]?)?')
 # 不在这里的键都不给按：回车会打开聊天，Alt 和 Win 会切到别的窗口
 KEYS = frozenset('abcdefghijklmnopqrstuvwxyz0123456789') | {'esc', 'space', 'tab', 'lshift', 'f1', 'f2', 'f3', 'f4', 'f5'}
 SAFE_KEYS = {'esc'}
@@ -75,6 +76,13 @@ def close(item, x, y, dx, dy):
     return abs(item['x'] - x) <= dx + len(item['t']) * 0.004 and abs(item['y'] - y) <= dy
 
 
+def hinted(items, item, key):
+    """按钮上标着这个键。键名可能和文字连在一起，也可能单独在文字左边。"""
+    if re.match(rf'{key}(?![a-z])', item['t'], re.I):
+        return True
+    return any(i['t'].lower() == key and i['x'] < item['x'] and close(item, i['x'], i['y'], NEAR_X, NEAR_Y / 2) for i in items)
+
+
 def check_screen(items, screen):
     if anticheat.tripped.is_set():
         raise Refused('检测到过游戏反作弊提示。请由用户检查游戏，不要重试。')
@@ -100,7 +108,7 @@ def check_click(items, x, y, named=False):
     if found and not named:
         raise Refused(f'画面中有「{found[0]["t"]}」，请指定要点击的文字，不能只提供坐标。')
     paid = found or costs(items)
-    if paid and any(i['t'] in CONFIRM and close(i, x, y, CONFIRM_X, CONFIRM_Y) for i in items):
+    if paid and any(CONFIRM.fullmatch(i['t']) and close(i, x, y, CONFIRM_X, CONFIRM_Y) for i in items):
         raise Refused(f'画面中有「{paid[0]["t"]}」，不能点击确认按钮，请由用户操作。')
 
 
@@ -110,7 +118,9 @@ def check_key(items, name):
     if not items and name in BUTTON_KEYS:
         raise Refused(UNREAD)
     found = spending(items)
-    if not found and name in BUTTON_KEYS and any(i['t'] in CONFIRM for i in items):
+    if not found and name in BUTTON_KEYS and any(CONFIRM.fullmatch(i['t']) for i in items):
         found = costs(items)
+    if not found and name in BUTTON_KEYS:
+        found = [i for i in items if USE.search(i['t']) and hinted(items, i, name)]
     if found and name not in SAFE_KEYS:
         raise Refused(f'画面中有「{found[0]["t"]}」，只能按 esc。')

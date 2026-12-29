@@ -190,9 +190,9 @@ The web interface can run programs on that computer, and signed-in devices can s
 
 运行记录 (Run history) keeps the last 50 runs of each workflow. Open a run to see, for each step, the time, the message, and the game screenshot of every action. Click a screenshot to enlarge it. This also works when you control a remote PC. When a step fails, its card in the workflow shows why, and 查看当时画面 (View the screen) shows the game at that moment.
 
-The same content is in the `traces` folder under the app folder. Open `traces/<日期>-<时间>-<任务名>/trace.html` (date, time, and task name) in a browser. Traces are stored only on the computer that runs the game. The 300 most recent are kept, up to 2 GB, and runs whose traces were removed show only the log. **Screenshots in traces mask only the UID at the bottom of the screen and may still contain character names and chat messages. Check them and redact personal information before sharing them publicly.**
+The same content is in the `traces` folder under the app folder. Open `traces/<日期>-<时间>-<任务名>/trace.html` (date, time, and task name) in a browser. Traces are stored only on the computer that runs the game. The 300 most recent are kept, up to 2 GB, and runs whose traces were removed show only the log. **Screenshots in traces mask the UID, the chat line at the bottom of menus, and the name card on the main menu. In the open world and inside missions, only the UID is masked. They may still show character names or other personal information, so check them and redact personal information before sharing them publicly.**
 
-导出日志 (Export logs) in MXU packs the logs, configuration, and debug images from the `config` and `debug` folders. They may include text recognized on the game screen, your character ID, agent connection details, and the notification address. **Send the exported archive only to developers you trust. Do not upload it publicly.**
+导出日志 (Export logs) in MXU packs the logs, configuration, and debug images from the `config` and `debug` folders. They may include text recognized on the game screen, your character ID, agent connection details, and the notification address. The app deletes files older than 7 days in the `debug` folder each time a run starts. **Send the exported archive only to developers you trust. Do not upload it publicly.**
 
 ### Known issues
 
@@ -285,7 +285,7 @@ The app saves a recording of each session in the `recordings` folder under the a
 
 ### Restrictions and privacy
 
-The app uses on-screen text to block actions such as making purchases, topping up, redeeming items, discarding items, and signing out. Log in and update the game yourself when needed. Text recognition can miss prompts, so keep an eye on the game during sessions.
+The app uses on-screen text to block actions such as making purchases, topping up, redeeming items, discarding items, and signing out. It also blocks buttons that use up items (使用, 提交, 升级, 突破, 强化), refuses to confirm dialogs that say something will be consumed, and does not click when it cannot read any text on the screen. Log in and update the game yourself when needed. Text recognition can miss prompts, so keep an eye on the game during sessions.
 
 **Game screenshots and on-screen text are sent to the agent's service provider.** The app masks information such as your account UID and filters out text recognized in those areas. Screenshots and text may still contain other personal information.
 
