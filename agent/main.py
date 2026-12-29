@@ -52,6 +52,7 @@ def main():
     import custom
     from custom.notify import finished
     from custom.report import refresh
+    from custom.window import GameWindow
     from steps import Steps, Tasks, record, trace
 
     custom.register(AgentServer, data)
@@ -59,6 +60,7 @@ def main():
     trace.set_up(data, next(p for p in PIPELINES if os.path.isdir(p)))
     refresh(os.path.join(data, 'inventory'))
     AgentServer.add_context_sink(Steps())
+    AgentServer.add_context_sink(GameWindow())
     AgentServer.add_tasker_sink(Tasks())
     if not AgentServer.start_up(sys.argv[-1]):
         sys.exit('无法与界面建立连接')

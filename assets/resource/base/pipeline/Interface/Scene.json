@@ -271,7 +271,14 @@
             "type": "Custom",
             "param": { "custom_action": "Fail" }
         },
-        "focus": { "Node.Action.Starting": "无法打开目标界面，任务已停止。请手动返回大世界后重试" }
+        "focus": { "Node.Action.Starting": "无法打开目标界面，任务已停止。请确认游戏语言为简体中文，并手动返回大世界后重试" }
+    },
+    "WindowWrongSize": {
+        "desc": "游戏窗口的宽高比不是 16:9。原因和跳转由 agent/custom/window.py 填写",
+        "action": {
+            "type": "Custom",
+            "param": { "custom_action": "Fail" }
+        }
     },
     "__SceneCloseWindow": {
         "desc": "点击右上角关闭窗口",
