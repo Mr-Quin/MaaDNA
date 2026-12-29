@@ -62,7 +62,9 @@ python3 ~/MaaDNA/tools/mxu/licenses.py . src-tauri/target/release/bundle/macos/m
 ```sh
 pnpm build
 node --import tsx --test tests/stepGraph.test.ts tests/runHistory.test.ts tests/scheduleService.test.ts tests/startRun.test.ts
-cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history commands::types notice run_requests web_access web_server
+cd src-tauri && cargo test --lib -- commands::run_plan commands::steps commands::run_history commands::types notice run_requests split_args web_access web_server
 ```
+
+MaaDNA 的构建、运行要求与提交前检查见 [docs/development.md](../../docs/development.md)。
 
 MXU 和这些补丁均采用 AGPL-3.0 许可证。

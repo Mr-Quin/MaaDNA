@@ -22,6 +22,7 @@ Automation for 二重螺旋 (Duet Night Abyss) on MaaFramework. Players run it i
 | `tools/mxu/new/` | our own files that MXU does not have, under MXU's paths: the step runner (`run_plan.rs`, `steps.rs`), run requests, the remote link, the access code other devices on the network need (`web_access.rs`) and their tests |
 | `tools/mxu/*.patch` | our changes to MXU's own files, which connect it to that interface. `prepare.py` puts patches, new files and interface into an MXU checkout. Only the main window on the gaming computer starts and stops runs. A web page, a schedule or a second launch asks it, so a run survives a dropped connection |
 | `docs/game-knowledge.md` | what the game does and where things are. Read it before touching a screen; add what you learn |
+| `docs/usage.md`, `docs/remote.md`, `docs/agents.md`, `docs/development.md` | what players and contributors read. Update the matching one with any change they would notice |
 
 `src/inventory/catalog.json` lists every item of the game with its icon, and corrects names the OCR misread. After a game update, run `python tools/catalog.py <commit> <game version>` with a newer DNA Builder commit. The icons themselves stay out of git; `tools/icons.py` downloads them.
 

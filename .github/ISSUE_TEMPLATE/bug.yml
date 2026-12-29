@@ -1,0 +1,64 @@
+name: 问题报告
+description: 提交使用 MaaDNA 时遇到的问题
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请尽量提供可复现的信息。提交前可先查看 `README.md` 的「出现问题时」，以及 `docs/usage.md`。
+
+  - type: input
+    id: version
+    attributes:
+      label: MaaDNA 版本
+      description: 在「设置 → 关于」中查看，例如 v1.0.0。
+      placeholder: v1.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: window_size
+    attributes:
+      label: 游戏窗口大小
+      description: 游戏窗口的分辨率和宽高比，例如 1280×720（16:9）。
+      placeholder: 1280×720
+    validations:
+      required: true
+
+  - type: input
+    id: workflow_step
+    attributes:
+      label: 工作流和步骤
+      description: 出问题的工作流名称和步骤名称；使用预设时请说明是否修改过。
+      placeholder: 日常 → 挑战委托密函
+    validations:
+      required: true
+
+  - type: textarea
+    id: message
+    attributes:
+      label: 步骤或运行记录说了什么
+      description: 步骤卡片上显示的原因，或「运行记录」中该步骤的提示和错误信息。请原样粘贴，不要概括。
+      placeholder: 请复制步骤卡片或运行记录中的文字。
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+      description: 你原本希望这一步做什么，实际发生了什么。
+      placeholder: 期望角色传送到冰湖城外围广场，实际停在主菜单。
+    validations:
+      required: true
+
+  - type: textarea
+    id: pictures
+    attributes:
+      label: 截图（可选）
+      description: |-
+        上传截图前，请先遮挡账号 UID、角色名称和聊天内容。
+        「导出日志」生成的压缩包可能包含账号信息和通知地址，请勿公开上传。
+      placeholder: 可直接粘贴图片，或说明图片中的遮挡情况。
+    validations:
+      required: false
