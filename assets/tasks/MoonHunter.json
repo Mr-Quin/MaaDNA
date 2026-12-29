@@ -3,7 +3,7 @@
         {
             "name": "MoonHunter",
             "label": "挑战狩月人之阶",
-            "description": "挑战限时活动，请先打开其阵容页。\n\n也可以在结算页开始运行。每局消耗门票。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "挑战限时活动（实验性），请先打开其阵容页。\n\n也可以在结算页开始运行。每局消耗门票。\n\n技能在「设置 → 战斗」中配置。",
             "entry": "MoonHunterMain",
             "group": ["Mission"],
             "option": ["RunLimit"]
