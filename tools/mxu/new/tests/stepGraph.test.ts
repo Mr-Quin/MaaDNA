@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import type { InstanceRun, StepRun } from '../src/stores/types';
+import type { InstanceRun, LogEntry, StepRun } from '../src/stores/types';
 import type { SelectedTask, StepNeed } from '../src/types/interface';
 import type { RunHistoryRecord, RunHistoryTask } from '../src/services/runHistoryService';
 
@@ -16,6 +18,8 @@ let appStore: typeof import('../src/stores/appStore');
 let steps: typeof import('../src/maadna/steps');
 let workflows: typeof import('../src/maadna/workflows');
 let progress: typeof import('../src/maadna/progress');
+let card: typeof import('../src/maadna/StepCard');
+let about: typeof import('../src/maadna/About');
 let block: typeof import('../src/maadna/block');
 let estimate: typeof import('../src/maadna/estimate');
 let run: typeof import('../src/maadna/run');
@@ -83,6 +87,8 @@ before(async () => {
   steps = await load('/src/maadna/steps.ts');
   workflows = await load('/src/maadna/workflows.ts');
   progress = await load('/src/maadna/progress.ts');
+  card = await load('/src/maadna/StepCard.tsx');
+  about = await load('/src/maadna/About.tsx');
   block = await load('/src/maadna/block.ts');
   estimate = await load('/src/maadna/estimate.ts');
   run = await load('/src/maadna/run.ts');
@@ -182,6 +188,59 @@ test('an exported workflow carries its conditions', async () => {
   const text = await sharing.buildTabConfigExportText(flow(), 'Fixture');
   const { payload } = await sharing.importTabConfigFromText('Fixture', text);
   assert.deepEqual(payload.selectedTasks[1].needs, CONDITION);
+});
+
+test('an imported workflow neither spends nor opens programs until the player says so', async () => {
+  const mode = (caseName: string) => ({ LetterBuyMode: { type: 'select' as const, caseName } });
+  put(
+    step('a', 'LetterBuy', undefined, { customName: '每日领取', optionValues: mode('直接购买') }),
+    step('b', '__MXU_POWER__', undefined, { customName: '等待' }),
+    step('c', '__MXU_KILLPROC__'),
+    step('d', '__MXU_WEBHOOK__'),
+  );
+  const program = { program: 'a.exe', args: '', waitForExit: false, skipIfRunning: true };
+  store().updateInstance('flow', {
+    preActions: [{ id: 'p', enabled: true, useCmd: true, ...program }],
+  });
+  const load = async () => {
+    const text = await sharing.buildTabConfigExportText(flow(), 'Fixture');
+    const input = { files: [new Blob([text])], click: () => input.onchange(), onchange: () => {} };
+    globalThis.document = { createElement: () => input } as never;
+    try {
+      await workflows.importWorkflow();
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document');
+    }
+    return store().instances.at(-1)!;
+  };
+
+  const imported = await load();
+  assert.notEqual(imported.id, 'flow');
+  assert.deepEqual(imported.selectedTasks[0].optionValues, mode('只列出计划'));
+  assert.deepEqual(
+    imported.preActions?.map(({ enabled, program }) => [enabled, program]),
+    [[false, 'a.exe']],
+  );
+  const said = () => (sonner.toast.getToasts().at(-1) as { title: string }).title;
+  assert.equal(
+    said(),
+    '「购买密函」已改为「只列出计划」。「运行前打开的程序」已停用，可在「运行方式」中启用。' +
+      `包含${['__MXU_POWER__', '__MXU_KILLPROC__', '__MXU_WEBHOOK__']
+        .map((taskName) => `「${steps.nameOf({ taskName })}」`)
+        .join('')}步骤。请先检查再运行`,
+  );
+
+  // 没有需要检查的内容时不提示
+  const before = sonner.toast.getToasts().length;
+  put(step('a', 'LetterBuy', undefined, { optionValues: mode('只列出计划') }));
+  await load();
+  assert.equal(sonner.toast.getToasts().length, before);
+});
+
+test('a run does not wait for a program that was just added, which may be the game', () => {
+  put();
+  workflows.addProgram('flow');
+  assert.equal(flow().preActions?.[0].waitForExit, false);
 });
 
 test('preset conditions name tasks by index, counting the ones that no longer exist', () => {
@@ -527,6 +586,104 @@ test('the result text names aborted and skipped steps', () => {
   record.logs.push({ id: '1', timestamp: iso(NOW), type: 'focus', message: '别的' } as never);
   record.tasks[0].stepId = 'x';
   assert.equal(progress.lastSaid(record, 'x'), '');
+});
+
+/** 一个步骤的记录，日志按写入的顺序 */
+function recorded(more: Partial<RunHistoryTask>, ...logs: Partial<LogEntry>[]) {
+  const record = past(1, { maaTaskId: 7, ...more });
+  record.logs = logs.map((entry, i) => ({
+    id: String(i),
+    timestamp: iso(NOW),
+    type: 'focus',
+    message: '',
+    taskId: 7,
+    ...entry,
+  }));
+  return record;
+}
+
+test('a failed step gives its reason, not the caption of the picture below it', () => {
+  const picture = 'traces/20260101-120000-传送到指定地点';
+  const record = recorded(
+    { status: 'failed', result: 'failed' },
+    { message: '点击「传送」后没有开始加载，任务已停止。请查看游戏画面' },
+    {
+      message: `任务失败时的画面：\n\n<img src="${picture}/failure.jpg">\n\n完整记录：「${picture}/trace.html」`,
+      html: `<p>任务失败时的画面：</p><p><img src="${picture}/failure.jpg"></p>`,
+    },
+    { type: 'error', message: '任务失败: 传送到指定地点' },
+  );
+  assert.deepEqual(progress.reasonOf(record, 'a'), {
+    text: '点击「传送」后没有开始加载，任务已停止。请查看游戏画面',
+    pictured: true,
+  });
+});
+
+test('the card of a finished step shows what the job said last, otherwise its settings', () => {
+  const plan = '可以购买：莉兹贝尔 20 张，共需线索 200 个。当前执行方式为「只列出计划」，未购买';
+  const buy = step('a', 'LetterBuy');
+  put(buy);
+  // 服务端渲染时，组件读到的是 store 的初始状态
+  Object.assign(appStore.useAppStore.getInitialState(), { projectInterface: PROJECT });
+  const shown = (record?: RunHistoryRecord) =>
+    renderToStaticMarkup(
+      createElement(card.StepCard, {
+        instance: flow(),
+        step: buy,
+        number: 1,
+        record,
+        more: false,
+        locked: false,
+        dragged: false,
+        onDrag: () => {},
+      }),
+    );
+  const settings = '<dl class="sets">';
+  const planned = shown(recorded({ result: 'plan' }, { message: '读取持有数' }, { message: plan }));
+  assert.ok(planned.includes('已列出计划'));
+  assert.ok(planned.includes(plan));
+  assert.ok(!planned.includes(settings));
+  assert.ok(shown(recorded({})).includes(settings));
+  assert.ok(shown().includes(settings));
+});
+
+test('the version in 关于 links to the releases, and the web page to the notice on GitHub', () => {
+  const github = 'https://github.com/Mr-Quin/MaaDNA';
+  const projectInterface = { ...PROJECT, version: 'v0.3.0', github };
+  Object.assign(appStore.useAppStore.getInitialState(), { projectInterface });
+  const links = renderToStaticMarkup(createElement(about.AboutLinks));
+  assert.ok(links.includes('v0.3.0'));
+  assert.deepEqual(
+    [...links.matchAll(/href="([^"]*)"/g)].map(([, url]) => url),
+    [`${github}/releases`, `${github}/blob/master/NOTICE.md`],
+  );
+});
+
+test('the window opens the notice in its own folder, or on GitHub when nothing can open it', async () => {
+  const asked: [string, unknown][] = [];
+  let works = true;
+  Object.assign(globalThis.window, {
+    __TAURI_INTERNALS__: {
+      invoke: async (command: string, { path, url }: { path?: string; url?: string }) => {
+        asked.push([command, path ?? url]);
+        if (path && !works) throw new Error('no application');
+      },
+    },
+  });
+  appStore.useAppStore.setState({
+    basePath: 'D:\\MaaDNA',
+    projectInterface: { ...PROJECT, github: 'https://github.com/Mr-Quin/MaaDNA' },
+  } as never);
+  try {
+    await about.openNotice();
+    works = false;
+    await about.openNotice();
+  } finally {
+    Reflect.deleteProperty(globalThis.window, '__TAURI_INTERNALS__');
+  }
+  const local = ['plugin:opener|open_path', 'D:/MaaDNA/NOTICE.md'];
+  const page = 'https://github.com/Mr-Quin/MaaDNA/blob/master/NOTICE.md';
+  assert.deepEqual(asked, [local, local, ['plugin:opener|open_url', page]]);
 });
 
 test('the position counts the steps of this run, not the disabled ones', () => {

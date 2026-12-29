@@ -9,9 +9,15 @@ import {
 import type { Instance, PresetItem, SelectedTask, StepNeed } from '@/types/interface';
 import { mapNeeds, renewIds, tidyNeeds } from '@/utils/stepNeeds';
 import { getImportErrorType, importTabConfigFromFile } from '@/utils/tabExportImport';
-import { MXU_LAUNCH_TASK_NAME } from '@/types/specialTasks';
+import {
+  MXU_KILLPROC_TASK_NAME,
+  MXU_LAUNCH_TASK_NAME,
+  MXU_POWER_TASK_NAME,
+  MXU_WEBHOOK_TASK_NAME,
+} from '@/types/specialTasks';
+import { MODES } from './jobs';
 import { hideResult } from './run';
-import { definitionOf, listTasks, newStep, optionsOf, plain } from './steps';
+import { definitionOf, listTasks, nameOf, newStep, optionsOf, plain } from './steps';
 import { openPanel, openWorkflow, useUi } from './ui';
 
 const store = () => useAppStore.getState();
@@ -262,6 +268,18 @@ export function copyStep(id: string, stepId: string) {
   });
 }
 
+/** 游戏和启动器会一直开着，等它们退出就不会开始运行 */
+export const addProgram = (id: string) =>
+  store().addPreAction(id, {
+    id: generateId(),
+    enabled: true,
+    program: '',
+    args: '',
+    waitForExit: false,
+    skipIfRunning: true,
+    useCmd: false,
+  });
+
 function unusedName(name: string) {
   const used = new Set(store().instances.map((i) => i.name));
   let unused = name;
@@ -294,16 +312,33 @@ const UNREADABLE = {
   unsupported_version: '文件由更新的版本导出，请先更新 MaaDNA',
 };
 
-/** 从文件导入。文件可能来自其他人，会运行程序时要告诉用户 */
+/** 影响游戏以外的步骤，导入后要告诉用户 */
+const OUTSIDE = [
+  MXU_LAUNCH_TASK_NAME,
+  MXU_KILLPROC_TASK_NAME,
+  MXU_WEBHOOK_TASK_NAME,
+  MXU_POWER_TASK_NAME,
+];
+
+/** 从文件导入。文件可能来自其他人，消耗物品和运行前打开程序都要由用户自己开启 */
 export async function importWorkflow() {
   try {
     const got = await importTabConfigFromFile(store().projectInterface?.name ?? '');
     if (!got) return;
     const { selectedTasks, preActions } = got.payload;
     const known = selectedTasks.filter((task) => definitionOf(task.taskName));
+    // 文件中的步骤可能改过名称，提示中用原来的
+    const listed = (tasks: { taskName: string }[]) =>
+      [...new Set(tasks.map(({ taskName }) => `「${nameOf({ taskName })}」`))].join('');
+    const reset: SelectedTask[] = [];
     const steps = known.map((task) => {
       const step = newStep(task.taskName);
       const values = sanitizeOptionValues(task.optionValues, optionsOf(task.taskName));
+      for (const mode of MODES) {
+        const [given, usual] = [values[mode], step.optionValues[mode]];
+        if (given && usual && plain(given) !== plain(usual)) reset.push(step);
+        delete values[mode];
+      }
       return {
         ...step,
         id: task.id,
@@ -313,13 +348,25 @@ export async function importWorkflow() {
         needs: task.needs,
       };
     });
-    const instance = { ...blank(unusedName(got.tabName), renewIds(steps)), preActions };
+    const instance = {
+      ...blank(unusedName(got.tabName), renewIds(steps)),
+      preActions: preActions?.map((action) => ({ ...action, enabled: false })),
+    };
     put(instance);
     openWorkflow(instance.id);
     useUi.setState({ listOpen: true });
     const left = selectedTasks.length - known.length;
-    if (preActions?.length || steps.some((step) => step.taskName === MXU_LAUNCH_TASK_NAME))
-      toast.warning('此工作流会运行电脑上的程序，请先检查再运行');
+    const outside = steps.filter(({ taskName }) => OUTSIDE.includes(taskName));
+    const notes = [
+      ...(reset.length ? [`${listed(reset)}已改为「只列出计划」`] : []),
+      ...(preActions?.length ? ['「运行前打开的程序」已停用，可在「运行方式」中启用'] : []),
+      ...(outside.length ? [`包含${listed(outside)}步骤`] : []),
+    ];
+    if (notes.length)
+      toast.warning(`${notes.join('。')}。请先检查再运行`, {
+        duration: Infinity,
+        action: { label: '知道了', onClick: () => {} },
+      });
     if (left) toast.warning(`有 ${left} 个步骤无法识别，没有导入`);
   } catch (e) {
     toast.error(`无法导入工作流：${UNREADABLE[getImportErrorType(e) ?? 'invalid_format']}`);

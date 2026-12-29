@@ -32,12 +32,17 @@ const logsOf = (record: RunHistoryRecord, stepId: string) => {
   return record.logs.filter((entry) => entry.taskId === task.maaTaskId).reverse();
 };
 
-/** 失败的步骤最后一条说明原因的日志。MXU 自己写的「任务失败：X」不说明原因，没有别的时才用 */
+/**
+ * 失败的步骤最后一条说明原因的日志。冒号结尾的是截图的标题。
+ * MXU 自己写的「任务失败：X」不说明原因，没有别的时才用。
+ */
 export function reasonOf(record: RunHistoryRecord, stepId: string) {
   const logs = logsOf(record, stepId);
   const reason =
-    logs.find((entry) => entry.type === 'focus' || entry.type === 'warning') ??
-    logs.find((entry) => entry.type === 'error');
+    logs.find(
+      ({ type, message }) =>
+        type === 'warning' || (type === 'focus' && !firstLine(message).endsWith('：')),
+    ) ?? logs.find((entry) => entry.type === 'error');
   return {
     text: firstLine(reason?.message ?? ''),
     pictured: logs.some((entry) => entry.html?.includes('<img')),

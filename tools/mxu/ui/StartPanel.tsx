@@ -10,7 +10,6 @@ import {
 import { SortableContext, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { Plus, Trash2 } from 'lucide-react';
 import { ActionItem } from '@/components/ActionItem';
-import { generateId } from '@/stores/helpers';
 import { useAppStore } from '@/stores/appStore';
 import type { Instance } from '@/types/interface';
 import { IconButton, PanelHead, Switch } from './parts';
@@ -18,6 +17,7 @@ import { addPolicy, editPolicy, PolicyAbout, PolicyEditor, removePolicy } from '
 import { useCannotRunHere } from './remote';
 import { scheduleText } from './time';
 import { ICON } from './ui';
+import { addProgram } from './workflows';
 
 /** 工作流什么时候运行，以及运行前先打开的程序 */
 export function StartPanel({ instance, locked }: { instance: Instance; locked: boolean }) {
@@ -32,16 +32,6 @@ export function StartPanel({ instance, locked }: { instance: Instance; locked: b
     if (over && over.id !== active.id)
       useAppStore.getState().reorderPreActions(id, placeOf(active.id), placeOf(over.id));
   };
-  const addAction = () =>
-    useAppStore.getState().addPreAction(id, {
-      id: generateId(),
-      enabled: true,
-      program: '',
-      args: '',
-      waitForExit: true,
-      skipIfRunning: true,
-      useCmd: false,
-    });
 
   return (
     <aside className="panel p2" aria-label="运行方式">
@@ -100,7 +90,7 @@ export function StartPanel({ instance, locked }: { instance: Instance; locked: b
           </DndContext>
           {!locked && (
             <div>
-              <button type="button" className="chip" onClick={addAction}>
+              <button type="button" className="chip" onClick={() => addProgram(id)}>
                 <Plus {...ICON} />
                 添加程序
               </button>

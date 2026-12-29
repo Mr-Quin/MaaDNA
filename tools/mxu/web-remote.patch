@@ -3941,6 +3941,25 @@ diff --git a/src/components/app/LoadingScreen.tsx b/src/components/app/LoadingSc
        {/* 程序路径问题提示模态框 - 在加载阶段也需要能弹出 */}
        {showBadPathModal && (
          <Suspense fallback={null}>
+diff --git a/src/components/settings/AboutSection.tsx b/src/components/settings/AboutSection.tsx
+--- a/src/components/settings/AboutSection.tsx
++++ b/src/components/settings/AboutSection.tsx
+@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
+ import { Info, Mail, FileText, Loader2, Sparkles } from 'lucide-react';
+ import clsx from 'clsx';
+ 
++import { AboutLinks } from '@/maadna/About';
+ import { useAppStore } from '@/stores/appStore';
+ import { ManualWelcomeDialog } from '@/components/WelcomeDialog';
+ import { getInterfaceLangKey } from '@/i18n';
+@@ -107,6 +108,7 @@ export function AboutSection() {
+             </span>
+           </div>
+           <h3 className="text-xl font-bold text-text-primary">{projectName}</h3>
++          <AboutLinks />
+           {/* <p className="text-sm text-text-secondary mt-1">
+             {t('about.version')}: {version}
+           </p> */}
 diff --git a/src/components/settings/WebServerSection.tsx b/src/components/settings/WebServerSection.tsx
 --- a/src/components/settings/WebServerSection.tsx
 +++ b/src/components/settings/WebServerSection.tsx
@@ -4131,7 +4150,7 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
        resourceFailed: '资源加载失败',
        startFailed: '任务启动失败',
        alreadyRunning: '任务已在运行或正在执行前置动作',
-@@ -352,7 +349,7 @@ export default {
+@@ -352,15 +349,14 @@ export default {
    },
  
    action: {
@@ -4140,7 +4159,21 @@ diff --git a/src/i18n/locales/zh-CN.ts b/src/i18n/locales/zh-CN.ts
      program: '程序路径',
      programPlaceholder: '输入程序路径或点击右侧浏览...',
      args: '附加参数',
-@@ -678,7 +675,7 @@ export default {
+     argsPlaceholder: '输入附加参数（可选）',
+     browse: '浏览',
+     waitForExit: '等待退出',
+-    waitForExitHintPre:
+-      '禁用时启动进程后立即继续，并循环轮询设备连接状态，适用于启动游戏等异步场景；启用时等待进程退出后再继续，适用于执行脚本等需要同步完成的操作',
++    waitForExitHintPre: '程序退出后再继续。启动游戏时请关闭。',
+     skipIfRunning: '已运行时跳过',
+     skipIfRunningHint: '启用时，如果该程序已在运行则跳过执行，适用于避免重复启动游戏等场景',
+     useCmd: '通过 cmd 启动',
+@@ -674,11 +670,11 @@ export default {
+     address: 'Web 服务地址',
+     title: 'Web 服务',
+     enabled: '启用 Web 服务',
+-    enabledHint: '关闭后内置 Web 服务器将不会启动（重启生效）',
++    enabledHint: '在浏览器中使用 MaaDNA。其他电脑远程控制这台电脑时会自动开启（重启生效）',
      port: 'Web 服务端口',
      portHint: '自定义 Web 服务器监听端口（默认 12701，重启生效）',
      allowLanAccess: '允许局域网访问',

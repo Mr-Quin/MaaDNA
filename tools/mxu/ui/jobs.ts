@@ -85,6 +85,9 @@ export const JOBS: Record<string, Job> = {
   Session: { endless: true },
 };
 
+/** 决定是否消耗物品的选项，默认都是「只列出计划」 */
+export const MODES = ['LetterBuyMode', 'ForgeMakeMode', 'UnlockMode', 'GoalMode'];
+
 /** 不写在 jobs 中的结果。完成时任务可以报告自己的结果，其他的由运行器决定 */
 export const RESULTS: Record<string, string> = {
   done: '已完成',

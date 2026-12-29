@@ -7,7 +7,7 @@ import type { Instance, SelectedTask } from '@/types/interface';
 import { fraction, remaining, usual } from './estimate';
 import { IconButton, Switch } from './parts';
 import { lookOf, pastResult, progressText, resultLabel, type Look } from './look';
-import { firstLine, reasonOf } from './progress';
+import { firstLine, lastSaid, reasonOf } from './progress';
 import { abortStep, skipStep, useRun, type StepRun } from './run';
 import { aboutOf, isEndless, jobOf, nameOf, pairsOf, shutNeed, useManual, usesOf } from './steps';
 import { about, clock, duration, hostNow, ticking, toLocal, useNow } from './time';
@@ -196,6 +196,7 @@ export function StepCard({
   const look = lookOf(run, past);
   const usually = isEndless(step) ? undefined : usual(records ?? [], step);
   const reason = look === 'failed' && record ? reasonOf(record, step.id) : undefined;
+  const said = look === 'done' && record ? lastSaid(record, step.id) : '';
   const waiting = look === 'waiting';
   const skipping = waiting && Boolean(run?.skip);
   const ended = look && !waiting && look !== 'running';
@@ -330,7 +331,8 @@ export function StepCard({
           </>
         )}
         {reason?.text && <p className="s bad">{reason.text}</p>}
-        {!run && !reason?.text && step.enabled && <Settings step={step} />}
+        {said && <p className="s">{said}</p>}
+        {!run && !reason?.text && !said && step.enabled && <Settings step={step} />}
         {record && look === 'failed' && (
           <p className="s">
             <button
