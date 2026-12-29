@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -44,6 +45,37 @@ class MainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as data:
             self.assertEqual(self.start(data, 'win32'), [(0x80000003, threading.main_thread())])
             self.assertEqual(self.start(data, 'darwin'), [])
+
+    def test_only_old_files_in_the_debug_folder_are_deleted(self):
+        now, day = time.time(), 24 * 3600
+        with tempfile.TemporaryDirectory() as data:
+            ages = {
+                'debug/maafw.log': 0,
+                'debug/maafw.bak.20261201.log': 8,
+                'debug/mxu-agent-0-4312.log': 6,
+                'debug/on_error/20261201_ClaimGuild.png': 8,
+                'traces/20261201-080000/trace.html': 30,
+                'config/run.json': 30,
+                'elsewhere/old.log': 30,
+            }
+            for name, days in ages.items():
+                path = os.path.join(data, *name.split('/'))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, 'w').close()
+                os.utime(path, (now - days * day,) * 2)
+            self.link(os.path.join(data, 'elsewhere'), os.path.join(data, 'debug', 'link'))
+            self.start(data, 'win32')
+            left = {name for name in ages if os.path.exists(os.path.join(data, *name.split('/')))}
+        self.assertEqual(set(ages) - left, {'debug/maafw.bak.20261201.log', 'debug/on_error/20261201_ClaimGuild.png'})
+
+    @staticmethod
+    def link(target, place):
+        if sys.platform == 'win32':
+            import _winapi
+
+            _winapi.CreateJunction(target, place)
+        else:
+            os.symlink(target, place)
 
 
 if __name__ == '__main__':
