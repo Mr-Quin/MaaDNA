@@ -1,5 +1,6 @@
 """MaaFramework 的 Agent 进程，由界面启动，最后一个参数是连接用的标识。"""
 
+import ctypes
 import os
 import sys
 
@@ -10,6 +11,14 @@ LIBRARIES = os.path.join(ROOT, 'maafw')
 if os.path.isdir(LIBRARIES):
     os.environ.setdefault('MAAFW_BINARY_PATH', LIBRARIES)
 PIPELINES = [os.path.join(ROOT, folder, 'resource', 'base', 'pipeline') for folder in ('', 'assets')]
+
+CONTINUOUS, SYSTEM_REQUIRED, DISPLAY_REQUIRED = 0x80000000, 1, 2
+
+
+def keep_awake():
+    """不让电脑睡眠或关闭屏幕。只在调用它的线程结束前有效，所以要在主线程调用。"""
+    if sys.platform == 'win32':
+        ctypes.windll.kernel32.SetThreadExecutionState(CONTINUOUS | SYSTEM_REQUIRED | DISPLAY_REQUIRED)
 
 
 def main():
@@ -34,6 +43,7 @@ def main():
     AgentServer.add_tasker_sink(Tasks())
     if not AgentServer.start_up(sys.argv[-1]):
         sys.exit('无法与界面建立连接')
+    keep_awake()
     AgentServer.join()
     record.save()
     finished()
