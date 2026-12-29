@@ -18,6 +18,7 @@ import check  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
 from src.device.base import Device  # noqa: E402
+from src.nav import screens  # noqa: E402
 from src.session import limits, recording, view  # noqa: E402
 from src.session.limits import Refused  # noqa: E402
 from src.session.recording import DONE, TAKEN, TROUBLE, Recording  # noqa: E402
@@ -239,6 +240,55 @@ class LimitsTest(unittest.TestCase):
             self.assertFalse(self.refused(free, item), item['t'])
         # 同一页上有要花费的按钮时，仍然可以按文字点击
         limits.check_click([*free, {'t': '编织一次', 'x': 0.2, 'y': 0.9}], 0.8, 0.1, named=True)
+
+    def allowed(self, do, *given, **more):
+        try:
+            do(*given, **more)
+        except Refused:
+            return False
+        return True
+
+    def test_a_frame_without_any_text_allows_no_click_and_no_button_key(self):
+        self.assertFalse(self.allowed(limits.check_click, [], 0.5, 0.5))
+        keys = {key: self.allowed(limits.check_key, [], key) for key in ('space', 'f', 'esc', 'w')}
+        self.assertEqual(keys, {'space': False, 'f': False, 'esc': True, 'w': True})
+
+    def test_a_dialog_is_confirmed_only_when_nothing_on_it_costs(self):
+        def drawn(*texts):
+            return [{'t': t, 'x': x / 1280, 'y': y / 720} for t, x, y in texts]
+
+        yes, no = ('确定', 772, 417), ('取消', 512, 417)
+        for free, items in (
+            (True, drawn(('是否结束当前任务', 640, 342), no, yes)),
+            (True, drawn(('提示', 640, 288), ('密函委托已刷新', 640, 342), ('确定', 640, 417))),
+            (True, drawn(('获得物品', 640, 150), ('确认', 544, 587), ('使用消耗品', 740, 587))),
+            (False, drawn(('是否消耗100月石刷新？', 640, 342), no, yes)),
+            (False, drawn(('月石晶胚', 576, 475), no, yes)),
+            (False, drawn(('消耗材料', 640, 342), no, yes)),
+        ):
+            with self.subTest(items[0]['t']):
+                button = next(i for i in items if i['t'] in limits.CONFIRM)
+                tries = [self.allowed(limits.check_click, items, button['x'], button['y'], named=named) for named in (True, False)]
+                tries += [self.allowed(limits.check_key, items, key) for key in ('space', 'f')]
+                self.assertEqual(set(tries), {free})
+                self.assertTrue(self.allowed(limits.check_key, items, 'esc'))
+
+    def test_buttons_that_use_items_are_refused_only_near_the_click(self):
+        for text in ('使用', '使用消耗品', '提交', '升级', '突破', '强化', '萃取', '回收'):
+            items = [{'t': text, 'x': 0.8, 'y': 0.8}, {'t': '类型', 'x': 0.08, 'y': 0.81}]
+            self.assertFalse(self.allowed(limits.check_click, items, 0.8, 0.8, named=True), text)
+            self.assertFalse(self.allowed(limits.check_click, items, 0.83, 0.81), text)
+            self.assertTrue(self.allowed(limits.check_click, items, 0.08, 0.81), text)
+            self.assertTrue(self.allowed(limits.check_key, items, 'space'), text)
+        for text in ('不使用', '重铸回收器概率获取'):
+            self.assertTrue(self.allowed(limits.check_click, [{'t': text, 'x': 0.5, 'y': 0.7}], 0.5, 0.7), text)
+
+    def test_the_menus_can_still_be_walked_by_their_texts(self):
+        refused = set()
+        for items in screens.load_atlas().values():
+            items = [i for i in items if not limits.spending([i])]
+            refused |= {i['t'] for i in items if not self.allowed(limits.check_click, items, i['x'], i['y'], named=True)}
+        self.assertEqual(refused, {'萃取'})
 
 
 class ViewTest(unittest.TestCase):
