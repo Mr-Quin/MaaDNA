@@ -328,7 +328,7 @@ Run one test file at a time. For example, to run `tests/test_job.py`, use the fo
 uv run python -m unittest tests.test_job
 ```
 
-OCR tests require the PP-OCRv5 Simplified Chinese model. Place the [model used for the build](https://github.com/MaaXYZ/MaaCommonAssets/tree/main/OCR/ppocr_v5/zh_cn) in the directory shown below. Tests that require the model are skipped if it is missing.
+OCR tests require the PP-OCRv5 Simplified Chinese model. Place the [model used for the build](https://github.com/MaaXYZ/MaaCommonAssets/tree/main/OCR/ppocr_v5/zh_cn) in the directory shown below. Tests that require the model fail if it is missing.
 
 ```text
 assets/resource/base/model/ocr/

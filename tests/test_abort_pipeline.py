@@ -9,7 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
-import cv2
 import numpy as np
 from maa.context import ContextEventSink
 from maa.controller import CustomController
@@ -31,13 +30,14 @@ from src.device import anticheat  # noqa: E402
 from src.device.maa import MaaDevice  # noqa: E402
 from src.dna_ui.Defs import COORD  # noqa: E402
 from src.run import record as R  # noqa: E402
+from tests.support.still import shot, words  # noqa: E402
 
 ESC, W = 27, ord('W')
 CANCELLED = 6000
 
 
 class Game(CustomController):
-    """scenes 是 {画面名: (图, 文字, {输入: 下一个画面})}。文字是 None 时真的去识别图上的字。
+    """scenes 是 {画面名: (图, 文字, {输入: 下一个画面})}。
 
     输入是按键码，或者点的位置落在里面的 (x0, y0, x1, y1)。输入写成 'wait' 的画面，截过几次图以后自己变。
     """
@@ -127,12 +127,12 @@ class Focus(ContextEventSink):
             self.said.append(told)
 
 
-def shot(name):
-    return cv2.resize(cv2.imread(os.path.join(ROOT, 'tests', 'images', name)), (1280, 720), interpolation=cv2.INTER_AREA)
+def kept(name):
+    return shot(name), words(name)
 
 
 def drawn(shade, *words):
-    """没有截图的界面，只给出上面的字。"""
+    """没有图的界面，只给出上面的字。"""
     return np.full((720, 1280, 3), shade, np.uint8), [{'t': t, 'x': x / 1280, 'y': y / 720} for t, x, y in words]
 
 
@@ -150,16 +150,16 @@ HOME = {
 }
 RUN = {
     'run': (*drawn(80, ('当前轮次：3', 90, 200)), {ESC: 'menu'}),
-    'menu': (shot('esc_menu.png'), None, {around(1184, 680): 'ask'}),
+    'menu': (*kept('esc_menu'), {around(1184, 680): 'ask'}),
     'ask': (*drawn(90, ('是否结束当前任务', 640, 342), ('取消', 512, 417), ('确定', 772, 417)), {around(772, 417): 'loading'}),
     'loading': (*drawn(20), {'wait': 'result'}),
-    'result': (shot('result_defence.png'), None, {ESC: 'world'}),
+    'result': (*kept('result_defence'), {ESC: 'world'}),
 }
 THEATRE = {
-    'stage': (shot('theatre_start.png'), None, {ESC: 'pause'}),
-    'pause': (shot('theatre_esc_menu.png'), None, {around(1183, 650): 'over'}),
-    'over': (shot('theatre_result_fail.png'), None, {around(1160, 674): 'lineup'}),
-    'lineup': (shot('start_screen_3.png'), None, {ESC: 'world'}),
+    'stage': (*kept('theatre_start'), {ESC: 'pause'}),
+    'pause': (*kept('theatre_esc_menu'), {around(1183, 650): 'over'}),
+    'over': (*kept('theatre_result_fail'), {around(1160, 674): 'lineup'}),
+    'lineup': (*kept('start_screen_3'), {ESC: 'world'}),
 }
 
 
@@ -375,15 +375,10 @@ class CleanupTest(unittest.TestCase):
         self.game = game = Game(scenes, at)
 
         def reader(context):
-            real = device.Reader(context)
-
             def read(img, height, threshold=None):
-                words = game.scenes[game.at][1]
-                if words is None:
-                    return real.read(img, height, threshold)
-                return [w for w in words if w.get('cropped', False) == (img.shape[0] < 720)]
+                return [w for w in game.scenes[game.at][1] if w.get('cropped', False) == (img.shape[0] < 720)]
 
-            return NS(read=read, line=real.line)
+            return NS(read=read, line=device.Reader(context).line)
 
         quick = {n: {'post_delay': 30, 'rate_limit': 0} for n in check.load([])[0] if n.startswith(('Abort', 'Popup', '__Scene'))}
         # 点「退出」后要给确认弹窗留出时间
@@ -426,12 +421,12 @@ class CleanupTest(unittest.TestCase):
         self.home('run', 'menu', 'ask', 'loading', 'result')
 
     def test_a_round_that_just_ended_is_settled(self):
-        dialog = {'dialog': (shot('action_dialog_defence.png'), None, {ref(COORD.ACTION_RETREAT): 'loading'})}
+        dialog = {'dialog': (*kept('action_dialog_defence'), {ref(COORD.ACTION_RETREAT): 'loading'})}
         self.assertTrue(self.clean('dialog', RUN, dialog), self.said)
         self.home('dialog', 'loading', 'result')
 
     def test_the_letter_reward_is_taken_first_and_nobody_is_waited_for(self):
-        reward = {'reward': (shot('letter_reward.png'), None, {ref(COORD.LETTER_REWARD_CONFIRM): 'run'})}
+        reward = {'reward': (*kept('letter_reward'), {ref(COORD.LETTER_REWARD_CONFIRM): 'run'})}
         self.assertTrue(self.clean('reward', RUN, reward, 密函奖励偏好='等待用户选择'), self.said)
         self.home('reward', 'run', 'menu', 'ask', 'loading', 'result')
 
@@ -439,20 +434,21 @@ class CleanupTest(unittest.TestCase):
         # 最前面的一格是「不使用」。第一次点击没有生效，选中的还是原来的密函
         no_letter = ref(((COORD.LETTER_FIRST[0] + COORD.LETTER_FIRST[2]) / 2 - COORD.LETTER_STEP, 390))
         confirm = ref(COORD.LETTER_INGAME_CONFIRM)
-        picture = shot('letter_select_from_ingame.png')
-        lines = (('不使用', 523), ('无法获得密函奖励', 548))
-        name = [{'t': text, 'x': 0.5, 'y': y / 900, 'cropped': True} for text, y in lines]
+        picture, title = kept('letter_select_from_ingame')
+        # 转盘中间的名称是放大后单独读的
+        name = lambda *lines: title + [{'t': text, 'x': 0.5, 'y': y / 900, 'cropped': True} for text, y in lines]
+        used = name(('密函：伊薇', 522))
         window = {
-            'letter': (picture, None, {no_letter: 'still', confirm: 'spent'}),
-            'still': (picture, None, {no_letter: 'none', confirm: 'spent'}),
-            'none': (picture, name, {confirm: 'run'}),
+            'letter': (picture, used, {no_letter: 'still', confirm: 'spent'}),
+            'still': (picture, used, {no_letter: 'none', confirm: 'spent'}),
+            'none': (picture, name(('不使用', 523), ('无法获得密函奖励', 548)), {confirm: 'run'}),
             'spent': (*drawn(33), {}),
         }
         self.assertTrue(self.clean('letter', RUN, window), self.said)
         self.home('letter', 'still', 'none', 'run', 'menu', 'ask', 'loading', 'result')
 
     def test_a_round_dialog_that_closes_by_itself_is_not_the_end(self):
-        dialog = {'dialog': (shot('action_dialog_defence.png'), None, {'wait': 'run'})}
+        dialog = {'dialog': (*kept('action_dialog_defence'), {'wait': 'run'})}
         self.assertTrue(self.clean('dialog', RUN, dialog), self.said)
         self.home('dialog', 'run', 'menu', 'ask', 'loading', 'result')
 
@@ -467,7 +463,7 @@ class CleanupTest(unittest.TestCase):
             'pause': (*THEATRE['pause'][:2], {around(1183, 650): 'fading'}),
             # 弹窗是慢慢出来的，刚点完还读不到字
             'fading': (*drawn(33), {'wait': 'sure'}),
-            'sure': (shot('reset_confirm.png'), None, {around(772, 417): 'over', around(512, 417): 'pause'}),
+            'sure': (*kept('reset_confirm'), {around(772, 417): 'over', around(512, 417): 'pause'}),
         }
         self.assertTrue(self.clean('stage', THEATRE, asks), self.said)
         self.home('stage', 'pause', 'fading', 'sure', 'over', 'lineup')
@@ -478,17 +474,17 @@ class CleanupTest(unittest.TestCase):
         self.home('sure', 'over', 'lineup')
 
     def test_a_question_left_open_is_cancelled(self):
-        restart = {'restart': (shot('theatre_restart_confirm.png'), None, {around(772, 417): 'stage', around(512, 417): 'pause'})}
+        restart = {'restart': (*kept('theatre_restart_confirm'), {around(772, 417): 'stage', around(512, 417): 'pause'})}
         self.assertTrue(self.clean('restart', THEATRE, restart), self.said)
         self.home('restart', 'pause', 'over', 'lineup')
 
     def test_moon_hunter(self):
         scenes = {
-            'stage': (shot('syr_hud.png'), None, {ESC: 'pause'}),
-            'pause': (shot('theatre_esc_menu.png'), None, {around(1183, 650): 'sure'}),
-            'sure': (shot('reset_confirm.png'), None, {around(772, 417): 'over'}),
-            'over': (shot('syr_result.png'), None, {around(742, 632): 'lineup', around(542, 632): 'stage'}),
-            'lineup': (shot('syr_start.png'), None, {ESC: 'world'}),
+            'stage': (*kept('syr_hud'), {ESC: 'pause'}),
+            'pause': (*kept('theatre_esc_menu'), {around(1183, 650): 'sure'}),
+            'sure': (*kept('reset_confirm'), {around(772, 417): 'over'}),
+            'over': (*kept('syr_result'), {around(742, 632): 'lineup', around(542, 632): 'stage'}),
+            'lineup': (*kept('syr_start'), {ESC: 'world'}),
         }
         self.assertTrue(self.clean('stage', scenes), self.said)
         self.home(*scenes)

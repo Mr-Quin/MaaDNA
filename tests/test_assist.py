@@ -20,6 +20,7 @@ import device  # noqa: E402
 from src.device import anticheat  # noqa: E402
 from src.device.recognise import ASSETS  # noqa: E402
 from src.play import maze  # noqa: E402
+from tests.support.still import shot  # noqa: E402
 
 KEYS = {'interact': 'f', 'combat': 'e', 'ultimate': 'q', 'geniemon': 'z', 'dodge': 'lshift'}
 BLACK = np.zeros((720, 1280, 3), np.uint8)
@@ -36,10 +37,6 @@ def icons(*places, back=90):
         left, top, w, h = (round(v) for v in (left, top, w, h))
         img[y : y + h, x : x + w] = cv2.imread(os.path.join(os.path.dirname(ASSETS), file))[top : top + h, left : left + w]
     return cv2.resize(img, (1280, 720), interpolation=cv2.INTER_AREA)
-
-
-def shot(name):
-    return cv2.resize(cv2.imread(os.path.join(ROOT, 'tests', 'images', f'{name}.png')), (1280, 720), interpolation=cv2.INTER_AREA)
 
 
 LOOT = icons(('pick_up_f', 2389, 1000), ('dialog_hand', 2537, 1003))
@@ -362,7 +359,7 @@ class CastTest(Case):
     COMMON = {'技能1': '战技', '技能1_释放频率': 5.0, '技能2': '终结技', '技能2_释放频率': 5.0}
 
     def test_only_while_fighting(self):
-        for name, keys in (('syr_hud', []), ('hud_explore_round1', []), ('syr_hud_fighting', ['E', 'Q']), ('theatre_fighting', ['E', 'Q'])):
+        for name, keys in (('syr_hud', []), ('syr_hud_fighting', ['E', 'Q']), ('theatre_fighting', ['E', 'Q'])):
             with self.subTest(name):
                 self.controller.sent.clear()
                 self.show(shot(name))
@@ -377,7 +374,7 @@ class CastTest(Case):
         self.assertEqual(self.keys(), ['E', 'Q'])
 
     def test_a_wave_counts_as_fighting(self):
-        self.show(shot('hud_explore_round1'))
+        self.show(shot('syr_hud'))
         self.dev.reader = NS(read=lambda *_: [], line=lambda *_: '保护目标波次2/5')
         self.assertTrue(self.act(self.helper(assist.Cast, **self.COMMON)))
 

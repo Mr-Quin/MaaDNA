@@ -1,4 +1,4 @@
-# 用真正的 MaaFramework 跑戏剧、狩月人和钓鱼的流水线，画面是截图，一局里的操作换成假的
+# 用真正的 MaaFramework 跑戏剧、狩月人和钓鱼的流水线，画面是裁剪过的截图，一局里的操作换成假的
 import json
 import os
 import sys
@@ -22,15 +22,11 @@ import custom  # noqa: E402
 from custom import mission, play, screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
+from tests.support.still import shot  # noqa: E402
 from tests.telling import Reports  # noqa: E402
 
 ESC, SPACE, E = 27, 32, 69
 SHEET = cv2.imread(os.path.join(ROOT, 'src', 'device', 'templates', 'images', '5.png'))
-
-
-def shot(name, size=(1280, 720)):
-    img = cv2.imread(os.path.join(ROOT, 'tests', 'images', name))
-    return cv2.resize(img, size, interpolation=cv2.INTER_AREA) if size else img
 
 
 def fishing(icon=None, chance=False, bar=False, failed=False):
@@ -45,9 +41,9 @@ def fishing(icon=None, chance=False, bar=False, failed=False):
         pictures = check.BASE / 'image' / 'Fishing'
         paste(img, cv2.imread(str(pictures / ('Fish.png' if icon == 'bite' else 'Hook.png'))), 1100, 563)
     if icon == 'cast':
-        paste(img, shot('fishing_cast_hint.png', None), 1110, 688)
+        paste(img, shot('fishing_cast_hint'), 1110, 688)
     if failed:
-        paste(img, shot('fishing_failed_hint.png', None), 580, 158)
+        paste(img, shot('fishing_failed_hint'), 580, 158)
     return img
 
 
@@ -188,21 +184,21 @@ RESULT_WORDS = [
 
 def no_next():
     """赢了、但没有下一层的结算页：按钮和输了时一样，只有星是亮的。"""
-    img = shot('theatre_result_fail.png')
-    img[180:400, 960:1080] = shot('theatre_result_win.png')[180:400, 960:1080]
+    img = shot('theatre_result_fail')
+    img[180:400, 960:1080] = shot('theatre_result_win')[180:400, 960:1080]
     return img
 
 
 class TheatreTest(PipelineTest):
     def scenes(self, **more):
         return {
-            'lineup': (shot('start_screen_3.png'), {GO: 'ask'}),
-            'ask': (shot('start_screen_3_1.png'), {CONFIRM: 'level'}),
-            'level': (shot('theatre_start.png'), {ESC: 'menu'}),
-            'menu': (shot('theatre_esc_menu.png'), {RESTART: 'sure'}),
-            'sure': (shot('theatre_restart_confirm.png'), {CONFIRM: 'level'}),
-            'won': (shot('theatre_result_win.png'), {NEXT: 'level'}),
-            'lost': (shot('theatre_result_fail.png'), {AGAIN: 'level'}),
+            'lineup': (shot('start_screen_3'), {GO: 'ask'}),
+            'ask': (shot('start_screen_3_1'), {CONFIRM: 'level'}),
+            'level': (shot('theatre_start'), {ESC: 'menu'}),
+            'menu': (shot('theatre_esc_menu'), {RESTART: 'sure'}),
+            'sure': (shot('theatre_restart_confirm'), {CONFIRM: 'level'}),
+            'won': (shot('theatre_result_win'), {NEXT: 'level'}),
+            'lost': (shot('theatre_result_fail'), {AGAIN: 'level'}),
             'last': (no_next(), {AGAIN: 'level'}),
             'dark': (np.zeros((720, 1280, 3), np.uint8), {}),
         } | more
@@ -242,7 +238,7 @@ class TheatreTest(PipelineTest):
         self.assertEqual(self.game.path.count('sure'), 3)
 
     def test_nothing_is_played_behind_a_dialog_that_stays_open(self):
-        stuck = self.scenes(sure=(shot('theatre_restart_confirm.png'), {}))
+        stuck = self.scenes(sure=(shot('theatre_restart_confirm'), {}))
         self.assertFalse(self.run_task('TheatreMain', stuck, 'lineup', ['level'] * 9, {'TheatreRestartConfirm': {'max_hit': 2}}))
         self.assertEqual(len(self.levels), 1)
 
@@ -267,7 +263,7 @@ class TheatreTest(PipelineTest):
         self.assertEqual(self.said, ['沉浸式戏剧：已完成 1 层', '沉浸式戏剧：已完成 2 层'])
 
     def test_a_button_that_does_nothing_is_not_pressed_forever(self):
-        self.assertFalse(self.run_task('TheatreMain', self.scenes(lineup=(shot('start_screen_3.png'), {})), 'lineup'))
+        self.assertFalse(self.run_task('TheatreMain', self.scenes(lineup=(shot('start_screen_3'), {})), 'lineup'))
         self.assertEqual(len(self.game.sent), 15)
 
     def test_an_unknown_screen_after_the_fight_fails(self):
@@ -277,11 +273,11 @@ class TheatreTest(PipelineTest):
 class MoonHunterTest(PipelineTest):
     def play(self, at, level, runs=1, exits='result'):
         scenes = {
-            'lineup': (shot('syr_start.png'), {(1008, 631, 1249, 664): 'level'}),
-            'level': (shot('syr_hud.png'), {ESC: 'menu'}),
-            'menu': (shot('esc_menu.png'), {(1128, 624, 1243, 694): 'sure'}),
-            'sure': (shot('reset_confirm.png'), {CONFIRM: exits}),
-            'result': (shot('syr_result.png'), {(451, 615, 636, 654): 'level'}),
+            'lineup': (shot('syr_start'), {(1008, 631, 1249, 664): 'level'}),
+            'level': (shot('syr_hud'), {ESC: 'menu'}),
+            'menu': (shot('esc_menu'), {(1128, 624, 1243, 694): 'sure'}),
+            'sure': (shot('reset_confirm'), {CONFIRM: exits}),
+            'result': (shot('syr_result'), {(451, 615, 636, 654): 'level'}),
         }
         return self.run_task('MoonHunterMain', scenes, at, level, {'MoonHunterFinished': {'attach': {'局数': runs}}})
 

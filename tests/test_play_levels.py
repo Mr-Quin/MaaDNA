@@ -16,14 +16,10 @@ from src.play.theatre import FORWARD, RESET, Theatre, Trials
 from src.run.job import Failed
 from src.run.mission import MissionStuck
 from src.walk.marker_walk import MarkerWalk
+from tests.support.still import IMAGES, shot, words
 
-IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'images')
 KEYS = {'interact': 'g', 'dodge': 'rshift'}
 TEMPLATES = Templates()
-
-
-def shot(name):
-    return cv2.resize(cv2.imread(os.path.join(IMAGES, name)), (1280, 720), interpolation=cv2.INTER_AREA)
 
 
 OPEN_MENU = {level.MENU_TEXT: ['继续游戏', '设置', '重新开始', '退出并结算']}
@@ -101,29 +97,29 @@ def make(kind, dev, **more):
 class ScreensTest(unittest.TestCase):
     def test_red_marker_means_fighting(self):
         for name, red in (
-            ('theatre_start.png', False),
-            ('theatre_fighting.png', True),
-            ('theatre_fighting_layer2.png', True),
-            ('theatre_esc_menu.png', False),
-            ('theatre_result_win.png', False),
-            ('theatre_result_fail.png', False),
-            ('start_screen_3.png', False),
-            ('syr_hud.png', False),
-            ('syr_hud_fighting.png', True),
-            ('syr_start.png', False),
-            ('syr_result.png', False),
+            ('theatre_start', False),
+            ('theatre_fighting', True),
+            ('theatre_fighting_layer2', True),
+            ('theatre_esc_menu', False),
+            ('theatre_result_win', False),
+            ('theatre_result_fail', False),
+            ('start_screen_3', False),
+            ('syr_hud', False),
+            ('syr_hud_fighting', True),
+            ('syr_start', False),
+            ('syr_result', False),
         ):
             self.assertEqual(is_red(shot(name)), red, name)
 
     def test_each_mark_is_only_on_its_own_screens(self):
-        everything = [n for n in os.listdir(IMAGES) if n.startswith(('theatre_', 'syr_', 'start_screen_3'))]
+        everything = [n[:-4] for n in os.listdir(IMAGES) if n.startswith(('theatre_', 'syr_', 'start_screen_3'))]
         for label, names in {
-            'start_screen_start_btn_3': ['start_screen_3.png'],
-            'theatre_win': ['theatre_result_win.png'],
-            'theatre_fail': ['theatre_result_fail.png'],
-            'theatre_retry': ['theatre_result_fail.png'],
-            'syr_start_btn': ['syr_start.png'],
-            'syr_hud_restart': ['syr_result.png'],
+            'start_screen_start_btn_3': ['start_screen_3'],
+            'theatre_win': ['theatre_result_win'],
+            'theatre_fail': ['theatre_result_fail'],
+            'theatre_retry': ['theatre_result_fail'],
+            'syr_start_btn': ['syr_start'],
+            'syr_hud_restart': ['syr_result'],
         }.items():
             self.assertEqual(sorted(n for n in everything if TEMPLATES.find(shot(n), label)), sorted(names), label)
 
@@ -280,13 +276,8 @@ class ResultTest(unittest.TestCase):
         self.assertIs(self.read(True), True)
 
     def test_the_real_result_pages(self):
-        row = [
-            {'t': '经典剧目/第3幕/勇者征程', 'x': 0.722, 'y': 0.126},
-            {'t': '勇者征程', 'x': 0.819, 'y': 0.207},
-            {'t': '第五试炼', 'x': 0.829, 'y': 0.516},
-        ]
-        for name, won in (('theatre_result_win.png', True), ('theatre_result_fail.png', False)):
-            self.assertIs(theatre.result(Screen(shot(name), row)), won, name)
+        for name, won in (('theatre_result_win', True), ('theatre_result_fail', False)):
+            self.assertIs(theatre.result(Screen(shot(name), words(name))), won, name)
 
     def test_unreadable_pages_are_neither(self):
         self.assertIsNone(self.read())

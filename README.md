@@ -370,7 +370,7 @@ uv sync
 uv run python -m unittest tests.test_job
 ```
 
-文字识别相关的测试需要 PP-OCRv5 简体中文模型。请将[构建时使用的模型](https://github.com/MaaXYZ/MaaCommonAssets/tree/main/OCR/ppocr_v5/zh_cn)放到以下目录，缺少模型时相关测试会跳过。
+文字识别相关的测试需要 PP-OCRv5 简体中文模型。请将[构建时使用的模型](https://github.com/MaaXYZ/MaaCommonAssets/tree/main/OCR/ppocr_v5/zh_cn)放到以下目录，缺少模型时相关测试会失败。
 
 ```text
 assets/resource/base/model/ocr/
