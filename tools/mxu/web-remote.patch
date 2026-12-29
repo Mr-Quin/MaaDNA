@@ -35,7 +35,63 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
  use super::types::{AgentConfig, ControllerInfo, MaaState, StartupTasks, TaskConfig};
  use super::utils::{emit_callback_event, get_logs_dir, handle_task_callback, normalize_path};
  use regex::Regex;
-@@ -642,6 +644,9 @@ async fn start_single_agent(
+@@ -460,6 +462,31 @@ fn check_unexpected_agent_exit(
+ }
+ 
+ /// 启动单个 Agent 子进程并完成连接
++/// 杀毒软件首次检查时启动很慢，仍在启动的 agent 要多等一会
++const CONNECT_LIMIT: Duration = Duration::from_secs(300);
++
++/// 框架的连接调用不知道 agent 已经退出，所以每次只等两秒，再看进程是否还在。
++/// 没等到两秒就失败的是别的错误，重试没有用
++fn connect(
++    client: &AgentClient,
++    child: &mut std::process::Child,
++    limit: Duration,
++) -> Result<(), String> {
++    let began = Instant::now();
++    client.set_timeout(2000).map_err(|e| e.to_string())?;
++    let mut attempt = Instant::now();
++    while let Err(e) = client.connect() {
++        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
++            return Err(format!("Agent 进程未能启动（{status}）"));
++        }
++        if attempt.elapsed() < Duration::from_secs(1) || began.elapsed() > limit {
++            return Err(format!("无法连接 Agent 进程（{e}）"));
++        }
++        attempt = Instant::now();
++    }
++    client.set_timeout(-1).map_err(|e| e.to_string())
++}
++
+ async fn start_single_agent(
+     app: tauri::AppHandle,
+     agent: AgentConfig,
+@@ -613,18 +640,13 @@ async fn start_single_agent(
+             );
+         }
+ 
+-        // Agent 连接沿用无限等待，不从 PI 读取额外的超时字段。
+-        if let Err(e) = client.set_timeout(-1) {
+-            warn!("Failed to set timeout for agent #{}: {}", agent_index, e);
+-        }
+-
+         info!("[agent#{}] Connecting to agent...", agent_index);
+ 
+-        if let Err(e) = client.connect() {
+-             error!("[agent#{}] Connection failed: {}", agent_index, e);
+-             let _ = child.kill();
+-             let _ = child.wait();
+-             return Err(e.to_string());
++        if let Err(e) = connect(&client, &mut child, CONNECT_LIMIT) {
++            error!("[agent#{}] Connection failed: {}", agent_index, e);
++            let _ = child.kill();
++            let _ = child.wait();
++            return Err(e);
+         }
+ 
+         info!("[agent#{}] Connected successfully!", agent_index);
+@@ -642,6 +664,9 @@ async fn start_single_agent(
  }
  
  /// 启动任务的核心实现（Tauri invoke 和 HTTP handler 共享）
@@ -45,7 +101,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
  pub async fn start_tasks_impl(
      app: tauri::AppHandle,
      maa_state: &Arc<MaaState>,
-@@ -654,8 +659,10 @@ pub async fn start_tasks_impl(
+@@ -654,8 +679,10 @@ pub async fn start_tasks_impl(
      reset_state: bool,
      controller_info: Option<ControllerInfo>,
      startup_run: bool,
@@ -56,7 +112,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
  
      // 和手动提权串行化，按实际提交到 Tasker 的结果记录本次启动任务。
      let startup_tasks = if startup_run {
-@@ -727,10 +734,7 @@ pub async fn start_tasks_impl(
+@@ -727,10 +754,7 @@ pub async fn start_tasks_impl(
          debug!("[start_tasks] Controller acquired");
  
          // 创建或获取 tasker（若已有 tasker 但未初始化则自动丢弃并重建）
@@ -68,7 +124,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
          if needs_new_tasker {
              if instance.tasker.is_some() {
                  warn!("[start_tasks] Existing tasker is not initialized, discarding and rebuilding...");
-@@ -773,6 +777,7 @@ pub async fn start_tasks_impl(
+@@ -773,6 +797,7 @@ pub async fn start_tasks_impl(
              // 添加 Context Sink，用于接收 Node 级别的通知（包含 focus 消息）
              debug!("[start_tasks] Adding tasker context sink...");
              let app_handle = app.clone();
@@ -76,7 +132,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
              let inst_id_for_ctx_sink = instance_id.clone();
              let lifetime = instance.callback_lifetime.clone();
              t.add_context_sink(move |msg, detail| {
-@@ -781,6 +786,14 @@ pub async fn start_tasks_impl(
+@@ -781,6 +806,14 @@ pub async fn start_tasks_impl(
                  }
                  // 遥测：把失败节点挂到任务 Span 下，形成失败链路
                  super::telemetry::on_node_event(&inst_id_for_ctx_sink, msg, detail);
@@ -91,7 +147,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
                  super::focus::emit_context(
                      &app_handle,
                      &inst_id_for_ctx_sink,
-@@ -813,6 +826,18 @@ pub async fn start_tasks_impl(
+@@ -813,6 +846,18 @@ pub async fn start_tasks_impl(
          return Err("Tasker not properly initialized".to_string());
      }
  
@@ -110,7 +166,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
      // 启动所有 Agent（如果配置了）
      debug!("[start_tasks] Checking agent configs...");
      if let Some(configs) = agent_configs {
-@@ -915,17 +940,16 @@ pub async fn start_tasks_impl(
+@@ -915,17 +960,16 @@ pub async fn start_tasks_impl(
      if reset_state {
          let task_names: Vec<String> = tasks
              .iter()
@@ -130,7 +186,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
      let completion_to_schedule;
      let idle_observer;
      {
-@@ -971,79 +995,26 @@ pub async fn start_tasks_impl(
+@@ -971,79 +1015,26 @@ pub async fn start_tasks_impl(
              state.mappings.clear();
              state.pending_task_ids.clear();
              state.current_task_index = 0;
@@ -222,7 +278,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
              *state = StartupTasks::Started;
          }
      }
-@@ -1057,12 +1028,12 @@ pub async fn start_tasks_impl(
+@@ -1057,12 +1048,12 @@ pub async fn start_tasks_impl(
          super::utils::schedule_idle_observer(maa_state, &app, &instance_id, completion, generation);
      }
  
@@ -240,7 +296,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
  }
  
  /// 启动任务（支持多个 Agent）— Tauri invoke 入口，委托给 start_tasks_impl
-@@ -1079,6 +1050,7 @@ pub async fn maa_start_tasks(
+@@ -1079,6 +1070,7 @@ pub async fn maa_start_tasks(
      reset_state: Option<bool>,
      controller_info: Option<ControllerInfo>,
      startup_run: Option<bool>,
@@ -248,7 +304,7 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
  ) -> Result<Vec<i64>, String> {
      start_tasks_impl(
          app,
-@@ -1092,6 +1064,7 @@ pub async fn maa_start_tasks(
+@@ -1092,6 +1084,7 @@ pub async fn maa_start_tasks(
          reset_state.unwrap_or(true),
          controller_info,
          startup_run.unwrap_or(false),
@@ -256,6 +312,33 @@ diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_ag
      )
      .await
  }
+@@ -1189,3 +1182,26 @@ pub(super) fn stop_agent_resources(clients: Vec<AgentClient>, children: Vec<std:
+ pub fn maa_stop_agent(state: State<'_, Arc<MaaState>>, instance_id: String) -> Result<(), String> {
+     stop_agent_impl(&state, &instance_id)
+ }
++
++#[cfg(all(test, unix))]
++mod tests {
++    use super::*;
++
++    #[test]
++    #[ignore = "requires MXU_TEST_MAA_LIBRARY"]
++    fn connecting_ends_when_the_agent_exits_or_never_answers() {
++        super::super::steps::tests::load_library();
++        for (script, limit, expected) in [
++            ("exit 3", CONNECT_LIMIT, "未能启动（exit status: 3）"),
++            ("exec sleep 60", Duration::ZERO, "无法连接"),
++        ] {
++            let mut client = AgentClient::new(None).unwrap();
++            client.bind(Resource::new().unwrap()).unwrap();
++            let mut child = Command::new("sh").args(["-c", script]).spawn().unwrap();
++            let error = connect(&client, &mut child, limit).unwrap_err();
++            let _ = child.kill();
++            let _ = child.wait();
++            assert!(error.contains(expected), "{error}");
++        }
++    }
++}
 diff --git a/src-tauri/src/commands/maa_core.rs b/src-tauri/src/commands/maa_core.rs
 --- a/src-tauri/src/commands/maa_core.rs
 +++ b/src-tauri/src/commands/maa_core.rs
@@ -1996,7 +2079,7 @@ diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
 diff --git a/src/App.tsx b/src/App.tsx
 --- a/src/App.tsx
 +++ b/src/App.tsx
-@@ -7,18 +7,12 @@ import {
+@@ -7,18 +7,13 @@ import {
    type DownloadProgress,
    type UpdateInfo,
  } from '@/stores/appStore';
@@ -2013,6 +2096,7 @@ diff --git a/src/App.tsx b/src/App.tsx
 -import { BackgroundOverlay } from '@/components/BackgroundOverlay';
 -import { BuiltinSkinShell } from '@/components/skins/BuiltinSkinShell';
 +import { Toolbar } from '@/components';
++import { NOT_FOUND, noticeMissed } from '@/maadna/notice';
 +import { Frame } from '@/maadna/Frame';
 +import { cannotRunHere } from '@/maadna/remote';
 +import { Shell } from '@/maadna/Shell';
@@ -2021,7 +2105,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  import { isAllowedSettingsHotkey } from '@/components/FormControls';
  import type { BadPathType } from '@/components';
  import {
-@@ -75,15 +69,19 @@ async function getGlobalShortcut() {
+@@ -75,15 +70,19 @@ async function getGlobalShortcut() {
    return _globalShortcutModule;
  }
  import { loggers } from '@/utils/logger';
@@ -2043,7 +2127,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  import { getCurrentLogFileName } from '@/utils/logger';
  import {
    isTauri,
-@@ -95,15 +93,10 @@ import {
+@@ -95,15 +94,10 @@ import {
    getWindowPosition,
    focusWindow,
    showWindow,
@@ -2059,7 +2143,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  import { defaultConfig, defaultWindowSize, isValidMxuConfig } from '@/types/config';
  
  const log = loggers.app;
-@@ -128,6 +121,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
+@@ -128,6 +122,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
    );
  }
  
@@ -2080,7 +2164,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  /**
   * 是否有实例正在运行或处于启动流程中（pretask、连接、加载资源期间 isRunning 尚未置位）。
   * 自动安装更新会替换程序文件，两种状态下都不能进行。
-@@ -141,24 +148,11 @@ function isAnyInstanceBusy(state: ReturnType<typeof useAppStore.getState>): bool
+@@ -141,24 +149,11 @@ function isAnyInstanceBusy(state: ReturnType<typeof useAppStore.getState>): bool
  
  type LoadingState = 'loading' | 'success' | 'error';
  
@@ -2105,7 +2189,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  const LazyInstallConfirmModal = lazy(async () => {
    const module = await import('@/components/InstallConfirmModal');
    return { default: module.InstallConfirmModal };
-@@ -169,11 +163,6 @@ const LazyVCRedistModal = lazy(async () => {
+@@ -169,11 +164,6 @@ const LazyVCRedistModal = lazy(async () => {
    return { default: module.VCRedistModal };
  });
  
@@ -2117,7 +2201,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  const LazyBadPathModal = lazy(async () => {
    const module = await import('@/components/BadPathModal');
    return { default: module.BadPathModal };
-@@ -193,19 +182,7 @@ function AppContent() {
+@@ -193,19 +183,7 @@ function AppContent() {
    const [showVCRedistModal, setShowVCRedistModal] = useState(false);
    const [showBadPathModal, setShowBadPathModal] = useState(false);
    const [badPathType, setBadPathType] = useState<BadPathType>('root');
@@ -2137,7 +2221,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  
    // 启用 MAA 回调日志监听
    useMaaCallbackLogger();
-@@ -216,7 +193,10 @@ function AppContent() {
+@@ -216,7 +194,10 @@ function AppContent() {
    }, []);
  
    useEffect(() => {
@@ -2149,7 +2233,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      removeLegacyPersistedRuntimeLogs();
    }, []);
  
-@@ -229,16 +209,11 @@ function AppContent() {
+@@ -229,16 +210,11 @@ function AppContent() {
      setConfigPersistenceReady,
      basePath,
      importConfig,
@@ -2166,7 +2250,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      setWindowSize: setWindowSizeStore,
      setWindowPosition: setWindowPositionStore,
      setUpdateInfo,
-@@ -252,13 +227,6 @@ function AppContent() {
+@@ -252,13 +228,6 @@ function AppContent() {
      updateInfo,
      downloadStatus,
      setShowUpdateDialog,
@@ -2180,7 +2264,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      scheduledUpdateCheckEnabled,
      scheduledUpdateCheckTime,
    } = useAppStore(
-@@ -271,16 +239,11 @@ function AppContent() {
+@@ -271,16 +240,11 @@ function AppContent() {
        setConfigPersistenceReady: state.setConfigPersistenceReady,
        basePath: state.basePath,
        importConfig: state.importConfig,
@@ -2197,7 +2281,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        setWindowSize: state.setWindowSize,
        setWindowPosition: state.setWindowPosition,
        setUpdateInfo: state.setUpdateInfo,
-@@ -294,181 +257,33 @@ function AppContent() {
+@@ -294,181 +258,33 @@ function AppContent() {
        updateInfo: state.updateInfo,
        downloadStatus: state.downloadStatus,
        setShowUpdateDialog: state.setShowUpdateDialog,
@@ -2394,7 +2478,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  
    const initialized = useRef(false);
    const downloadStartedRef = useRef(false);
-@@ -755,7 +570,9 @@ function AppContent() {
+@@ -755,7 +571,9 @@ function AppContent() {
        setBasePath(result.basePath);
        setDataPath(result.dataPath);
        // 缓存后端真实 OS/架构，供控制器过滤、更新资产匹配、useCmd 开关等消费
@@ -2405,7 +2489,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  
        // 设置翻译
        for (const [lang, trans] of Object.entries(result.translations)) {
-@@ -911,20 +728,7 @@ function AppContent() {
+@@ -911,20 +729,7 @@ function AppContent() {
  
        // 从后端恢复运行日志（跨页面刷新持久化）
        try {
@@ -2427,7 +2511,7 @@ diff --git a/src/App.tsx b/src/App.tsx
            if (isTauri()) {
              try {
                const deleted = await invoke<number>('clear_log_files', {
-@@ -937,17 +741,7 @@ function AppContent() {
+@@ -937,17 +742,7 @@ function AppContent() {
            }
            log.info('Restored runtime logs: skipped (auto-clear on launch enabled)');
          } else {
@@ -2446,7 +2530,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          }
        } catch (err) {
          log.warn('恢复运行日志失败:', err);
-@@ -995,30 +789,9 @@ function AppContent() {
+@@ -995,30 +790,9 @@ function AppContent() {
        // 检查是否缺少 VC++ 运行库
        checkVCRedistMissing();
  
@@ -2479,7 +2563,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        }, 0);
  
        // 检查是否为开机自启动，若配置了自动执行的实例则激活并启动任务
-@@ -1036,12 +809,11 @@ function AppContent() {
+@@ -1036,24 +810,24 @@ function AppContent() {
  
            // 检查 -i/--instance 命令行参数指定的实例（仅 autostart 模式生效）
            let cliInstanceId: string | undefined;
@@ -2495,7 +2579,11 @@ diff --git a/src/App.tsx b/src/App.tsx
                if (matched) {
                  log.info('命令行 --instance 参数：匹配实例:', startInstance);
                  cliInstanceId = matched.id;
-@@ -1052,8 +824,8 @@ function AppContent() {
+               } else {
+                 log.warn('命令行 --instance 参数：未找到名为', startInstance, '的实例');
++                void noticeMissed(startInstance, NOT_FOUND);
+               }
+             }
            }
  
            const { autoStartInstanceId, autoRunOnLaunch } = useAppStore.getState();
@@ -2506,7 +2594,7 @@ diff --git a/src/App.tsx b/src/App.tsx
            // 开机自启动 或 手动启动且勾选了"手动启动时也自动执行"
            const shouldAutoRun =
              isAutoStart ||
-@@ -1381,6 +1153,8 @@ function AppContent() {
+@@ -1381,6 +1155,8 @@ function AppContent() {
              showDraft(recovered, projectName);
          if (retry) retryConfigSync();
          useAppStore.getState().setConfigPersistenceReady(true);
@@ -2515,7 +2603,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          flushSaveConfig();
          // 运行态刷新是独立的尽力同步；失败不能令配置一直无法保存。
          try {
-@@ -1475,7 +1249,11 @@ function AppContent() {
+@@ -1475,7 +1251,11 @@ function AppContent() {
      } else {
        const unlisten = wsService.onConfigChanged(handleConfigChanged);
        const unlistenConnection = wsService.onConnectionStatus((connected) => {
@@ -2528,7 +2616,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        });
        cleanup = () => {
          unlisten();
-@@ -1503,8 +1281,20 @@ function AppContent() {
+@@ -1503,8 +1283,20 @@ function AppContent() {
      let debounceTimer: ReturnType<typeof setTimeout> | null = null;
      // 追踪防抖窗口内是否收到过任务相关事件（需要同步 isRunning 的事件）
      let pendingTaskKind = false;
@@ -2549,7 +2637,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      const isTaskKind = (kind: string) =>
        kind === 'task-started' ||
        kind === 'task-stopped' ||
-@@ -1513,7 +1303,17 @@ function AppContent() {
+@@ -1513,7 +1305,17 @@ function AppContent() {
  
      const handleStateChanged = (instanceId: string, kind: string) => {
        if (isTaskKind(kind)) pendingTaskKind = true;
@@ -2568,7 +2656,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        if (kind === 'tasks-completed') {
          useAppStore.getState().clearAllTaskRunOnce(instanceId);
          useAppStore.getState().clearScheduleExecution(instanceId);
-@@ -1522,6 +1322,8 @@ function AppContent() {
+@@ -1522,6 +1324,8 @@ function AppContent() {
        const shouldSyncRunning = pendingTaskKind;
        debounceTimer = setTimeout(async () => {
          pendingTaskKind = false;
@@ -2577,7 +2665,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          try {
            const backendStates = await maaService.getAllStates();
            if (backendStates) {
-@@ -1531,10 +1333,13 @@ function AppContent() {
+@@ -1531,10 +1335,13 @@ function AppContent() {
              restoreBackendStates(backendStates, {
                skipRunningState: !shouldSyncRunning,
              });
@@ -2591,7 +2679,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          }
        }, 300);
      };
-@@ -1570,6 +1375,7 @@ function AppContent() {
+@@ -1570,6 +1377,7 @@ function AppContent() {
      return () => {
        if (debounceTimer) clearTimeout(debounceTimer);
        cleanup?.();
@@ -2599,7 +2687,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      };
    }, [restoreBackendStates]);
  
-@@ -2044,62 +1850,6 @@ function AppContent() {
+@@ -2044,62 +1852,6 @@ function AppContent() {
      </>
    );
  
@@ -2662,7 +2750,7 @@ diff --git a/src/App.tsx b/src/App.tsx
    // 计算显示标题（根据 ProjectInterface V2 协议）
    const getDisplayTitle = () => {
      if (!projectInterface) return { title: 'MXU', subtitle: 'MaaFramework 下一代通用 GUI' };
-@@ -2130,255 +1880,43 @@ function AppContent() {
+@@ -2130,255 +1882,43 @@ function AppContent() {
      const { title: displayTitle, subtitle: displaySubtitle } = getDisplayTitle();
  
      return (
@@ -3125,7 +3213,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +  useStartBlocked,
 +} from '@/maadna/remote';
 +import { isLocked } from '@/maadna/block';
-+import { noticeMissed } from '@/maadna/notice';
++import { NOT_FOUND, noticeMissed } from '@/maadna/notice';
 +import { engine, missRun, useRun, whyFailed } from '@/maadna/run';
 +import { badNeeds, canAbort, jobOf } from '@/maadna/steps';
 +import { findNamed, isBusy } from '@/maadna/workflows';
@@ -3578,11 +3666,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 -    scheduleService.setTriggerCallback(async (inst, policyName, slotLabel) => {
 -      const currentT = tRef.current;
 -      const currentAddLog = addLogRef.current;
-+    scheduleService.setTriggerCallback(
-+      async (inst, policyName, slotLabel) => {
-+        const currentT = tRef.current;
-+        const currentAddLog = addLogRef.current;
- 
+-
 -      currentAddLog(inst.id, {
 -        type: 'info',
 -        message: currentT('logs.messages.scheduleStarting', {
@@ -3594,7 +3678,11 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 -      const started = await scheduleTriggerRef.current(inst, {
 -        schedulePolicyName: policyName,
 -      });
--
++    scheduleService.setTriggerCallback(
++      async (inst, policyName, slotLabel) => {
++        const currentT = tRef.current;
++        const currentAddLog = addLogRef.current;
+ 
 -      if (started) {
 -        log.info(`定时任务启动成功: 实例 "${inst.name}"`);
 -      } else {
@@ -3757,7 +3845,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const handleStartStop = async () => {
      if (!instance) return;
  
-@@ -1399,47 +1592,65 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1399,47 +1592,73 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          return;
        }
  
@@ -3796,12 +3884,6 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 -          setAutoConnectPhase('idle');
 -        } finally {
 -          setIsStarting(false);
--        }
--      } catch (err) {
--        log.error('启动前检查异常:', err);
--      } finally {
--        startingRef.current = false;
--        useAppStore.getState().endInstanceStarting(instance.id);
 +  /** 网页端和重复启动的程序发来的请求 */
 +  const runRequested = async (request: RunRequest) => {
 +    let done = false;
@@ -3817,20 +3899,33 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +      const target = named ?? (wanted ? null : instances.find((i) => i.id === autoStartInstanceId));
 +      const isTargetStarting = () =>
 +        Boolean(target && useAppStore.getState().instanceStarting[target.id]);
++      // 只有带 --autostart 再次启动时，请求里没有实例 ID
++      const unattended = !request.instanceId;
 +      if (!target) {
 +        log.warn('没有可以启动的实例');
++        if (unattended && request.instanceName && !request.stop)
++          void noticeMissed(request.instanceName, NOT_FOUND);
 +      } else if (request.stop) {
 +        done = await performStop(target.id);
 +      } else if ((lastStopRequest.get(target.id) ?? -1) > request.id) {
 +        addLog(target.id, { type: 'info', message: '已取消运行。' });
 +      } else if (target.isRunning || isTargetStarting()) {
-+        addLog(target.id, { type: 'warning', message: '任务已在运行，未再次启动。' });
++        const message = '任务已在运行，未再次启动。';
++        addLog(target.id, { type: 'warning', message });
++        if (unattended) {
++          void saveMissedRun(target.id, message);
++          void noticeMissed(target.name, message);
+         }
+-      } catch (err) {
+-        log.error('启动前检查异常:', err);
+-      } finally {
+-        startingRef.current = false;
+-        useAppStore.getState().endInstanceStarting(instance.id);
 +      } else {
 +        done = await startTasksForInstance(target, {
 +          startFromTaskId: request.startFromTaskId ?? undefined,
 +          singleTaskId: request.singleTaskId ?? undefined,
-+          // 只有带 --autostart 再次启动时，请求里没有实例 ID
-+          unattended: !request.instanceId,
++          unattended,
 +        });
        }
 +    } catch (err) {
@@ -3860,7 +3955,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    const hotkeyStartingRef = useRef(false);
  
-@@ -1457,6 +1668,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1457,6 +1676,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          detail?.onSettled?.(started);
        };
  
@@ -3873,7 +3968,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (hotkeyStartingRef.current) {
          notifySettled(false);
          return;
-@@ -1484,6 +1701,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1484,6 +1709,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          const success = await startTasksForInstance(currentInstance, {
            onPhaseChange: setAutoConnectPhase,
            startupRun: detail?.source === 'autostart',
@@ -3882,7 +3977,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
          });
          if (isHotkey && success) {
            addLog(currentInstance.id, {
-@@ -1501,11 +1720,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1501,11 +1728,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
      const handleStopTasks = async (evt: Event) => {
        const storeState = useAppStore.getState();
        const runningInstance =
@@ -3900,7 +3995,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (isStopping) return;
  
        const detail = (evt as CustomEvent | undefined)?.detail as
-@@ -1554,7 +1774,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1554,7 +1782,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    }, [instance?.id, instance?.isRunning, isStopping]);
  
    // canRun 只检查是否有启用的任务；运行中时按钮用于停止，不应禁用
@@ -3909,7 +4004,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    // 获取启动按钮的文本
    const getStartButtonText = () => {
-@@ -1575,12 +1795,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1575,12 +1803,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
    // 获取按钮的 title 提示
    const getButtonTitle = () => {
@@ -3934,7 +4029,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    return (
      <div
        data-skin-slot="toolbar"
-@@ -1670,12 +1902,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1670,12 +1910,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          )}
  
          {/* 权限提示弹窗 */}

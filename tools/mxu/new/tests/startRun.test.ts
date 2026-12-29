@@ -7,6 +7,7 @@ import type { RunRequest } from '../src/services/runRequestService';
 
 const ADDRESS = 'https://ntfy.sh/secret';
 const LOCKED = '检测到反作弊提示，任务已锁定。解除锁定后才能运行。';
+const NOT_FOUND = '没有找到该工作流，可能已重命名或删除。';
 const NO_WINDOW = '任务启动失败: 未搜索到任何窗口';
 
 let server: ViteDevServer;
@@ -36,7 +37,7 @@ const commands: Record<string, (args: never) => unknown> = {
   maa_get_instance_state: () => ({ connected: true, resource_loaded: true }),
   maa_start_tasks: () => {
     submitted = true;
-    throw new Error('Agent connection timeout');
+    throw new Error('Agent 进程未能启动（exit code: 1）');
   },
   is_workstation_locked: () => false,
   get_data_dir: () => '.',
@@ -224,7 +225,7 @@ test('a scheduled run whose agent does not connect tells the player', async () =
   await new Promise((resolve) => setTimeout(resolve));
   await runOnSchedule();
   assert.ok(submitted);
-  assert.deepEqual(notices, [notice('任务启动失败: Agent connection timeout')]);
+  assert.deepEqual(notices, [notice('任务启动失败: Agent 进程未能启动（exit code: 1）')]);
 });
 
 test('a scheduled run that comes while the workflow still runs tells the player', async () => {
@@ -258,6 +259,23 @@ test('--autostart while MaaDNA is open tells the player, a start from the web pa
     await new Promise((resolve) => setTimeout(resolve));
     assert.deepEqual(notices, expected);
   }
+});
+
+test('--autostart while MaaDNA is open says why nothing was started', async () => {
+  const ask = async (instanceName: string) => {
+    notices = [];
+    requests = [{ id: 1, stop: false, instanceId: '', instanceName }];
+    emit('run-request');
+    await until(() => notices.length > 0);
+  };
+  await ask('周常');
+  assert.deepEqual(notices, [notice(NOT_FOUND, 'MaaDNA：「周常」未能运行')]);
+  assert.deepEqual(reasons(), []);
+
+  appStore.useAppStore.setState({ instances: [{ ...daily(), isRunning: true }] });
+  await ask('日常');
+  assert.deepEqual(notices, [notice('任务已在运行，未再次启动。')]);
+  assert.deepEqual(reasons(), ['任务已在运行，未再次启动。']);
 });
 
 test('nothing is sent without an address', async () => {

@@ -300,7 +300,7 @@ fn apply_report(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -357,6 +357,14 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
+    pub fn load_library() {
+        static LOADED: std::sync::Once = std::sync::Once::new();
+        LOADED.call_once(|| {
+            let library = std::env::var_os("MXU_TEST_MAA_LIBRARY").unwrap();
+            maa_framework::load_library(std::path::Path::new(&library)).unwrap()
+        });
+    }
+
     struct Window(Arc<AtomicBool>);
 
     impl CustomControllerCallback for Window {
@@ -380,13 +388,10 @@ mod tests {
 
     impl Rig {
         fn start(tasks: Vec<TaskConfig>) -> Self {
-            let library = std::env::var_os("MXU_TEST_MAA_LIBRARY").unwrap();
             // 框架首次加载资源时初始化显卡推理，几个线程同时做会崩溃
             static LOADING: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let loading = LOADING.lock().unwrap_or_else(|e| e.into_inner());
-            static LOADED: std::sync::Once = std::sync::Once::new();
-            LOADED
-                .call_once(|| maa_framework::load_library(std::path::Path::new(&library)).unwrap());
+            load_library();
             let bundle = tempfile::tempdir().unwrap();
             std::fs::create_dir(bundle.path().join("pipeline")).unwrap();
             std::fs::write(

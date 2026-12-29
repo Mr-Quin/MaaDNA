@@ -15,6 +15,8 @@ async function send(title: string, message: string) {
   }
 }
 
+export const NOT_FOUND = '没有找到该工作流，可能已重命名或删除。';
+
 export const noticeMissed = (name: string, reason: string) =>
   send(`MaaDNA：「${name}」未能运行`, reason);
 

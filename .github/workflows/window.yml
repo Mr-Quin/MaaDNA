@@ -54,4 +54,4 @@ jobs:
           uv sync --locked
           library=$(find "$PWD/.venv" -name libMaaFramework.so)
           cd mxu/src-tauri
-          MXU_TEST_MAA_LIBRARY=$library cargo test --lib -- --include-ignored commands::run_plan commands::steps commands::run_history commands::types notice run_requests web_access web_server
+          MXU_TEST_MAA_LIBRARY=$library cargo test --lib -- --include-ignored commands::maa_agent commands::run_plan commands::steps commands::run_history commands::types notice run_requests web_access web_server
