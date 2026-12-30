@@ -680,6 +680,7 @@
                     "forget": ["ClaimRenownGift", "ClaimRenownLevel", "ClaimRenownSubmit"],
                     "reset": [
                         "ClaimRenownAll",
+                        "ClaimRenownLevel",
                         "ClaimRenownSubPage",
                         "ClaimRenownScroll",
                         "PopupBlankClose",

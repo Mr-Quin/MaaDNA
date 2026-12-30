@@ -143,7 +143,8 @@
             }
         },
         "attach": { "局数": 1 },
-        "next": ["[JumpBack]PopupAntiCheat", "MoonHunterDone", "MoonHunterAgain"]
+        "next": ["[JumpBack]PopupAntiCheat", "MoonHunterDone", "MoonHunterAgain"],
+        "on_error": ["MoonHunterUnknown"]
     },
     "MoonHunterDone": {
         "desc": "已达到目标局数",
