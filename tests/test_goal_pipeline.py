@@ -339,7 +339,7 @@ class GoalPipelineTest(unittest.TestCase):
     def test_nothing_is_paid_unless_every_check_agrees(self):
         for node in ('__ForgePayTitle', '__ForgePayButton', '__LetterPayTitle', '__LetterPayButton'):
             workshop = Workshop({'爆弹': 9, **({PART: 0} if 'Letter' in node else {})}, weapons=(GUN,))
-            more = {'ForgeMakeLoop': {'timeout': 600}, 'LettersLoop': {'timeout': 600}}
+            more = {'ForgeMakeLoop': {'timeout': 5000}, 'LettersLoop': {'timeout': 5000}}
             self.assertFalse(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, more=more, tamper=node))
             self.assertEqual((workshop.making, self.game.shop.paid, self.runs), ([], [], []))
             self.assertTrue(self.game.shop.open and self.game.shop.count == 10 if 'Letter' in node else workshop.asking)

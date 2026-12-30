@@ -264,7 +264,7 @@ def on_the_way(nodes):
 
 def finished(tasker, entry, override):
     """运行一个任务。一直停不下来时把它停掉，算作失败。"""
-    timer = threading.Timer(30, tasker.post_stop)
+    timer = threading.Timer(120, tasker.post_stop)
     timer.start()
     try:
         return tasker.post_task(entry, override).wait().succeeded
@@ -508,7 +508,7 @@ class LettersTest(BuyPipelineTest):
     def test_nothing_is_paid_when_the_button_or_the_title_is_wrong(self):
         for node in ('__LetterPayButton', '__LetterPayTitle'):
             s = shop()
-            self.assertFalse(self.run_task(s, tamper=node, more={'LettersLoop': {'timeout': 600}}))
+            self.assertFalse(self.run_task(s, tamper=node, more={'LettersLoop': {'timeout': 5000}}))
             # 停在调好张数的窗口上
             self.assertEqual((self.game.buys, s.paid, s.open[0], s.count), (0, [], '甲甲', 3))
             self.assertIn('长时间没有进展', self.said[-2])

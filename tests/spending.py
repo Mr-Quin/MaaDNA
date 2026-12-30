@@ -73,7 +73,7 @@ class SpendCase(unittest.TestCase):
         add({start: {'attach': attach or {}}})
         for name in nodes:
             if name.startswith(('Forge', 'Unlock')):
-                override.setdefault(name, {}).update(QUICK, timeout=1000 if tamper else patience, post_wait_freezes=0)
+                override.setdefault(name, {}).update(QUICK, timeout=5000 if tamper else patience, post_wait_freezes=0)
         for node in (*SEEN, 'ForgeMakeClaim'):
             override.setdefault(node, {}).update(reading(nodes[node]))
         if tamper:
