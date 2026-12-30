@@ -68,7 +68,14 @@ MaaDNA 是基于 [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 开发�
 
 ## 更新
 
-退出 MaaDNA（包括托盘图标），从发布页下载新版本压缩包，解压并覆盖到原程序目录（`MaaDNA.exe` 所在文件夹）。压缩包不含 `config`、`inventory`、`traces`、`recordings` 和 `debug`，其中的设置、清单、运行记录和录制会保留。
+更新时请勿直接解压覆盖，旧版本残留的文件可能导致运行时提示「资源加载失败」。
+
+1. 退出 MaaDNA（包括托盘图标）。
+2. 从发布页下载新版本压缩包。
+3. 在原程序目录（`MaaDNA.exe` 所在文件夹）中，保留 `config`、`inventory`、`traces`、`recordings` 和 `debug` 五个文件夹，删除其余所有文件和文件夹。这五个文件夹保存设置、清单、运行记录、录制和日志，均不包含在压缩包中。
+4. 将新版本压缩包解压到该目录。
+
+若直接覆盖后出现「资源加载失败」，按上述步骤重新操作即可。
 
 ## 日常使用
 

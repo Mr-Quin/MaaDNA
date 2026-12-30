@@ -39,7 +39,12 @@ You can then use the 日常 or 刷密函 presets, or add your own steps. Before 
 
 ## Updating
 
-Quit MaaDNA, download the new ZIP from GitHub Releases, and extract it over the original app folder (the folder containing `MaaDNA.exe`). The package omits `config`, `inventory`, `traces`, `recordings` and `debug`, so settings, lists, run history and recordings are kept.
+Do not extract a new version over the old one: leftover files can stop every task with 「资源加载失败」 (failed to load resources).
+
+1. Quit MaaDNA, including its tray icon.
+2. Download the new ZIP from GitHub Releases.
+3. In the app folder (the one containing `MaaDNA.exe`), keep `config`, `inventory`, `traces`, `recordings` and `debug`, and delete everything else. Those five folders hold your settings, lists, run history, recordings and logs, and the ZIP does not include them.
+4. Extract the new ZIP into that folder.
 
 ## Documentation
 
