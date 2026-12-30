@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
+import i18n from '@/i18n';
 import { useAppStore } from '@/stores/appStore';
 import {
   loadRunHistory,
@@ -103,11 +104,16 @@ export const hideResult = (id: string) =>
     failed: failed?.id === id ? undefined : failed,
   }));
 
+const NO_GAME = '未检测到游戏，请先打开并登录';
+
 /** 启动失败的具体原因写在日志里，后面可能还有供排查用的警告 */
 export function whyFailed(id: string) {
   let reason = '启动失败';
   for (const { type, message } of [...(useAppStore.getState().instanceLogs[id] ?? [])].reverse()) {
-    if (type === 'error') return message;
+    if (type === 'error') {
+      const why = message.replace(`${i18n.t('taskList.autoConnect.startFailed')}: `, '');
+      return why === i18n.t('taskList.autoConnect.noWindowFound') ? NO_GAME : why;
+    }
     if (type !== 'warning') break;
     reason = message;
   }

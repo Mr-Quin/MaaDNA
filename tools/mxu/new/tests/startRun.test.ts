@@ -8,7 +8,7 @@ import type { RunRequest } from '../src/services/runRequestService';
 const ADDRESS = 'https://ntfy.sh/secret';
 const LOCKED = '检测到反作弊提示，任务已锁定。解除锁定后才能运行。';
 const NOT_FOUND = '没有找到该工作流，可能已重命名或删除。';
-const NO_WINDOW = '任务启动失败: 未搜索到任何窗口';
+const NO_WINDOW = '未检测到游戏，请先打开并登录';
 
 let server: ViteDevServer;
 let appStore: typeof import('../src/stores/appStore');
@@ -237,7 +237,7 @@ test('a scheduled run whose agent does not connect tells the player', async () =
   await connect();
   await runOnSchedule();
   assert.ok(submitted);
-  assert.deepEqual(notices, [notice('任务启动失败: Agent 进程未能启动（exit code: 1）')]);
+  assert.deepEqual(notices, [notice('Agent 进程未能启动（exit code: 1）')]);
 });
 
 test('the runner learns which steps can be aborted and which leave the player in a mission', async () => {

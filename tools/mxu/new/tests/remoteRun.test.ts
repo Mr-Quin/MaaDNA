@@ -989,8 +989,9 @@ test('the reason for not starting is the last error, past the warnings after it'
   };
   assert.equal(
     why(['error', '旧的'], ['error', '未搜索到任何窗口'], ['warning', '已尝试 3 次']),
-    '未搜索到任何窗口',
+    '未检测到游戏，请先打开并登录',
   );
+  assert.equal(why(['error', '任务已在运行']), '任务已在运行');
   assert.equal(why(['info', '开始'], ['warning', '仍在运行']), '仍在运行');
   // 上一次启动的错误在别的消息之前，不是这一次的原因
   assert.equal(why(['error', '旧的'], ['info', '开始']), '启动失败');
