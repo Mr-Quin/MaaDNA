@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from types import SimpleNamespace as NS
 from unittest import mock
 
 import numpy as np
@@ -21,10 +22,12 @@ from src.device.base import Device  # noqa: E402
 from src.nav import screens  # noqa: E402
 from src.session import limits, recording, view  # noqa: E402
 from src.session.limits import Refused  # noqa: E402
-from src.session.recording import DONE, TAKEN, TROUBLE, Recording  # noqa: E402
-from src.session.session import PLACES, Job, Session, pick  # noqa: E402
+from src.session.recording import DONE, LEFT, TAKEN, TROUBLE, Recording  # noqa: E402
+from src.session.session import PLACES, Session, pick  # noqa: E402
+from src.session.tools import Tools  # noqa: E402
 
 SHOP = [('商城', 0.1, 0.05), ('购买', 0.8, 0.9), ('确定', 0.6, 0.6), ('外观', 0.1, 0.3)]
+MISSION = [('驱离', 0.04, 0.27), ('地图', 0.5, 0.5)]
 
 
 class Stopped(Exception):
@@ -53,7 +56,13 @@ class Phone(Device):
         self.sent.append(('key', name, hold))
 
     def scroll(self, x, y, notches):
-        self.sent.append(('scroll', notches))
+        self.sent.append(('scroll', x, y, notches))
+
+    def turn(self, dx, dy):
+        self.sent.append(('turn', dx, dy))
+
+    def settle(self, before):
+        return False
 
     def sleep(self, seconds):
         if self.stop:
@@ -97,7 +106,8 @@ class SessionTest(unittest.TestCase):
         self.thread.join(5)
         said = self.recorded()
         step = said['steps'][0]
-        self.assertEqual((said['state'], said['why'], step['why'], step['action']['text']), (DONE, '看完了', '看外观', '外观'))
+        self.assertEqual((said['agent'], said['goal'], said['state'], said['why']), ('测试', '看看', DONE, '看完了'))
+        self.assertEqual((step['why'], step['action']['text']), ('看外观', '外观'))
         for side in ('before', 'after'):
             self.assertTrue(os.path.exists(os.path.join(self.root, said['id'], step[side]['shot'])))
 
@@ -105,18 +115,63 @@ class SessionTest(unittest.TestCase):
         read, frames = self.phone.ocr, []
 
         def ocr(img, threshold=None):
-            frames.append(1)
-            return read(img) if len(frames) > 1 else [i for i in read(img) if i['t'] != '外观']
+            frames.append(time.monotonic())
+            return read(img) if frames[-1] - frames[0] > 0.4 else [i for i in read(img) if i['t'] != '外观']
 
         self.phone.ocr = ocr
         self.session.ask(lambda: self.session.click('看外观', '外观'))
         self.assertEqual(self.phone.sent, [('click', 0.1, 0.3)])
 
-    def test_every_place_is_one_the_app_recognises_on_arrival(self):
-        # 主菜单里的「历练」打开的是手册，不会被认成普通的菜单界面
-        self.assertEqual(PLACES['历练'].goal(), {'screen': 'book', 'section': '今日行程'})
-        for place in PLACES.values():
-            self.assertTrue(place.route())
+    def call(self, name, **given):
+        return Tools(NS(session=self.session)).call(name, {'session': self.session.id, 'why': '试试', **given})
+
+    def test_every_place_leads_where_its_name_says(self):
+        menus = ('协会', '吟游诗集', '声名', '铸造', '背包', '任务', '地图', '成就', '整备', '魔之匣', '陈列室')
+        want = {
+            '大世界': {'screen': 'world'},
+            '主菜单': {'screen': 'main_menu'},
+            '委托：委托': {'screen': 'commission', 'tab': '委托'},
+            '委托：夜航手册': {'screen': 'commission', 'tab': '夜航手册'},
+            '委托：委托密函': {'screen': 'commission', 'tab': '委托密函'},
+            # 主菜单里的「历练」打开的是手册，不会被认成普通的菜单界面
+            '历练': {'screen': 'book', 'section': '今日行程'},
+            # 文字识别总把「魇」读成「魔」
+            '历练：梦魇残声': {'screen': 'book', 'section': '梦魔残声'},
+            '历练：歧路足音': {'screen': 'book', 'section': '歧路足音'},
+            **{name: {'screen': 'menu', 'name': name} for name in menus},
+        }
+        self.assertEqual(set(PLACES), set(want))
+        with mock.patch.object(self.session.nav, 'go') as go:
+            for place, goal in want.items():
+                self.assertNotIn('isError', self.call('go_to', place=place), place)
+                self.assertEqual(go.call_args.args[0].goal(), goal, place)
+            self.assertIn('可前往：大世界、主菜单', self.call('go_to', place='外观')['content'][0]['text'])
+        self.assertEqual(go.call_count, len(want))
+
+    def test_going_somewhere_never_gives_up_a_run(self):
+        with mock.patch.object(self.session.nav, 'go') as go:
+            for texts in (MISSION, [('委托完成', 0.5, 0.1), ('再次进行', 0.8, 0.9)], [('是否结束当前任务', 0.5, 0.5)]):
+                self.phone.texts = texts
+                self.assertIn('正在关卡中', self.call('go_to', place='协会')['content'][0]['text'], texts)
+        go.assert_not_called()
+
+    def test_every_tool_sends_what_was_asked_within_its_limits(self):
+        self.phone.texts = MISSION
+        for name, given, sent in (
+            ('click', {'text': '地图'}, ('click', 0.5, 0.5)),
+            ('click', {'x': 0.2, 'y': 0.3}, ('click', 0.2, 0.3)),
+            ('press_key', {'key': 'W', 'hold': 60}, ('key', 'w', 5)),
+            ('scroll', {'x': 0.2, 'y': 0.3, 'notches': -50}, ('scroll', 0.2, 0.3, -20)),
+            ('turn_camera', {'dx': 9999, 'dy': -5}, ('turn', 3000, -5)),
+        ):
+            with self.subTest(name):
+                self.assertEqual(len(self.call(name, **given, picture=True)['content']), 2)
+                self.assertEqual(self.phone.sent, [sent])
+                self.phone.sent.clear()
+
+    def test_the_camera_is_turned_only_in_play(self):
+        self.assertIn('才能转动视角', self.call('turn_camera', dx=5, dy=5)['content'][0]['text'])
+        self.assertEqual(self.phone.sent, [])
 
     def test_spending_is_refused_and_nothing_is_sent(self):
         for do in (
@@ -153,6 +208,43 @@ class SessionTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, '接管'):
             self.session.ask(wait_then_stop, timeout=5)
 
+    def test_stopping_answers_the_requests_still_waiting(self):
+        free, answers = threading.Event(), []
+
+        def slow():
+            free.wait(5)
+            self.phone.stop = True
+            return self.session.look()
+
+        def ask(do):
+            try:
+                answers.append(self.session.ask(do, timeout=5))
+            except Refused as e:
+                answers.append(str(e))
+
+        asking = [threading.Thread(target=ask, args=(do,)) for do in (slow, lambda: self.session.look(), lambda: self.session.look())]
+        for thread in asking:
+            thread.start()
+        end = time.monotonic() + 5
+        while self.session.job is None or self.session.jobs.qsize() < 2:
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.005)
+        free.set()
+        for thread in asking:
+            thread.join(5)
+        self.assertEqual(answers, ['会话已结束：用户已接管游戏'] * 3)
+
+    def test_stopping_after_the_agent_finished_keeps_its_summary(self):
+        def finish_then_stop():
+            self.session.leave('好了')
+            self.phone.stop = True
+            return self.session.look()
+
+        with self.assertRaisesRegex(Refused, '好了'):
+            self.session.ask(finish_then_stop, timeout=5)
+        self.thread.join(5)
+        self.assertEqual((self.recorded()['state'], self.recorded()['why']), (DONE, '好了'))
+
     def test_anti_cheat_ends_everything_until_the_app_restarts(self):
         self.phone.texts = [('反作弊组件异常', 0.5, 0.5)]
         with self.assertRaises(Refused):
@@ -162,6 +254,14 @@ class SessionTest(unittest.TestCase):
         self.assertEqual((self.recorded()['state'], self.phone.sent), (TROUBLE, []))
         with self.assertRaisesRegex(Refused, '反作弊'):
             limits.check_screen([], 'world')
+
+    def test_anti_cheat_at_the_edge_of_an_unknown_screen_counts_too(self):
+        self.phone.texts = [('反作弊组件异常', 0.5, 0.05)]
+        with self.assertRaises(Refused):
+            self.session.ask(lambda: self.session.click('', x=0.5, y=0.5))
+        self.thread.join(5)
+        self.assertEqual((self.recorded()['state'], self.phone.sent), (TROUBLE, []))
+        self.assertTrue(anticheat.tripped.is_set())
 
     def test_login_is_left_to_the_user(self):
         self.phone.texts = [('请输入密码', 0.5, 0.5), ('登录', 0.5, 0.7)]
@@ -173,12 +273,12 @@ class SessionTest(unittest.TestCase):
         with mock.patch('src.session.session.IDLE', 0):
             self.thread.join(5)
         self.assertFalse(self.thread.is_alive())
+        self.assertEqual(self.recorded()['state'], LEFT)
 
-    def test_input_stops_once_nobody_waits_or_the_session_is_leaving(self):
-        for stop in (lambda: self.session.job.drop(), lambda: self.session.leave('好了')):
-            with self.subTest(stop=stop), mock.patch.object(self.phone, 'thumb', side_effect=lambda: stop()):
-                with self.assertRaisesRegex(Refused, '取消'):
-                    self.session.ask(lambda: self.session.click('', '外观'))
+    def test_input_stops_once_the_session_is_leaving(self):
+        with mock.patch.object(self.phone, 'thumb', side_effect=lambda: self.session.leave('好了')):
+            with self.assertRaisesRegex(Refused, '取消'):
+                self.session.ask(lambda: self.session.click('', '外观'))
         self.assertEqual(self.phone.sent, [])
         self.thread.join(5)
         self.assertEqual((self.recorded()['state'], self.recorded()['why']), (DONE, '好了'))
@@ -191,9 +291,23 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(self.thread.is_alive())
 
     def test_an_action_nobody_waits_for_is_not_done_later(self):
-        job = Job(lambda: None)
-        job.drop()
-        self.assertFalse(job.take())
+        began, free = threading.Event(), threading.Event()
+
+        def slow():
+            began.set()
+            free.wait(5)
+
+        self.addCleanup(free.set)
+        with mock.patch.object(self.phone, 'thumb', slow):
+            # 第一次停在点击之前，第二次还在排队
+            for text in ('外观', '商城'):
+                with self.assertRaisesRegex(Refused, '操作超时'):
+                    self.session.ask(lambda text=text: self.session.click('', text), timeout=0.1)
+                self.assertTrue(began.wait(5))
+            free.set()
+            self.session.ask(lambda: self.session.look())
+        self.assertEqual(self.phone.sent, [])
+        self.assertEqual([s['action'].get('text') for s in self.recorded()['steps']], ['外观', None])
 
 
 class LimitsTest(unittest.TestCase):
@@ -253,6 +367,12 @@ class LimitsTest(unittest.TestCase):
         keys = {key: self.allowed(limits.check_key, [], key) for key in ('space', 'f', 'esc', 'w')}
         self.assertEqual(keys, {'space': False, 'f': False, 'esc': True, 'w': True})
 
+    def test_keys_and_positions_outside_the_game_are_refused(self):
+        plain = [{'t': '外观', 'x': 0.1, 'y': 0.3}]
+        self.assertEqual([key for key in ('enter', 'lalt', 'win', 'f12', 'g') if self.allowed(limits.check_key, plain, key)], ['g'])
+        spots = ((-0.1, 0.5), (0.5, 1.1), (0.5, 0.5))
+        self.assertEqual([at for at in spots if self.allowed(limits.check_click, plain, *at)], [(0.5, 0.5)])
+
     def test_a_dialog_is_confirmed_only_when_nothing_on_it_costs(self):
         def drawn(*texts):
             return [{'t': t, 'x': x / 1280, 'y': y / 720} for t, x, y in texts]
@@ -294,6 +414,9 @@ class LimitsTest(unittest.TestCase):
             ([label, hint], 'f', False),
             ([label, hint], 'space', True),
             ([label, {**hint, 'x': 0.2}], 'f', True),
+            ([{**label, 't': 'G 升级'}], 'g', False),
+            ([{**label, 't': 'G 升级'}], 'w', True),
+            ([label, {**hint, 't': 'V'}], 'v', False),
         ):
             with self.subTest(items[0]['t'], key=key, free=free):
                 self.assertEqual(self.allowed(limits.check_key, items, key), free)
@@ -313,13 +436,16 @@ class ViewTest(unittest.TestCase):
         self.assertNotIn(view.PROFILE[0], view.private('other_menu', [{'t': '12:30', 'x': 0.2, 'y': 0.1}]))
 
     def test_the_account_number_reaches_neither_the_agent_nor_the_recording(self):
-        phone = Phone([('UID123456789', 0.5, 0.98), ('外观', 0.1, 0.3)])
+        phone = Phone([('UID123456789', 0.5, 0.98), ('987654321', 0.7, 0.5), ('外观', 0.1, 0.3), ('退出', 0.8, 0.98)])
         with tempfile.TemporaryDirectory() as root:
             session = Session('测试', '看看', Recording('测试', '看看', root=root))
             session.device, session.nav = phone, mock.Mock(atlas={})
             value, img = session.look()
-            self.assertNotIn('123456789', json.dumps(value) + json.dumps(recording.read(root, session.recording.id)))
-            self.assertEqual(img[int(0.98 * 90), 80].max(), 0)
+            told = json.dumps(value) + json.dumps(recording.read(root, session.recording.id))
+        self.assertNotIn('123456789', told)
+        self.assertNotIn('987654321', told)
+        self.assertEqual([i['t'] for i in value['texts']], ['外观', '退出'])
+        self.assertEqual([int(img[int(y * 90), int(x * 160)].max()) for x, y in ((0.5, 0.98), (0.7, 0.5), (0.1, 0.3))], [0, 0, 200])
 
     def test_the_nearest_of_several_is_picked_only_when_asked(self):
         items = [{'t': '领取', 'x': 0.8, 'y': y} for y in (0.2, 0.5)]

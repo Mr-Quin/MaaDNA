@@ -48,7 +48,7 @@ CONFIRM = re.compile(r'(?:Space|Esc|F)?\s*(?:确定|确认|同意|继续|是)(?:
 # 不在这里的键都不给按：回车会打开聊天，Alt 和 Win 会切到别的窗口
 KEYS = frozenset('abcdefghijklmnopqrstuvwxyz0123456789') | {'esc', 'space', 'tab', 'lshift', 'f1', 'f2', 'f3', 'f4', 'f5'}
 SAFE_KEYS = {'esc'}
-# 按钮上标的多半是这两个键，按下去和点按钮一样
+# 弹窗的确认按钮用的是这两个键，按下去和点按钮一样
 BUTTON_KEYS = {'space', 'f'}
 STARTING = ('unknown', 'boot', 'title', 'boot_dialog')
 BY_USER = ('重新启动游戏', '重启游戏', '验证码', '邮箱', '密码', 'email')
@@ -120,7 +120,7 @@ def check_key(items, name):
     found = spending(items)
     if not found and name in BUTTON_KEYS and any(CONFIRM.fullmatch(i['t']) for i in items):
         found = costs(items)
-    if not found and name in BUTTON_KEYS:
+    if not found:
         found = [i for i in items if USE.search(i['t']) and hinted(items, i, name)]
     if found and name not in SAFE_KEYS:
         raise Refused(f'画面中有「{found[0]["t"]}」，只能按 esc。')
