@@ -91,6 +91,12 @@ class TestStart(unittest.TestCase):
         control(game).start()
         self.assertEqual(game.screen, IN_RUN)
 
+    def test_a_popup_that_is_already_open_is_not_clicked_through(self):
+        for screen in (MANUAL, LETTER, IN_RUN):
+            game = FakeGame(screen)
+            control(game).start()
+            self.assertEqual(game.taps, [], screen)
+
     def test_a_start_button_that_does_nothing_is_stuck(self):
         game = FakeGame(START)
         with self.assertRaisesRegex(M.MissionStuck, '点击「开始」或「再次进行」后界面未切换'):
@@ -116,9 +122,11 @@ class TestDropRate(unittest.TestCase):
         self.assertEqual(game.taps, [at(COORD.MANUAL_CONFIRM_NEXT)])
 
     def test_the_chosen_manual_is_picked_before_confirming(self):
-        game = FakeGame(MANUAL, {at(COORD.MANUAL_CONFIRM): ()})
-        control(game, 委托手册='200%').drop_rate()
-        self.assertEqual(game.taps, [at(COORD.MANUAL_ITEM['200%']), at(COORD.MANUAL_CONFIRM)])
+        # 从左到右依次是不使用、100%、200%、800%、2000%，格子隔 130
+        for item, x in (('100%', 674), ('200%', 804), ('800%', 934), ('2000%', 1064)):
+            game = FakeGame(MANUAL, {at(COORD.MANUAL_CONFIRM): ()})
+            control(game, 委托手册=item).drop_rate()
+            self.assertEqual(game.taps, [at((x, 394)), at(COORD.MANUAL_CONFIRM)], item)
 
     def test_listed_rounds_get_the_manual_and_the_others_do_not(self):
         settings = {'委托手册': '800%', '委托手册指定轮次': '1,3'}
@@ -143,6 +151,11 @@ class TestLetter(unittest.TestCase):
         game = FakeGame(LETTER, {at(COORD.LETTER_INGAME_CONFIRM): ()})
         control(game).letter(between_rounds=True)
         self.assertEqual(game.taps[-1], at(COORD.LETTER_INGAME_CONFIRM))
+
+    def test_a_window_that_closed_by_itself_is_not_clicked(self):
+        game = FakeGame(IN_RUN)
+        control(game).letter(between_rounds=True)
+        self.assertEqual(game.taps, [])
 
 
 class LetterBox(FakeGame):
@@ -318,11 +331,46 @@ class TestLetterReward(unittest.TestCase):
         control(game).letter_reward()
         self.assertEqual(game.taps, [at(COORD.LETTER_REWARD_CONFIRM)])
 
-    def test_the_reward_held_least_is_picked_until_it_shows_the_tick(self):
-        game = FakeGame(REWARD, {at(COORD.LETTER_REWARD_CONFIRM): ()}, texts=self.counts(22, 5, 36440))
-        game.clicks[centre(REWARD_COUNT_BOX[1])] = lambda: setattr(game, 'selected', 1)
-        control(game, 密函奖励偏好=M.LETTER_REWARD_COUNT_MIN).letter_reward()
-        self.assertEqual(game.taps, [centre(REWARD_COUNT_BOX[1]), at(COORD.LETTER_REWARD_CONFIRM)])
+    def test_the_preferred_reward_is_picked_until_it_shows_the_tick(self):
+        for strategy, counts, card in (
+            ('持有数最少', (22, 5, 36440), 1),
+            ('持有数最多', (22, 5, 36440), 2),
+            ('持有数为0', (22, 5, 0), 2),
+            ('持有数为0', (22, 0, 5), 1),
+        ):
+            with self.subTest(strategy, counts=counts):
+                game, spot = (
+                    FakeGame(REWARD, {at(COORD.LETTER_REWARD_CONFIRM): ()}, texts=self.counts(*counts)),
+                    centre(REWARD_COUNT_BOX[card]),
+                )
+                # 第一下没点中
+                game.clicks[spot] = lambda game=game, spot=spot, card=card: setattr(
+                    game, 'selected', card if game.taps.count(spot) > 1 else None
+                )
+                control(game, 密函奖励偏好=strategy).letter_reward()
+                self.assertEqual(game.taps, [spot, spot, at(COORD.LETTER_REWARD_CONFIRM)])
+
+    def test_the_player_is_asked_and_nothing_is_clicked_until_they_choose(self):
+        for answered in (True, False):
+            with self.subTest(answered):
+                game, asked = FakeGame(REWARD), []
+                slept = game.sleep
+
+                def sleep(seconds, game=game, slept=slept, answered=answered):
+                    slept(seconds)
+                    if answered and game.now > 240:
+                        game.screen = IN_RUN
+
+                game.sleep = sleep
+                mission = M.MissionControl(
+                    game, {'密函奖励偏好': '等待用户选择'}, log=lambda msg: None, clock=lambda game=game: game.now, ask=asked.append
+                )
+                if answered:
+                    mission.letter_reward()
+                else:
+                    with self.assertRaisesRegex(M.MissionStuck, '5 分钟内未选择密函奖励'):
+                        mission.letter_reward()
+                self.assertEqual((asked, game.taps), (['请在 5 分钟内到游戏中选择密函奖励'], []))
 
     def test_no_reward_held_zero_times_keeps_the_default(self):
         game = FakeGame(REWARD, {at(COORD.LETTER_REWARD_CONFIRM): ()}, texts=self.counts(22, 5, 36440))

@@ -1,5 +1,8 @@
 # 导航层的纯逻辑测试：用假后端记录导航器做出的动作，不需要截图和 OCR
+import os
+import tempfile
 import unittest
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -9,6 +12,7 @@ from src.nav import (
     CommissionTab,
     Letter,
     MainMenu,
+    Menu,
     Mission,
     Nav,
     NavError,
@@ -28,6 +32,14 @@ from src.nav.edges import open_nightbook_row, same_name
 from src.nav.navigator import Navigator
 
 BLANK = np.zeros((90, 160, 3), np.uint8)
+# 假的钟，跟着 sleep 走
+CLOCK = NS(now=0.0)
+
+
+def setUpModule():
+    fake = patch('src.device.base.time', NS(perf_counter=lambda: CLOCK.now))
+    fake.start()
+    unittest.addModuleCleanup(fake.stop)
 
 
 def screen(*texts):
@@ -58,7 +70,7 @@ class FakeBackend(Device):
         self.actions.append(('park',))
 
     def sleep(self, seconds):
-        pass
+        CLOCK.now += seconds
 
 
 def navigator(target, **kwargs):
@@ -104,6 +116,22 @@ class TestSimilarScreens(unittest.TestCase):
         leave = ('撤离', 0.4, 0.7)
         self.assertEqual(S.classify(screen(leave, (T.CONTINUE, 0.6, 0.7)), {})[0], 'round_dialog')
         self.assertNotEqual(S.classify(screen(leave), {})[0], 'round_dialog')
+
+    def test_the_run_menu_needs_both_its_buttons(self):
+        resume = ('继续游戏', 0.63, 0.945)
+        self.assertEqual(S.classify(screen(resume, ('放弃挑战', 0.925, 0.945)), {})[0], 'dungeon_menu')
+        self.assertNotEqual(S.classify(screen(resume), {})[0], 'dungeon_menu')
+
+    def test_a_level_list_still_fading_in_has_no_chosen_level(self):
+        texts = (
+            ('委托', 0.07, 0.03),
+            ('扼守/无尽', 0.08, 0.126),
+            ('Lv.50', 0.147, 0.436),
+            ('Lv.60', 0.147, 0.489),
+            ('开始挑战', 0.88, 0.908),
+        )
+        found, info = S.classify(screen(*texts), {})
+        self.assertEqual((found, info['lv'], [t['lv'] for t in info['tiers']]), ('start', None, [50, 60]))
 
 
 class TestLevelPositions(unittest.TestCase):
@@ -156,44 +184,52 @@ class TestStuck(unittest.TestCase):
 
 
 class SliderBackend(FakeBackend):
-    """开始界面的自动轮次面板。点滑条落在点的位置再差 miss 轮（track=False 时点了没反应），按钮每次一轮，点开关切换开关。"""
+    """开始界面的自动轮次面板。点滑条落在点的位置再差 miss 轮（track=False 时点了没反应），按钮每次一轮，点开关切换开关。
 
-    LABEL_Y = 0.62
+    stuck=True 时点什么都没反应；readable=False 时读不出「轮次 N/99」。
+    """
 
-    def __init__(self, rounds, miss=0, track=True, on=True):
+    LABEL_Y, BUTTONS_Y = 0.62, 0.682
+
+    def __init__(self, rounds, miss=0, track=True, on=True, stuck=False, readable=True):
         super().__init__()
-        self.rounds, self.miss, self.track, self.on = rounds, miss, track, on
+        self.rounds, self.miss, self.track, self.on, self.stuck, self.readable = rounds, miss, track, on, stuck, readable
 
     def read(self):
         img = np.zeros((720, 1280, 3), np.uint8)
         if self.on:
             img[int((self.LABEL_Y - 0.012) * 720) : int((self.LABEL_Y + 0.012) * 720), int(0.905 * 1280) : int(0.94 * 1280)] = 255
-        return Screen(
-            img,
-            [
-                {'t': t, 'x': x, 'y': y}
-                for t, x, y in (
-                    (T.START[0], 0.85, 0.9),
-                    (T.AUTO_LABEL, 0.62, self.LABEL_Y),
-                    ('轮次 %d/99' % self.rounds, 0.86, self.LABEL_Y),
-                )
-            ],
-        )
+        texts = [('开始挑战', 0.85, 0.9), ('自动轮次', 0.62, self.LABEL_Y)]
+        if self.readable:
+            texts.append(('轮次 %d/99' % self.rounds, 0.86, self.LABEL_Y))
+        return Screen(img, screen(*texts).items)
 
     def click(self, x, y):
         super().click(x, y)
-        if x == S.AUTO_SWITCH_X:
+        at = lambda button, row: abs(x - button) < 0.01 and abs(y - row) < 0.02
+        if self.stuck:
+            return
+        if at(0.9375, self.LABEL_Y):
             self.on = not self.on
-        elif x in (S.AUTO_MIN_X, S.AUTO_MAX_X):
-            self.rounds = 1 if x == S.AUTO_MIN_X else 99
-        elif x in (S.AUTO_PLUS_X, S.AUTO_MINUS_X):
-            self.rounds += 1 if x == S.AUTO_PLUS_X else -1
-        elif self.track:
-            self.rounds = round((x - S.AUTO_SLIDER_X) / S.AUTO_SLIDER_STEP) + 1 + self.miss
+        elif not self.on:
+            return
+        elif at(0.612, self.BUTTONS_Y):
+            self.rounds = 1
+        elif at(0.955, self.BUTTONS_Y):
+            self.rounds = 99
+        elif at(0.648, self.BUTTONS_Y):
+            self.rounds -= 1
+        elif at(0.919, self.BUTTONS_Y):
+            self.rounds += 1
+        elif self.track and 0.674 <= x <= 0.8945 and abs(y - self.BUTTONS_Y) < 0.02:
+            self.rounds = round((x - 0.674) / 0.00225) + 1 + self.miss
 
 
 class ElementBackend(FakeBackend):
     """开始界面的敌人属性那一排：选中的图标衬着彩色的圆，点一个就选中它（stuck=True 时点了没反应）。"""
+
+    XS = {'水': 0.638, '火': 0.697, '风': 0.756, '雷': 0.816, '光': 0.875, '暗': 0.934}
+    Y = 0.853
 
     def __init__(self, selected, row=True, stuck=False, hidden=0, glare=None):
         super().__init__()
@@ -201,36 +237,34 @@ class ElementBackend(FakeBackend):
 
     def read(self):
         img = np.zeros((720, 1280, 3), np.uint8)
+
+        def fill(x, tall, color):
+            img[int((self.Y - tall) * 720) : int((self.Y + tall) * 720), int((x - 0.01) * 1280) : int((x + 0.01) * 1280)] = color
+
         if self.hidden:
             self.hidden -= 1
         elif self.row:
             if self.glare:
                 # 背后有光时没选中的格里也有亮像素，这里约占一成
-                g = S.ELEMENT_XS[T.ELEMENTS.index(self.glare)]
-                img[
-                    int((S.ELEMENT_Y - 0.003) * 720) : int((S.ELEMENT_Y + 0.003) * 720), int((g - 0.01) * 1280) : int((g + 0.01) * 1280)
-                ] = 255
-            x = S.ELEMENT_XS[T.ELEMENTS.index(self.selected)]
+                fill(self.XS[self.glare], 0.003, 255)
             # 深紫色：灰度只有 100 左右，但红蓝通道过 150
-            img[int((S.ELEMENT_Y - 0.015) * 720) : int((S.ELEMENT_Y + 0.015) * 720), int((x - 0.01) * 1280) : int((x + 0.01) * 1280)] = (
-                200,
-                40,
-                160,
-            )
-        return Screen(img, [{'t': T.START[0], 'x': 0.85, 'y': 0.9}])
+            fill(self.XS[self.selected], 0.015, (200, 40, 160))
+        return Screen(img, screen(('开始挑战', 0.85, 0.9)).items)
 
     def click(self, x, y):
         super().click(x, y)
-        if y == S.ELEMENT_Y and x in S.ELEMENT_XS and not self.stuck:
-            self.selected = T.ELEMENTS[S.ELEMENT_XS.index(x)]
+        hit = next((name for name, at in self.XS.items() if abs(x - at) < 0.02 and abs(y - self.Y) < 0.02), None)
+        if hit and not self.stuck:
+            self.selected = hit
 
 
 class TestEnemyElement(unittest.TestCase):
     def test_the_wanted_icon_is_tapped_and_read_back(self):
-        backend = ElementBackend('水')
-        Nav(backend).set_element('雷')
-        self.assertEqual(backend.selected, '雷')
-        self.assertEqual(backend.actions, [('click', S.ELEMENT_XS[3], S.ELEMENT_Y)])
+        for wanted in ('水', '火', '风', '雷', '光', '暗'):
+            with self.subTest(wanted):
+                backend = ElementBackend('暗' if wanted == '水' else '水')
+                Nav(backend).set_element(wanted)
+                self.assertEqual((backend.selected, len(backend.actions)), (wanted, 1))
 
     def test_an_element_already_chosen_is_left_alone(self):
         backend = ElementBackend('雷')
@@ -270,33 +304,49 @@ class TestAutoRounds(unittest.TestCase):
         backend = SliderBackend(1, miss=-2)
         Nav(backend).set_auto_rounds(39)
         self.assertEqual(backend.rounds, 39)
-        self.assertEqual(backend.actions[0], ('click', round(S.auto_slider_x(39), 3), 0.682))
-        self.assertEqual(backend.actions.count(('click', S.AUTO_PLUS_X, 0.682)), 2)
+        self.assertEqual(backend.actions, [('click', 0.76, 0.682)] + [('click', 0.919, 0.682)] * 2)
 
     def test_a_track_that_ignores_the_tap_falls_back_to_the_nearer_end(self):
         backend = SliderBackend(1, track=False)
         Nav(backend).set_auto_rounds(85)
         self.assertEqual(backend.rounds, 85)
-        self.assertIn(('click', S.AUTO_MAX_X, 0.682), backend.actions)
-        self.assertEqual(backend.actions.count(('click', S.AUTO_MINUS_X, 0.682)), 14)
+        self.assertEqual(backend.actions[1:], [('click', 0.955, 0.682)] + [('click', 0.648, 0.682)] * 14)
 
     def test_near_target_uses_the_buttons_only(self):
-        backend = SliderBackend(39)
-        Nav(backend).set_auto_rounds(41)
-        self.assertEqual(backend.rounds, 41)
-        self.assertNotIn(('click', round(S.auto_slider_x(41), 3), 0.682), backend.actions)
+        for start, target, button in ((39, 41, 0.919), (41, 39, 0.648)):
+            with self.subTest(target=target):
+                backend = SliderBackend(start)
+                Nav(backend).set_auto_rounds(target)
+                self.assertEqual(backend.rounds, target)
+                self.assertEqual(backend.actions, [('click', button, 0.682)] * 2)
+
+    def test_the_first_and_the_last_count_have_their_own_buttons(self):
+        for target, button in ((1, 0.612), (99, 0.955)):
+            with self.subTest(target=target):
+                backend = SliderBackend(40)
+                Nav(backend).set_auto_rounds(target)
+                self.assertEqual((backend.rounds, backend.actions), (target, [('click', button, 0.682)]))
 
     def test_a_switch_that_is_off_is_turned_on_before_setting_rounds(self):
         backend = SliderBackend(1, on=False)
         Nav(backend).set_auto_rounds(3)
-        self.assertTrue(backend.on)
-        self.assertEqual(backend.rounds, 3)
-        self.assertEqual(backend.actions[0], ('click', round(S.AUTO_SWITCH_X, 3), SliderBackend.LABEL_Y))
+        self.assertEqual((backend.on, backend.rounds), (True, 3))
+        self.assertEqual(backend.actions[0], ('click', 0.938, 0.62))
 
     def test_rounds_off_turns_the_switch_off(self):
         backend = SliderBackend(5)
         Nav(backend).set_auto_rounds(0)
         self.assertFalse(backend.on)
+
+    def test_a_count_that_cannot_be_set_or_read_is_an_error(self):
+        for backend, why in (
+            (SliderBackend(5, stuck=True), '无法将自动轮次设为 30'),
+            (SliderBackend(5, on=False, stuck=True), '无法将自动轮次设为 30'),
+            (SliderBackend(5, readable=False), '无法识别当前轮数'),
+            (ElementBackend('水'), '未找到自动轮次设置'),
+        ):
+            with self.subTest(why), self.assertRaisesRegex(NavError, why):
+                Nav(backend).set_auto_rounds(30)
 
 
 class TestStartingTheGame(unittest.TestCase):
@@ -357,6 +407,13 @@ class TestStartingTheGame(unittest.TestCase):
         nav, backend = navigator(World())
         self.assertEqual([H.on_notice(nav, screen(), {}) for _ in range(2)], [False, False])
         self.assertEqual(backend.actions, [('key', 'esc'), ('click', 0.973, 0.037)])
+
+    def test_the_event_pages_after_login_are_closed(self):
+        found, _ = S.classify(screen(('前往', 0.7, 0.78), ('7日内不再提醒', 0.2, 0.8)), {})
+        self.assertEqual(found, 'splash')
+        nav, backend = navigator(World())
+        self.assertEqual([graph.HANDLERS[found](nav, screen(), {}) for _ in range(2)], [False, False])
+        self.assertEqual(backend.actions, [('key', 'esc'), ('click', 0.844, 0.24)])
 
     def test_a_notice_title_elsewhere_is_not_the_notice_board(self):
         found, _ = S.classify(screen(('活动公告', 0.5, 0.5), ('系统公告', 0.5, 0.6)), {})
@@ -470,16 +527,20 @@ class TestStartScreen(unittest.TestCase):
 
     def test_a_letter_column_without_the_mission_this_hour_is_reported(self):
         nav, _ = navigator(Letter(T.ENDLESS, column='武器'))
-        info = {
-            'via': T.TABS[2],
-            'mode': '追缉',
-            'lv': 40,
-            'tiers': [],
-            'column': '武器',
-            'entries': [{'mode': '追缉', 'y': 0.22}, {'mode': '调停', 'y': 0.28}, {'mode': '避险', 'y': 0.33}],
-        }
+        rows = (('追缉', 0.224), ('调停', 0.277), ('避险', 0.33))
+        page = screen(
+            ('委托密函', 0.073, 0.026),
+            ('追缉', 0.055, 0.126),
+            *((mode, 0.045, y) for mode, y in rows),
+            *(('Lv.40', 0.147, y) for _, y in rows),
+            ('委托报酬', 0.07, 0.788),
+            ('武器', 0.64, 0.855),
+            ('开始挑战', 0.88, 0.908),
+        )
+        found, info = S.classify(page, {})
+        self.assertEqual(found, 'start')
         with self.assertRaises(NotOffered) as raised:
-            H.on_start(nav, screen(), info)
+            H.on_start(nav, page, info)
         self.assertEqual(raised.exception.offered, ['追缉', '调停', '避险'])
 
     def test_a_letter_column_with_no_letters_left_is_not_entered(self):
@@ -694,6 +755,13 @@ class TestLeavingARun(unittest.TestCase):
             clicks.append(backend.actions)
         self.assertEqual(clicks, [[('click', 0.4, 0.6)], [('click', 0.4, 0.6)], [('click', 0.6, 0.6)]])
 
+    def test_an_exit_dialog_whose_confirm_button_is_unreadable_is_cancelled(self):
+        for cancel, action in (({'x': 0.4, 'y': 0.6}, ('click', 0.4, 0.6)), (None, ('key', 'esc'))):
+            nav, backend = navigator(World())
+            nav.state.update(giving_up=True, no_reward_seen=True)
+            self.assertFalse(H.on_exit_confirm(nav, screen(), {'cancel': cancel, 'confirm': None}))
+            self.assertEqual(backend.actions, [action])
+
     def test_round_dialog_retreats(self):
         nav, backend = navigator(World())
         H.on_round_dialog(nav, screen(), {'auto': (1, 3), 'retreat': {'x': 0.33, 'y': 0.69}})
@@ -704,9 +772,83 @@ class TestLeavingARun(unittest.TestCase):
         H.on_manual_popup(nav, screen(), {'before_run': True})
         self.assertEqual(backend.actions, [('key', 'esc')])
 
+    def test_popups_between_rounds_are_left_to_the_player(self):
+        between = ('不使用', 0.47, 0.48), ('Space', 0.55, 0.64)
+        for texts, name in ((between, 'manual_popup'), ((('选择密函', 0.47, 0.33), *between), 'letter_popup')):
+            with self.subTest(name):
+                nav, backend = navigator(World())
+                found, info = S.classify(screen(*texts), {})
+                self.assertEqual(found, name)
+                self.assertIsNone(graph.HANDLERS[found](nav, screen(*texts), info))
+                self.assertEqual(backend.actions, [])
 
-if __name__ == '__main__':
-    unittest.main()
+
+class RunBackend(FakeBackend):
+    """一局：phase 是现在的画面。started=False 时第一波还没开始，这时局内菜单上写着「无奖励」。"""
+
+    PAGES = {
+        'menu': [('设置', 0.726, 0.942), ('继续游戏', 0.632, 0.945), ('放弃挑战', 0.925, 0.945)],
+        'confirm': [('是否结束当前任务', 0.5, 0.45), ('取消', 0.4, 0.6), ('确定', 0.6, 0.6)],
+        'round': [('撤离', 0.34, 0.69), ('继续挑战', 0.66, 0.69)],
+        'result': [('委托完成', 0.2, 0.1), ('再次进行', 0.7, 0.88), ('退出委托', 0.85, 0.88)],
+        'loading': [],
+        'world': [('Lv.60', 0.05, 0.95)],
+    }
+
+    def __init__(self, started, round_ends=True):
+        super().__init__()
+        self.started, self.round_ends, self.phase, self.reads, self.lost = started, round_ends, 'run', 0, False
+
+    def read(self):
+        self.reads += 1
+        if self.phase == 'run' and self.round_ends and self.reads > 20:
+            self.phase = 'round'
+        elif self.phase == 'loading' and self.reads > 30:
+            self.phase = 'world'
+        if self.phase == 'run':
+            goal = '击败敌人' if self.started else '前往目标点'
+            return screen(('扼守/无尽', 0.05, 0.27), ('当前轮次：2', 0.06, 0.27), (goal, 0.06, 0.31))
+        earned = [] if self.started else [('无奖励', 0.5, 0.5)]
+        return screen(*self.PAGES[self.phase], *(earned if self.phase == 'menu' else ()))
+
+    def click(self, x, y):
+        super().click(x, y)
+        hit = next((t for t, a, b in self.PAGES.get(self.phase, []) if abs(a - x) < 0.04 and abs(b - y) < 0.03), None)
+        self.phase = {'继续游戏': 'run', '取消': 'run', '放弃挑战': 'confirm', '撤离': 'result'}.get(hit, self.phase)
+        if hit == '确定':
+            self.lost, self.phase = self.started, 'loading'
+
+    def key(self, name):
+        super().key(name)
+        self.phase = {'run': 'menu', 'menu': 'run', 'confirm': 'run', 'result': 'loading', 'world': 'other'}[self.phase]
+
+
+class TestLeavingAWholeRun(unittest.TestCase):
+    def test_a_run_that_has_not_started_is_given_up(self):
+        backend = RunBackend(started=False)
+        Nav(backend).go(World())
+        self.assertEqual((backend.phase, backend.lost), ('world', False))
+        self.assertEqual(backend.actions, [('key', 'esc'), ('click', 0.925, 0.945), ('click', 0.6, 0.6)])
+
+    def test_a_run_with_rewards_is_left_when_the_round_ends(self):
+        backend = RunBackend(started=True)
+        Nav(backend).go(World())
+        self.assertEqual((backend.phase, backend.lost), ('world', False))
+        self.assertEqual(backend.actions, [('click', 0.34, 0.69), ('key', 'esc')])
+
+    def test_a_round_that_never_ends_is_reported_and_not_given_up(self):
+        backend = RunBackend(started=True, round_ends=False)
+        with self.assertRaisesRegex(NavError, '未自动放弃本局'):
+            Nav(backend).go(World())
+        self.assertEqual((backend.phase, backend.actions), ('run', []))
+
+    def test_a_screen_that_never_goes_away_is_not_an_arrival(self):
+        # 挑战结算页的「返回」一直读不出来，只能等
+        backend = FakeBackend()
+        backend.read = lambda: screen(('挑战完成', 0.7, 0.07))
+        with self.assertRaisesRegex(NavError, '未能打开大世界'):
+            Nav(backend).go(World())
+        self.assertEqual(backend.actions, [])
 
 
 REFRESHED = (('提示', 0.5, 0.4), ('密函委托已刷新', 0.5, 0.475), ('确定', 0.5, 0.58))
@@ -742,3 +884,301 @@ class TestLettersRefreshed(unittest.TestCase):
         self.assertEqual(backend.actions, [('click', 0.5, 0.58)])
         self.assertFalse(Nav(backend).dismiss_popup())
         self.assertEqual(len(backend.actions), 1)
+
+
+class BookBackend(FakeBackend):
+    """假的主菜单和手册，从大世界一路点到开始界面。位置照游戏画面写，点在空处没有反应。
+
+    picked 是开始界面上选中的 (委托, 等级)，夜航手册里还有是哪一行，委托密函里还有是哪一栏。
+    """
+
+    ESC = ('ESC 返回', 0.967, 0.972)
+    TILES = {'商店': (0.1, 0.5), '背包': (0.2, 0.5), '活动': (0.3, 0.5)}
+    BAG = [('背包Q', 0.09, 0.03), ('稀有度', 0.09, 0.81), ('出售', 0.66, 0.81), ESC]
+    MAZE = [('乐土之国的深渊卷', 0.115, 0.242), ('命运纺锤', 0.116, 0.701), ('坠入深渊', 0.911, 0.823), ESC]
+    SECTIONS = {'今日行程': 0.182, '委托': 0.302, '梦魔残声': 0.422, '歧路足音': 0.541}
+    TABS = {'委托': 0.137, '夜航手册': 0.29, '委托密函': 0.445, '悬赏委托': 0.6}
+    MISSIONS = ('勘察/无尽', '避险', '驱逐', '探险/无尽', '调停', '驱离', '护送', '追缉', '扼守/无尽', '迁移')
+    LEVELS = (20, 30, 40, 50, 55, 60, 65, 70, 75, 80)
+    ROWS = (
+        '爆破疾冲秽兽',
+        '猩红游击秽兽',
+        '守护飘浮秽兽Ⅱ',
+        '凛霜灼心秽兽',
+        '复仇蒙恩的先锋',
+        '霜狱蒙恩的执事',
+        '残火暴徒秽兽',
+        '枯萎游击秽兽',
+        '霹雳疾冲秽兽',
+        '守护野蜂利刃',
+        '侵蚀飘浮士官',
+        '浴血疾冲猎手',
+        '沉沦灼心掘墓人',
+        '荒原蒙恩的使者',
+    )
+    OTHER_ROWS = ('霹雳灼心秽兽', '守护野蜂暗箭', '侵蚀枯朽士官', '爆炸狂掘墓人', '浴血精锐士官', '沉沦荒原猎手')
+    HEADS = {'角色': 0.15, '武器': 0.37, '魔之楔': 0.59}
+
+    def __init__(self, at='world', section='今日行程', tab='委托', cards=0, letters=None, rows_at=0):
+        super().__init__()
+        self.at, self.section, self.tab = at, section, tab
+        # 卡片往左、等级栏往上各移了多少格滚轮
+        self.cards, self.column = cards, 0
+        self.level, self.scrolled = 20, {lv: min(rows_at, self.bottom(lv)) for lv in self.LEVELS}
+        self.letters = letters or {}
+        self.via, self.picked, self.unread = None, None, None
+
+    def names(self, level):
+        return self.ROWS if level in (65, 80) else self.OTHER_ROWS
+
+    def bottom(self, level):
+        """列表滚到底时移了多少格滚轮。三格一行，一屏五行。"""
+        return 3 * (len(self.names(level)) - 5)
+
+    def rows(self):
+        """看得到的行 (名称, 高度)。"""
+        at = [(name, 0.3 + 0.103 * (k - self.scrolled[self.level] / 3)) for k, name in enumerate(self.names(self.level))]
+        return [(name, y) for name, y in at if 0.27 < y < 0.75]
+
+    def level_ys(self):
+        return {lv: 0.25 + 0.0731 * (k - self.column / 3) for k, lv in enumerate(self.LEVELS)}
+
+    def card_xs(self):
+        return {name: 0.12 + 0.16 * (k - self.cards / 9) for k, name in enumerate(self.MISSIONS)}
+
+    def tiers(self):
+        """开始界面左侧的 (委托, 等级, 高度)。"""
+        if self.via == '委托':
+            return [('', lv, 0.224 + 0.053 * k) for k, lv in enumerate((40, 50, 60, 70))]
+        if self.via == '夜航手册':
+            return [('避险', self.level, 0.257)]
+        return [(mode, 40, 0.224 + 0.053 * k) for k, mode in enumerate(self.letters[self.picked[2]][1])]
+
+    def read(self):
+        img = np.zeros((720, 1280, 3), np.uint8)
+
+        def fill(x0, y0, x1, y1, light):
+            img[round(y0 * 720) : round(y1 * 720), round(x0 * 1280) : round(x1 * 1280)] = light
+
+        texts = {
+            'world': lambda: [('Lv.60', 0.05, 0.95)],
+            'main_menu': lambda: [('UID 1', 0.1, 0.1), *((t, *at) for t, at in self.TILES.items())],
+            'bag': lambda: self.BAG,
+            'maze': lambda: self.MAZE,
+            'book': lambda: self.book(fill),
+            'start': lambda: self.start(fill),
+        }[self.at]()
+        return Screen(img, screen(*texts).items)
+
+    def book(self, fill):
+        x = self.SECTIONS[self.section]
+        fill(x - 0.04, 0.047, x + 0.04, 0.059, 255)
+        texts = [('历练', 0.07, 0.027), *((t, x, 0.027) for t, x in self.SECTIONS.items()), self.ESC]
+        if self.section == '歧路足音':
+            texts.append(('前往', 0.6, 0.7))
+        if self.section != '委托':
+            return texts
+        x = self.TABS[self.tab]
+        fill(x - 0.06, 0.174, x + 0.06, 0.192, 180)
+        texts += [(t, x, 0.157) for t, x in self.TABS.items()]
+        if self.tab == '委托':
+            texts += [(t, x, 0.65) for t, x in self.card_xs().items() if 0 < x < 0.75]
+        elif self.tab == '夜航手册':
+            levels = self.level_ys()
+            texts += [(str(lv), 0.075, y) for lv, y in levels.items() if 0.17 < y < 0.93]
+            fill(0.086, levels[self.level] - 0.025, 0.095, levels[self.level] + 0.025, 140)
+            texts.append(('击杀可能获得', 0.42, 0.22))
+            for name, y in self.rows():
+                texts += [(name, 0.2, y)] + [('前往', 0.62, y)] * (self.unread != (name, self.scrolled[self.level]))
+        elif self.tab == '委托密函':
+            for column, (held, modes) in self.letters.items():
+                x = self.HEADS[column]
+                texts += [(column, x, 0.4), (f'持有数 {held}', x, 0.43)]
+                texts += [(mode, x - 0.06, 0.6 + 0.06 * k) for k, mode in enumerate(modes)]
+        return texts
+
+    def start(self, fill):
+        texts = [(self.via, 0.073, 0.026), (self.picked[0], 0.078, 0.126), ('开始挑战', 0.88, 0.908), self.ESC]
+        for mode, lv, y in self.tiers():
+            chosen = lv == self.picked[1] and mode in ('', self.picked[0])
+            fill(0.02, y - 0.02, 0.19, y + 0.02, 170 if chosen else 60)
+            texts += [(f'Lv.{lv}', 0.147, y)] + ([(mode, 0.045, y)] if mode else [])
+        if self.via == '委托密函':
+            texts.append((self.picked[2], 0.64, 0.855))
+        return texts
+
+    def click(self, x, y):
+        super().click(x, y)
+        near = lambda a, b, wide=0.04, high=0.025: abs(x - a) < wide and abs(y - b) < high
+        if self.at == 'main_menu':
+            # 图标在名称上面
+            hit = next((t for t, (a, b) in self.TILES.items() if near(a, b - 0.04)), None)
+            self.at = 'bag' if hit == '背包' else self.at
+        elif self.at == 'book' and near(x, 0.027):
+            self.section = next((t for t, a in self.SECTIONS.items() if near(a, y)), self.section)
+        elif self.at == 'book' and self.section == '歧路足音' and near(0.6, 0.7):
+            self.at = 'maze'
+        elif self.at == 'book' and self.section == '委托':
+            self.on_commission(near, x, y)
+        elif self.at == 'start' and x < 0.2:
+            hit = next((t for t in self.tiers() if near(x, t[2], high=0.02)), None)
+            if hit:
+                self.picked = (hit[0] or self.picked[0], hit[1], *self.picked[2:])
+
+    def on_commission(self, near, x, y):
+        if near(x, 0.157):
+            self.tab = next((t for t, a in self.TABS.items() if near(a, y, wide=0.06)), self.tab)
+        elif self.tab == '委托' and x < 0.7:
+            hit = next((t for t, a in self.card_xs().items() if near(a, 0.42, wide=0.075, high=0.2)), None)
+            if hit:
+                self.at, self.via, self.picked = 'start', '委托', (hit, 40)
+        elif self.tab == '夜航手册':
+            self.level = next((lv for lv, b in self.level_ys().items() if near(0.075, b) and b < 0.87), self.level)
+            hit = next((name for name, b in self.rows() if near(0.62, b)), None)
+            if hit:
+                self.at, self.via, self.picked = 'start', '夜航手册', ('避险', self.level, hit)
+        elif self.tab == '委托密函':
+            # 不管点的是哪一个委托，进去以后选中的都是这一栏的第一个
+            for column, (_, modes) in self.letters.items():
+                if any(near(self.HEADS[column] - 0.06, 0.6 + 0.06 * k) for k in range(len(modes))):
+                    self.at, self.via, self.picked = 'start', '委托密函', (modes[0], 40, column)
+
+    def key(self, name):
+        super().key(name)
+        if name == 'l' and self.at == 'world':
+            self.at = 'book'
+        elif name == 'esc':
+            self.at = {'world': 'main_menu', 'bag': 'main_menu', 'start': 'book', 'maze': 'book'}.get(self.at, 'world')
+
+    def scroll(self, x, y, notches):
+        super().scroll(x, y, notches)
+        if self.at != 'book' or self.section != '委托':
+            return
+        if self.tab == '委托':
+            self.cards = min(63, max(0, self.cards - notches))
+        elif self.tab == '夜航手册' and x < 0.12:
+            self.column = min(5, max(0, self.column - notches))
+        elif self.tab == '夜航手册':
+            # 一次最多只挪四行
+            self.scrolled[self.level] = min(self.bottom(self.level), max(0, self.scrolled[self.level] - max(-12, min(12, notches))))
+
+
+class TestWholeTrips(unittest.TestCase):
+    def test_every_mission_card_is_found_from_either_end_of_the_list(self):
+        for cards in (0, 63):
+            for mode in BookBackend.MISSIONS:
+                with self.subTest(mode, cards=cards):
+                    game = BookBackend(cards=cards)
+                    Nav(game).go(Mission(mode))
+                    self.assertEqual((game.at, game.picked[0]), ('start', mode))
+
+    def test_the_wanted_mission_level_is_chosen(self):
+        for lv in (40, 50, 60, 70):
+            with self.subTest(lv=lv):
+                game = BookBackend()
+                Nav(game).go(Mission('扼守/无尽', lv=lv))
+                self.assertEqual((game.at, game.picked), ('start', ('扼守/无尽', lv)))
+
+    def test_a_level_the_mission_does_not_have_is_reported(self):
+        game = BookBackend()
+        with self.assertRaisesRegex(NavError, '「扼守/无尽」不支持 Lv.65，请选择以下等级：Lv.40、Lv.50、Lv.60、Lv.70'):
+            Nav(game).go(Mission('扼守/无尽', lv=65))
+        self.assertEqual(game.picked, ('扼守/无尽', 40))
+
+    def test_another_mission_already_open_is_left_first(self):
+        game = BookBackend('start', '委托')
+        game.via, game.picked = '委托', ('避险', 60)
+        Nav(game).go(Mission('驱离', lv=60))
+        self.assertEqual((game.at, game.picked), ('start', ('驱离', 60)))
+
+    def test_nightbook_rows_are_counted_from_the_top_of_the_list(self):
+        # 列表记着上次停在最下面
+        for level, row in ((65, 0), (65, 4), (65, 13), (80, 6)):
+            with self.subTest(level=level, row=row):
+                game = BookBackend(rows_at=27)
+                Nav(game).go(Nightbook(level, row))
+                self.assertEqual((game.at, game.picked), ('start', ('避险', level, BookBackend.ROWS[row])))
+
+    def test_a_named_nightbook_row_is_found_above_and_below(self):
+        for rows_at in (0, 27):
+            for name in (BookBackend.ROWS[0], BookBackend.ROWS[13]):
+                with self.subTest(name, rows_at=rows_at):
+                    game = BookBackend(rows_at=rows_at)
+                    Nav(game).go(Nightbook(65, name))
+                    self.assertEqual((game.at, game.picked), ('start', ('避险', 65, name)))
+
+    def test_a_nightbook_mission_that_was_already_open_is_not_taken_for_the_wanted_row(self):
+        game = BookBackend('start', '委托', '夜航手册')
+        game.level, game.via, game.picked = 65, '夜航手册', ('避险', 65, BookBackend.ROWS[1])
+        Nav(game).go(Nightbook(65, 3))
+        self.assertEqual((game.at, game.picked), ('start', ('避险', 65, BookBackend.ROWS[3])))
+
+    def test_a_row_whose_button_is_unreadable_is_not_swapped_for_its_neighbour(self):
+        game = BookBackend()
+        game.unread = BookBackend.ROWS[2], 0
+        Nav(game).go(Nightbook(65, 2))
+        self.assertEqual(game.picked, ('避险', 65, BookBackend.ROWS[2]))
+
+    def test_a_missing_nightbook_row_is_reported_with_the_whole_list(self):
+        for row in (14, '迷途收割者'):
+            with self.subTest(row=row):
+                game = BookBackend()
+                with self.assertRaises(NoSuchEntry) as raised:
+                    Nav(game).go(Nightbook(65, row))
+                self.assertIsNone(game.picked)
+                if row == 14:
+                    self.assertEqual(raised.exception.names, list(BookBackend.ROWS))
+
+    def test_rows_learned_once_save_scrolling_to_the_top(self):
+        to_top = ('scroll', 30)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'nav_cache.json')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('{"names/65"')
+            for scrolls in (True, False):
+                game = BookBackend()
+                Nav(game, cache_path=path).go(Nightbook(65, 7))
+                self.assertEqual(game.picked[2], BookBackend.ROWS[7])
+                self.assertEqual(to_top in game.actions, scrolls)
+
+    LETTERS = {
+        '角色': (3, ('避险', '驱逐', '调停')),
+        '武器': (2, ('追缉', '避险', '扼守/无尽')),
+        '魔之楔': (0, ('探险/无尽', '驱离', '护送')),
+    }
+
+    def test_the_wanted_letter_mission_is_selected_inside_its_column(self):
+        for target, picked in (
+            (Letter('/无尽', '武器'), ('扼守/无尽', 40, '武器')),
+            (Letter('/无尽'), ('扼守/无尽', 40, '武器')),
+            (Letter('避险', '武器'), ('避险', 40, '武器')),
+            (Letter('调停'), ('调停', 40, '角色')),
+        ):
+            with self.subTest(target=target):
+                game = BookBackend(letters=self.LETTERS)
+                Nav(game).go(target)
+                self.assertEqual((game.at, game.picked), ('start', picked))
+
+    def test_a_letter_mission_that_is_not_there_this_hour_is_reported(self):
+        game = BookBackend(letters=self.LETTERS)
+        with self.assertRaises(NotOffered) as raised:
+            Nav(game).go(Letter('/无尽', '角色'))
+        self.assertEqual(raised.exception.offered['角色'], ['避险', '驱逐', '调停'])
+        self.assertIsNone(raised.exception.offered['魔之楔'])
+        self.assertIsNone(game.picked)
+
+    def test_the_bag_is_opened_from_the_main_menu(self):
+        game = BookBackend('book')
+        Nav(game).go(Menu('背包'))
+        self.assertEqual(game.at, 'bag')
+        with self.assertRaisesRegex(NavError, '主菜单中未找到「铸造」'):
+            Nav(game).go(Menu('铸造'))
+
+    def test_a_page_is_opened_from_its_section(self):
+        game = BookBackend('bag')
+        Nav(game).go(Page('迷津'))
+        self.assertEqual(game.at, 'maze')
+
+
+if __name__ == '__main__':
+    unittest.main()

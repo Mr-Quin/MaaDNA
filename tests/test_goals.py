@@ -219,6 +219,9 @@ class WeaponTest(unittest.TestCase):
         inner = craft(recipe('爆弹', 'unlimited', costs=((5, 4, '莲草'),)))['lacking'][0]['craft']
         self.assertEqual((inner['ready'], inner['count'], inner['lacking'][0]['name'], inner['lacking'][0]['count']), (False, 1, '莲草', 3))
         self.assertTrue(craft(recipe('爆弹', 'unlimited', costs=((5, 4, '莲草'),), batch=10))['lacking'][0]['craft']['ready'])
+        # 材料够做两个，设计稿只够一个
+        inner = craft(recipe('爆弹', 1, costs=((8, 4, '莲草'),)))['lacking'][0]['craft']
+        self.assertEqual((inner['ready'], [(m['name'], m['count']) for m in inner['lacking']]), (False, [('设计稿', 1)]))
 
     def test_unread_numbers_leave_the_craft_open(self):
         way = lambda r: G.craft_way(r)
@@ -425,8 +428,13 @@ class AdviceTest(unittest.TestCase):
             [('清单需要更新', ['尚未运行：更新角色和武器清单、更新魔之楔清单、更新铸造清单、更新密函清单'])],
         )
 
+    def test_a_character_the_shop_does_not_sell(self):
+        data = held('roster', [person('甲甲', level=2), person('乙乙', level=2)]) | held('characters', {'乙乙': offer(2, 3)})
+        self.assertEqual(dict(A.advice(data, now=NOW))['需要密函'], ['角色，已持有密函：乙乙', '委托密函商店未出售密函的角色：甲甲'])
+
     def test_long_lists_are_cut(self):
-        self.assertTrue(A.names([{'name': f'名{n}'} for n in range(30)]).endswith(' 等 30 种'))
+        self.assertTrue(A.names([{'name': f'名{n}'} for n in range(30)]).endswith('名11 等 30 种'))
+        self.assertTrue(A.names([{'name': f'名{n}'} for n in range(12)]).endswith('、名11'))
 
 
 class DataTest(unittest.TestCase):

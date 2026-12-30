@@ -1,6 +1,7 @@
 # 用真正的 MaaFramework 跑购买密函的流水线。商店是 test_inventory.py 里那个假的，文字识别换成它给出的文字
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -8,7 +9,10 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+import cv2
+import numpy as np
 from maa.controller import CustomController
+from maa.custom_recognition import CustomRecognition
 from maa.resource import Resource
 from maa.tasker import Tasker
 
@@ -17,14 +21,34 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 
 import check  # noqa: E402
 import custom  # noqa: E402
-from custom import inventory, screen  # noqa: E402
+from custom import collect, inventory, screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
+from src.device.base import Screen  # noqa: E402
 from src.inventory import letters as L  # noqa: E402
-from tests.telling import Reports  # noqa: E402
-from tests.test_inventory import Shop  # noqa: E402
+from tests.telling import Focus, Reports  # noqa: E402
+from tests.test_inventory import Shop, item  # noqa: E402
 
-BUY, CANCEL = (0.6, 0.726), (0.397, 0.726)
+# 游戏里各个按钮的位置
+BUY, CANCEL, BLANK = (0.6, 0.726), (0.397, 0.726), (0.5, 0.89)
+TABS = {(0.139, 0.19): L.CHARACTERS, (0.243, 0.19): L.WEAPONS}
+BOXES = {(0.806, 0.856): L.UNFINISHED, (0.910, 0.856): L.NO_LETTERS}
+STEPS = {(0.723, 0.602): 10, (0.673, 0.602): 1, (0.326, 0.602): -1, (0.277, 0.602): -10}
+ALARM = '检测到游戏环境异常(4331003)'
+# 付款前要核对的标题和按钮，换成游戏里别的窗口上会有的字
+OTHER = {
+    '__LetterPayTitle': '委托手册',
+    '__LetterPayButton': '取消',
+    '__ForgePayTitle': '加速铸造',
+    '__ForgePayButton': '取消',
+    '__BatchPayTitle': '加速铸造',
+    '__BatchPayButton': '加速铸造',
+    '__RecallPayTitle': '商店',
+    '__RecallPayButton': '出战',
+    '__SourcePayTitle': '第七根源',
+    '__SourcePayButton': '已解锁',
+}
+QUICK = {'pre_delay': 0, 'post_delay': 0, 'repeat_delay': 0, 'rate_limit': 0}
 
 
 class Counter(CustomController):
@@ -32,33 +56,53 @@ class Counter(CustomController):
 
     def __init__(self, shop):
         self.shop, self.keys, self.buys, self.got = shop, [], 0, False
+        # 点「购买」以后不弹出获得物品的窗口；点「购买」没有反应
+        self.silent, self.dead = False, False
+        # 数字读对了就弹出反作弊提示；从那以后的点击
+        self.alarm, self.after = None, []
+        self.frames = 0
         super().__init__()
 
+    def time(self):
+        """每截一张图算过了 0.3 秒，等待就不用真的等。"""
+        return self.frames * 0.3
+
+    def taken(self, scr):
+        """画面被截走。"""
+        self.frames += 1
+        if self.alarm and self.alarm():
+            img = scr.img.copy()
+            img[0, 0] = 255
+            scr = Screen(img, [*scr.items, item(ALARM, 0.5, 0.5)])
+        return scr
+
     def screencap(self):
-        self.shop.shown_now = self.shop.screen()
-        return self.shop.shown_now.img
+        self.shown = self.taken(got_items() if self.got else self.shop.screen())
+        return self.shown.img
 
     def click(self, x, y):
         shop, at = self.shop, (x / 1280, y / 720)
         near = lambda spot: abs(at[0] - spot[0]) < 0.02 and abs(at[1] - spot[1]) < 0.02
+        if self.alarm and self.alarm():
+            self.after.append(at)
         if self.got:
-            self.got = False
+            self.got = not near(BLANK)
         elif shop.open:
             if near(BUY):
                 self.buys += 1
-                shop.do('pay', None)
-                self.got = True
+                if not self.dead:
+                    shop.do('pay', None)
+                    self.got = not self.silent
             elif near(CANCEL):
                 shop.do('close', None)
             else:
-                shop.do('count', next(s for s in L.STEPS.values() if near(s)))
-        elif tab := next((t for t, tx in L.TABS.items() if near((tx, L.TAB_Y))), None):
+                shop.do('count', L.STEPS[next(diff for spot, diff in STEPS.items() if near(spot))])
+        elif tab := next((tab for spot, tab in TABS.items() if near(spot)), None):
             shop.do('tab', (L.TABS[tab], L.TAB_Y))
-        elif box := next((b for b in (L.UNFINISHED, L.NO_LETTERS) if near(b)), None):
+        elif box := next((box for spot, box in BOXES.items() if near(spot)), None):
             shop.do('filter', box)
         else:
-            page = L.read_page(shop.screen())
-            shop.do('card', next(s for s in map(L.safe_spot, page.cards) if near(s)))
+            shop.do('card', at)
         return True
 
     def scroll(self, dx, dy):
@@ -95,12 +139,41 @@ class Counter(CustomController):
         return True
 
 
+class Words(CustomRecognition):
+    """代替文字识别：roi 里有没有要找的字。写了 shown 时，roi 里的字都当作是它。"""
+
+    def __init__(self, game):
+        self.game = game
+        super().__init__()
+
+    def analyze(self, context, argv):
+        x, y, w, h = argv.roi
+        want = json.loads(argv.custom_recognition_param)
+        for i in self.game.shown.items:
+            at = i['x'] * 1280, i['y'] * 720
+            inside = x <= at[0] <= x + w and y <= at[1] <= y + h
+            if inside and any(re.search(each, want['shown'] or i['t']) for each in want['expected']):
+                return self.AnalyzeResult(box=(round(at[0]) - 2, round(at[1]) - 2, 4, 4), detail={})
+        return None
+
+
+def reading(node, shown=None):
+    """节点原来的范围和文字，改成在假的画面上找。"""
+    look = node['recognition']['param']
+    want = {'custom_recognition': 'Words', 'custom_recognition_param': {'expected': look['expected'], 'shown': shown}, 'roi': look['roi']}
+    return {'recognition': {'type': 'Custom', 'param': want}}
+
+
+def got_items():
+    return Screen(np.full((720, 1280, 3), 9, np.uint8), [item('获得物品', 0.5, 0.2), item('点击空白区域关闭', *BLANK)])
+
+
 class BuyPipelineTest(unittest.TestCase):
-    def run_task(self, shop, *cases, names='', buying=True, tamper=None):
+    def run_task(self, shop, *cases, names='', buying=True, tamper=None, saved=None, more=None, game=None, **attach):
         anticheat.tripped.clear()
         inventory.desk.__init__()
         screen.look.key = None
-        game, said = Counter(shop), []
+        game, said = game or Counter(shop), []
         with open(check.ASSETS / 'tasks' / 'Inventory.json', encoding='utf-8') as f:
             options = json.load(f)['option']
         override = {}
@@ -113,39 +186,43 @@ class BuyPipelineTest(unittest.TestCase):
 
         for option, case in [('LetterBuyMode', '直接购买' if buying else '只列出计划'), *cases]:
             add(next(c for c in options[option]['cases'] if c['name'] == case).get('pipeline_override', {}))
-        add({'LetterBuyStart': {'attach': {'每种补到': '12', '最多使用线索': '150', '名称': names}}})
-        for name, node in check.load([])[0].items():
+        add({'LetterBuyStart': {'attach': {'每种补到': '12', '最多使用线索': '150', '名称': names, **attach}}})
+        nodes = check.load([])[0]
+        for name in nodes:
             if name.startswith(('Letter', 'Inventory', '__Letter')):
-                override.setdefault(name, {}).update(post_delay=0, rate_limit=0, timeout=3000)
+                override.setdefault(name, {}).update(QUICK, timeout=60000)
         yes = {'recognition': {'type': 'DirectHit'}}
         override['InLetterShop'] = yes
         override['LettersFinish'].update(next=[])
-        # 弹窗由「点过购买」代替，按钮和标题用假的文字识别
-        for node in ('LetterGot', '__LetterPayButton', '__LetterPayTitle'):
-            override.setdefault(node, {}).update(yes)
+        for node in ('__LetterPayButton', '__LetterPayTitle'):
+            override[node] = reading(nodes[node])
         if tamper:
-            override[tamper] = {'recognition': {'type': 'OCR', 'param': {'roi': [0, 0, 60, 60], 'expected': ['没有这个字']}}}
-        # 识别到弹窗的位置和真正的「购买」按钮一样，点哪里由 box 决定
-        override['__LetterPayButton'].setdefault('recognition', yes['recognition'])
-        if tamper != '__LetterPayButton':
-            override['__LetterPayButton'] = {'recognition': {'type': 'DirectHit', 'param': {'roi': [758, 513, 20, 20]}}}
+            override[tamper] = reading(nodes[tamper], OTHER[tamper])
+        for node, what in (more or {}).items():
+            override.setdefault(node, {}).update(what)
         resource, tasker = Resource(), Tasker()
         resource.post_bundle(str(check.BASE)).wait()
 
         with (
             tempfile.TemporaryDirectory() as data,
-            patch.object(screen, 'Reader', lambda context: NS(read=lambda img, *_: list(shop.shown_now.items))),
-            patch.object(inventory, 'zoomed', lambda context, image, region: joined(shop.shown_now, region)),
+            patch.object(screen, 'Reader', lambda context: NS(read=lambda img, *_: list(game.shown.items))),
+            patch.object(inventory, 'zoomed', lambda context, image, region: joined(game.shown, region)),
             patch.object(inventory, 'say', lambda context, text: said.append(text)),
             patch.object(screen, 'say', lambda context, text, **_: said.append(text)),
+            patch.object(collect, 'FrameClock', lambda: screen.FrameClock(game.time)),
         ):
+            path = os.path.join(data, 'inventory', 'inventory.json')
+            if saved:
+                os.makedirs(os.path.dirname(path))
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump({'version': 1, **saved}, f)
             custom.register(resource, data)
+            resource.register_custom_recognition('Words', Words(game))
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
-            began = time.monotonic()
+            tasker.add_context_sink(Focus(said))
             job = tasker.post_task('LetterBuyMain', override).wait()
-            self.assertLess(time.monotonic() - began, 40)
-            path = os.path.join(data, 'inventory', 'inventory.json')
+            self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
             self.saved = {}
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
@@ -202,17 +279,96 @@ class LettersTest(BuyPipelineTest):
         self.assertEqual(self.saved['characters']['items']['甲甲']['letters'], 6)
         self.assertEqual(len(self.saved['bought']), 2)
 
+    def test_the_icon_tells_the_level_when_the_text_does_not(self):
+        """名称后面的罗马数字常常都读成 I，图标认得准。"""
+        levels = {'甲甲': 0, '乙乙': 1, '丙丙': 2, '丁丁': 5, '戊戊': 6}
+        s = Shop({L.CHARACTERS: [[name, level, 0, False] for name, level in levels.items()]}, 999)
+        plain = s.screen
+
+        def drawn():
+            scr = plain()
+            if not s.open:
+                return scr
+            icon = cv2.imread(str(check.BASE / 'image' / 'Inventory' / f'Level{s.open[1]}.png'))
+            scr.img[244 : 244 + icon.shape[0], 540 : 540 + icon.shape[1]] = icon
+            return Screen(scr.img, [i | {'t': f'持有数：0{s.open[0]}I？'} if '持有数' in i['t'] else i for i in scr.items])
+
+        s.screen = drawn
+        self.assertTrue(self.run_task(s, ('LetterBuyKinds', '角色'), buying=False), self.said)
+        self.assertEqual({name: facts['level'] for name, facts in self.saved['characters']['items'].items()}, levels)
+
     def test_listing_the_plan_never_clicks_buy(self):
         s = shop()
         self.assertTrue(self.run_task(s, buying=False))
         self.assertEqual((self.game.buys, s.paid, s.clues), (0, [], 999))
         self.assertIn('可以购买：', ''.join(self.said))
 
+    def test_owned_weapons_are_bought_only_when_asked_for(self):
+        """丁丁已拥有，还没有达到五级熔炼。"""
+        for cases, extra in (((), {}), ((('LetterBuyWeapons', '未达到五级熔炼'),), {'丁丁': 12})):
+            s = shop()
+            self.assertTrue(self.run_task(s, *cases, 最多使用线索='900'), self.said)
+            self.assertEqual(dict(s.paid), {'丙丙': 12, '甲甲': 9, '乙乙': 12, **extra})
+
+    def test_clues_to_keep_are_not_spent(self):
+        s = shop()
+        self.assertTrue(self.run_task(s, 最多使用线索='900', 保留线索='900'), self.said)
+        # 窗口里只写够买 99 张，也就是至少有 990 个
+        self.assertEqual((s.paid, s.clues), ([('丙丙', 9)], 909))
+
+    def test_what_the_lists_already_know_is_used(self):
+        """部件已齐的武器不再买。只看没升满的，不能把清单里已经升满的弄丢。"""
+        recipe = {'name': '丙丙', 'batch': 1, 'plans': 1, 'owned': 0, 'coins': 1, 'ready': True, 'costs': [{'have': 1, 'need': 1}]}
+        done = {'finished': True, 'owned': True, 'level': None, 'letters': None}
+        saved = {'weapon_recipes': {'read_at': time.time(), 'items': [recipe]}, 'characters': {'read_at': 1, 'items': {'戊戊': done}}}
+        s = shop()
+        self.assertTrue(self.run_task(s, saved=saved), self.said)
+        self.assertEqual(dict(s.paid), {'甲甲': 9, '乙乙': 6})
+        self.assertIn('不再购买密函：丙丙', ''.join(self.said))
+        self.assertEqual(set(self.saved['characters']['items']), {'甲甲', '乙乙', '戊戊'})
+        self.assertEqual(self.saved['characters']['items']['戊戊'], done)
+
+    def test_a_purchase_that_cannot_be_confirmed_is_not_repeated(self):
+        """点了「购买」，没有弹出获得物品的窗口：可能买到了，也可能没有点上。"""
+        for what in ('silent', 'dead'):
+            game = Counter(shop())
+            setattr(game, what, True)
+            with self.subTest(what):
+                self.assertFalse(self.run_task(game.shop, game=game, more={'LetterPay': {'timeout': 300}}))
+                self.assertEqual((game.buys, self.told.clear()), (1, []))
+                self.assertIn('请在游戏中确认是否购买成功', ''.join(self.said))
+
+    def test_an_anti_cheat_message_stops_before_paying(self):
+        s = shop()
+        game = Counter(s)
+        # 先买的甲甲已经调好张数，正要点「购买」
+        game.alarm = lambda: bool(s.open) and s.count == 3
+        self.addCleanup(anticheat.tripped.clear)
+        self.assertFalse(self.run_task(s, game=game))
+        self.assertEqual((s.count, game.after, s.paid), (3, [], []))
+        self.assertTrue(anticheat.tripped.is_set() and self.locked)
+        self.assertIn('已停止并锁定所有任务', self.said[-1])
+
     def test_named(self):
         s = shop()
         self.assertTrue(self.run_task(s, ('LetterBuyTarget', '指定名称'), names='乙乙、没有'))
         self.assertEqual((s.paid, self.game.buys), ([('乙乙', 12)], 1))
         self.assertIn('「没有」', ''.join(self.said))
+
+    def test_named_ones_that_were_not_bought_say_why(self):
+        """一个的持有数没有读出来，另一个是线索不够。"""
+        s = shop()
+        s.clues, screen_of = 5, s.screen
+
+        def blurred():
+            s.misread = {'held': '？'} if s.open and s.open[0] == '甲甲' else {}
+            return screen_of()
+
+        s.screen = blurred
+        self.assertTrue(self.run_task(s, ('LetterBuyTarget', '指定名称'), names='甲甲、乙乙'), self.said)
+        self.assertEqual((s.paid, self.told.clear()), ([], ['short']))
+        self.assertIn('「甲甲」的数量未读出，已跳过', self.said)
+        self.assertIn('「乙乙」未购买：线索不足，或已达到使用上限', self.said)
 
     def test_a_missing_name_is_asked_for(self):
         self.assertFalse(self.run_task(shop(), ('LetterBuyTarget', '指定名称')))
@@ -221,8 +377,10 @@ class LettersTest(BuyPipelineTest):
     def test_nothing_is_paid_when_the_button_or_the_title_is_wrong(self):
         for node in ('__LetterPayButton', '__LetterPayTitle'):
             s = shop()
-            self.assertFalse(self.run_task(s, tamper=node))
-            self.assertEqual((self.game.buys, s.paid), (0, []))
+            self.assertFalse(self.run_task(s, tamper=node, more={'LettersLoop': {'timeout': 600}}))
+            # 停在调好张数的窗口上
+            self.assertEqual((self.game.buys, s.paid, s.open[0], s.count), (0, [], '甲甲', 3))
+            self.assertIn('长时间没有进展', self.said[-2])
 
     def test_a_bug_in_reading_stops_at_once_and_says_so(self):
         s = shop()

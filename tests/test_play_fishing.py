@@ -98,6 +98,17 @@ class ReelInTest(unittest.TestCase):
             reel_in(pond, longest=0.5, clock=lambda pond=pond: pond.now)
             self.assertEqual(('down', 'space') in pond.held, down)
 
+    def test_space_stays_as_it_is_while_the_fish_is_well_inside_the_bar(self):
+        # 进度条不动，在 100 到 160；鱼先在上面，再到中间，最后到下面
+        pond = Pond(lambda now: 20 if now < 1 else 130 if now < 2 else 240, speed=0)
+        pond.top = 100.0
+        changes = []
+        pond.key_down = lambda name: changes.append(('down', pond.now))
+        pond.key_up = lambda name: changes.append(('up', pond.now))
+        reel_in(pond, longest=3, clock=lambda: pond.now)
+        self.assertEqual([what for what, _ in changes], ['down', 'up'])
+        self.assertAlmostEqual(changes[1][1], 2, delta=0.1)
+
     def test_a_short_blink_does_not_end_it(self):
         pond = Pond(lambda now: None if 3 < now < 3 + GONE - 0.5 or now > 8 else 130)
         self.assertTrue(reel_in(pond, clock=lambda: pond.now))

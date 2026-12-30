@@ -198,6 +198,9 @@ class PageTest(unittest.TestCase):
         img[300:310, 200:205] = 30, 30, 200
         scr = Screen(img, [])
         self.assertTrue(F.red(scr, (0.15, 0.4, 0.17, 0.45)))
+        # 旁边的红色不算
+        self.assertFalse(F.red(scr, (0.17, 0.4, 0.19, 0.45)))
+        self.assertFalse(F.red(scr, (0.15, 0.45, 0.17, 0.5)))
         img[300:310, 200:205] = 200
         self.assertFalse(F.red(scr, (0.15, 0.4, 0.17, 0.45)))
 
@@ -256,6 +259,28 @@ class SurveyTest(unittest.TestCase):
             self.assertEqual([r['name'] for r in got[F.MATERIALS]], [m[0].partition('x')[0] for m in materials()])
             self.assertEqual([[c['have'] for c in r['costs']] for r in got[F.WEAPONS]], [[c[0] for c in w[3]] for w in weapons()])
             self.assertNotIn(None, [r['ready'] for t in got.values() for r in t])
+            self.assertEqual([r['plans'] for r in got[F.WEAPONS]], [w[1] for w in weapons()])
+            self.assertEqual({r['plans'] for r in got[F.MATERIALS]}, {'unlimited'})
+
+    def test_the_fuller_of_two_readings_is_kept(self):
+        """同一行在两页里都看得到，第一种材料一直读不出来，已拥有的数量只有一页读得出来。"""
+        name, _, owned, _ = weapons()[4]
+        for first in (True, False):
+            page = Forge({F.WEAPONS: weapons()})
+            screen = page.screen
+
+            def flawed():
+                scr = screen()
+                y = next((y for y, row in page.rows() if row[0] == name and page.tab == F.WEAPONS), 9)
+                lost = ['2/2', *(['已拥有'] if (page.at == 0) == first else [])]
+                here = lambda i: abs(i['y'] - y) < 0.02 and any(word in i['t'] for word in lost)
+                return Screen(scr.img, [i for i in scr.items if not here(i)])
+
+            page.screen = flawed
+            survey = Survey((F.WEAPONS,))
+            self.assertEqual(go(page, survey), 'finish', survey.problem)
+            row = survey.result(F.WEAPONS)[4]
+            self.assertEqual((row['name'], row['owned'], row['costs'][0]['have']), (name, owned, None))
 
     def test_only_missing_or_shared_materials_are_opened(self):
         page = forge()

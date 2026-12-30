@@ -19,8 +19,10 @@ class Leaving:
 
     def where(self):
         at = self.screens[0]
-        info = {'confirm': {'x': 0.6, 'y': 0.58}} if at == 'exit_confirm' else {'before_run': at.startswith('start_')}
-        name = at.removeprefix('start_')
+        name = at.removeprefix('start_').removeprefix('unread_')
+        info = {'before_run': at.startswith('start_')}
+        if name == 'exit_confirm':
+            info = {'confirm': None if at.startswith('unread_') else {'x': 0.6, 'y': 0.58}}
         return NS(screen=name, info=info, in_run=name in self.RUN and not info.get('before_run'))
 
     def act(self, what):
@@ -83,6 +85,14 @@ class LeaveTest(unittest.TestCase):
             ('exit_confirm', 'tap'),
         ):
             self.assertEqual(self.leave(screen, 'result'), [expected, 'go'], screen)
+
+    def test_a_level_already_left_needs_nothing_more(self):
+        self.assertEqual(self.leave('world'), ['go'])
+
+    def test_navigation_never_starts_while_still_in_the_level(self):
+        with self.assertRaisesRegex(NavError, '请在游戏中手动退出'):
+            self.leave('unread_exit_confirm')
+        self.assertEqual(self.game.done, [])
 
     def test_windows_between_rounds_use_nothing(self):
         self.assertEqual(

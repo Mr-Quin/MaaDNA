@@ -149,7 +149,8 @@ class Hall(List):
 
 def numeral(img, x, y, level, kind=R.CHARACTERS):
     """画一个和游戏里粗细、大小差不多的罗马数字。"""
-    if level == R.TOP_LEVEL.get(kind, R.WEAPON_TOP):
+    # 满级是金色的：角色到六，武器到五
+    if level == (6 if kind == '角色' else 5):
         img[y - 10 : y + 10, x - 8 : x + 8] = 190, 230, 250
         return
     if y < 15:
@@ -258,6 +259,44 @@ class WedgesTest(unittest.TestCase):
         job, ended = self.scan(page)
         self.assertEqual(ended, 'finish', job.problem)
         self.check(page, job)
+
+    def test_nothing_is_clicked_while_the_list_moves(self):
+        page, moving = book(), []
+        scroll, screen, click, goal = page.scroll, page.screen, page.click, [0]
+
+        def glide(down):
+            before = page.at
+            scroll(down)
+            goal[0], page.at = page.at, before
+
+        def shown():
+            page.at += max(-0.12, min(0.12, goal[0] - page.at))
+            return screen()
+
+        def noted(x, y):
+            before = page.at
+            moving.append(abs(goal[0] - before) > 0.001)
+            click(x, y)
+            # 换分类时直接回到顶部
+            goal[0] = goal[0] if page.at == before else page.at
+
+        page.scroll, page.screen, page.click = glide, shown, noted
+        job, ended = self.scan(page)
+        self.assertEqual((ended, job.problem, any(moving)), ('finish', None, False))
+        self.check(page, job)
+
+    def test_a_total_that_changes_halfway_ends_the_scan(self):
+        page = book()
+        screen, frames = page.screen, []
+
+        def shown():
+            frames.append(1)
+            scr = screen()
+            return Screen(scr.img, [{**i, 't': i['t'].replace('/57', '/51')} for i in scr.items]) if len(frames) > 30 else scr
+
+        page.screen = shown
+        job, ended = self.scan(page)
+        self.assertEqual((ended, job.problem, job.done), ('stop', '角色分类：总数读取前后不一致', {}))
 
     def test_a_click_that_lands_on_the_neighbour_is_repeated(self):
         page = book()
@@ -384,6 +423,27 @@ class WedgesTest(unittest.TestCase):
             self.assertEqual(told, {n: (wedges[n]['name'], wedges[n]['held']) for n in places})
             self.assertEqual((page.log.count('cell'), job.partly['近战武器']), (len(places), {}))
 
+    def test_the_total_of_the_category_before_is_not_a_change(self):
+        """换分类以后，总数先是空的，再显示一会儿上一个分类的。"""
+        page = book()
+        screen, before = page.screen, ['角色', '', 0]
+
+        def late():
+            scr = screen()
+            told = next(i['t'] for i in scr.items if '已收集' in i['t'])
+            if page.tab != before[0]:
+                before[2] += 1
+                if before[2] <= 2:
+                    return Screen(scr.img, [{**i, 't': ['', before[1]][before[2] - 1]} if i['t'] == told else i for i in scr.items])
+                before[0] = page.tab
+            before[1] = told
+            return scr
+
+        page.screen = late
+        job, ended = self.recheck(page, {'角色': [3], '近战武器': [5]})
+        self.assertEqual((ended, job.problem, job.done), ('finish', None, {}))
+        self.assertEqual({tab: list(found) for tab, found in job.partly.items()}, {'角色': [3], '近战武器': [5]})
+
     def test_a_new_one_means_reading_the_whole_category(self):
         page = book()
         job, ended = self.recheck(page, {'角色': [3]}, total=(36, 57))
@@ -450,6 +510,12 @@ class WedgesTest(unittest.TestCase):
         self.assertEqual((ended, job.done), ('finish', {}))
         self.assertEqual([job.partly[tab][7]['held'] for tab in page.tabs], [8, 58])
 
+    def test_a_description_without_a_name_or_a_kind_is_not_there_yet(self):
+        scr = Book({'角色': (1, [wedge(1, name='甲之决断')])}).screen()
+        for missing in ('甲之决断', '适用类型：角色，雷属性'):
+            page = W.read_page(Screen(scr.img, [i for i in scr.items if i['t'] != missing]))
+            self.assertEqual((page.total, page.detail), ((1, 1), None))
+
     def test_other_screens(self):
         self.assertIsNone(W.read_page(Screen(np.zeros((720, 1280, 3), np.uint8), [item('铸造', 0.07, 0.02)])))
 
@@ -477,6 +543,11 @@ class RosterTest(unittest.TestCase):
         page, job = hall(), Gallery()
         page.jump = 0.0001
         self.assertEqual((go(page, job, R.read_page), job.problem), ('stop', '角色：列表未能滚动'))
+
+    def test_a_name_that_is_never_read_ends_the_scan(self):
+        page, job = hall(), Gallery()
+        page.kinds['角色'][1][13] = ('', 3)
+        self.assertEqual((go(page, job, R.read_page), job.problem, job.done), ('stop', '角色：1 个名称未能读取', {}))
 
     def test_two_scrolls_landing_together(self):
         page, job = hall(), Gallery()

@@ -229,6 +229,61 @@ class UnlockTest(unittest.TestCase):
         self.assertEqual(go(page, job)[0], 'stop')
         self.assertIn('未能选中', job.problem)
 
+    def test_a_dead_tab_ends_in_a_message(self):
+        page, job = Loadout(*people(), tab=U.SOURCE), U.Unlock(rehearse=False)
+        page.click = lambda x, y: None
+        end, steps = go(page, job)
+        self.assertEqual((end, job.problem), ('stop', '多次点击后画面没有变化'))
+        self.assertLess(len(steps), 15)
+
+    def test_any_one_click_may_be_lost(self):
+        """点了解锁没有反应时要停下，不能再点一次；别的点了没有反应就再点。"""
+        whole = [('苏乙', 'recall'), ('苏乙', 1)]
+        lost, stopped = 0, 0
+        while True:
+            page, job = Loadout(Person('苏乙', 70, owned=False)), U.Unlock(rehearse=False)
+            click, clicks = page.click, []
+
+            def once(x, y):
+                clicks.append((x, y))
+                if len(clicks) != lost + 1:
+                    click(x, y)
+
+            page.click = once
+            end, steps = go(page, job)
+            with self.subTest(lost=lost):
+                if end == 'stop':
+                    stopped += 1
+                    self.assertIn('点击解锁「苏乙」后没有看到结果', job.problem)
+                    self.assertEqual(page.log, whole[: len(page.log)])
+                else:
+                    self.assertEqual((end, page.log), ('finish', whole), job.problem)
+            if len(clicks) <= lost:
+                break
+            lost += 1
+        self.assertEqual(stopped, 2)
+
+    def test_another_character_on_the_screen_ends_the_job(self):
+        page, job = Loadout(Person('苏乙', 30, owned=False), Person('海尔法', 82, 5)), U.Unlock(rehearse=False)
+        do = page.do
+
+        def swapped(step, spot):
+            do(step, spot)
+            if step == 'look':
+                page.chosen = 1
+
+        page.do = swapped
+        self.assertEqual((go(page, job)[0], page.log), ('stop', []))
+        self.assertIn('查看「苏乙」时显示的角色变了', job.problem)
+
+    def test_the_portrait_of_another_character_is_not_the_result(self):
+        page, job = Loadout(Person('苏乙', 30, owned=False)), U.Unlock(rehearse=False)
+        screen = page.screen
+        page.screen = lambda: Screen((scr := screen()).img, [{**i, 't': '黎瑟' if i['t'] == '苏' else i['t']} for i in scr.items])
+        end, steps = go(page, job)
+        self.assertEqual((end, steps.count('recall'), job.recalled), ('stop', 1, []))
+        self.assertNotIn('portrait', steps)
+
     def test_nothing_to_unlock(self):
         page, job = Loadout(*(Person(f'角色{c}', 3, 2) for c in '甲乙丙丁戊己庚辛')), U.Unlock(rehearse=False)
         end, steps = go(page, job)
@@ -247,6 +302,13 @@ class UnlockTest(unittest.TestCase):
         page.late = 9999
         self.assertEqual(go(page, job)[0], 'finish', job.problem)
         self.assertIn('苏乙', job.unread)
+
+    def test_the_cost_of_a_source_that_is_never_read_is_reported(self):
+        page, job = Loadout(Person('海尔法', 82, 5)), U.Unlock(rehearse=False)
+        screen = page.screen
+        page.screen = lambda: Screen((scr := screen()).img, [i for i in scr.items if i['t'] != '82/30'])
+        self.assertEqual(go(page, job)[0], 'finish', job.problem)
+        self.assertEqual((page.log, job.unread), ([], ['海尔法']))
 
     def test_a_list_that_does_not_scroll(self):
         page, job = Loadout(*people()), U.Unlock(rehearse=False)
@@ -292,8 +354,10 @@ class ReadTest(unittest.TestCase):
         texts = [('苏', 0.142, 0.412), ('试新羽', 0.148, 0.471), ('派回', 0.977, 0.969), ('ESC', 0.953, 0.972)]
         page = U.read_page(Screen(np.zeros((720, 1280, 3), np.uint8), [item(*t) for t in texts]))
         self.assertEqual(page.portrait, '苏')
-        job = U.Unlock(rehearse=False, now=Clock())
-        self.assertIsNone(job.step(page))
+        # 没有解锁过角色时出现的，不去点它
+        clock = Clock()
+        clock.t = 60
+        self.assertIsNone(U.Unlock(rehearse=False, now=clock).step(page))
 
     def test_other_pages_are_none(self):
         self.assertIsNone(U.read_page(Screen(np.zeros((720, 1280, 3), np.uint8), [item('铸造', 0.071, 0.026)])))

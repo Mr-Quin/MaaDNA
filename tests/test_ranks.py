@@ -216,12 +216,10 @@ class RanksTest(unittest.TestCase):
         self.page.click = late
         return go(self.page, self.items)
 
-    def never_wrong(self, job, right=None):
+    def never_wrong(self, job):
         """没有读到的可以没有，但是读到的都要对。"""
-        got = [i for _, items in job.found() for i in items]
-        for i in got:
-            self.assertEqual(i['rank'], (right or self.right).get((i['name'], i['kind']), 0), i['name'])
-        return len(got)
+        for i in (i for _, items in job.found() for i in items):
+            self.assertEqual(i['rank'], self.right.get((i['name'], i['kind']), 0), i['name'])
 
     def test_clicks_that_do_nothing_are_repeated(self):
         go(self.page, self.items)
@@ -233,17 +231,21 @@ class RanksTest(unittest.TestCase):
                     self.never_wrong(job)
                     if deaf < 3:
                         self.assertEqual((ranks(job), job.wanted - job.done), (self.right, set()))
+                    elif deaf < 5 or not job.problem:
+                        # 一张卡片打不开，只少读它那一类
+                        self.assertIsNone(job.problem)
+                        self.assertLessEqual(len(job.wanted - job.done), 1)
+                    else:
+                        self.assertIn('画面未发生变化', job.problem)
 
     def test_a_description_that_was_not_read_is_never_a_zero(self):
         """右边的说明、名称的颜色、适用类型或等级读不出来，每一个都试一遍。"""
-        cards = {
-            (c['name'], c['rank'], c['color'])
-            for faces in self.page.people.values()
-            for _, *rows in faces
-            for row in rows
-            for c in row
-            if c
-        }
+        faces = {'赛琪': '角色', '长枪': '近战武器', '长弓': '远程武器', '同律': '远程同律武器', '止流': '雷'}
+        # 每张卡片在哪几类里看得到
+        cards = {}
+        for name, *rows in (face for group in self.page.people.values() for face in group):
+            for c in (c for row in rows for c in row if c):
+                cards.setdefault((c['name'], c['rank'], c['color']), set()).add(faces[name])
         real = R.read_panel
         breaks = (
             lambda p: None,
@@ -251,7 +253,7 @@ class RanksTest(unittest.TestCase):
             lambda p: replace(p, kind='角色'),
             lambda p: replace(p, level=None, rank=None),
         )
-        for name, rank, color in cards:
+        for (name, rank, color), spoiled in cards.items():
             for n, broken in enumerate(breaks):
                 with self.subTest(name=name, rank=rank, n=n):
                     self.setUp()
@@ -262,7 +264,11 @@ class RanksTest(unittest.TestCase):
                         return broken(panel) if panel and (c['name'], c['rank'], c['color']) == this else panel
 
                     with patch.object(R, 'read_panel', read):
-                        self.never_wrong(go(self.page, self.items))
+                        job = go(self.page, self.items)
+                    self.never_wrong(job)
+                    self.assertIsNone(job.problem)
+                    # 其他类型照样读完
+                    self.assertLessEqual({*faces.values()} - spoiled, job.done)
 
     def test_a_lit_slot_that_reads_as_zero_is_not_trusted(self):
         real = R.read_panel
@@ -270,6 +276,22 @@ class RanksTest(unittest.TestCase):
         with patch.object(R, 'read_panel', lambda scr: dim(real(scr))):
             job = go(self.page, self.items)
         self.assertEqual(job.wanted - job.done, {'雷'})
+
+    def test_diamonds_that_light_up_late_are_not_a_zero(self):
+        """说明淡入的时候菱形还没有亮。"""
+        plain, seen = self.page.wedges, [None, 0]
+
+        def fading(img, items):
+            card = self.page.shown
+            seen[:] = [card, seen[1] + 1 if card is seen[0] else 0]
+            if card and seen[1] < 4:
+                self.page.shown = {**card, 'rank': 0, 'level': 5, 'fade': seen[1]}
+            plain(img, items)
+            self.page.shown = card
+
+        self.page.wedges = fading
+        job = go(self.page, self.items)
+        self.assertEqual((ranks(job), job.wanted - job.done), (self.right, set()))
 
     def test_slots_drawn_late_are_still_seen(self):
         """界面打开以后，装备过一会儿才画出来。"""
@@ -376,6 +398,16 @@ class RanksTest(unittest.TestCase):
             job = go(self.page, items)
             self.assertEqual((job.problem, job.done), (None, set()))
 
+    def test_a_list_without_an_end_ends_with_a_message(self):
+        many = [gem(f'人面狮之{chr(0x4E10 + n * 7)}{chr(0x5E10 + n)}', rank=5) for n in range(110)]
+        self.page.people['风'][0] = ('赛琪', [], many)
+        self.assertIn('列表过长', go(self.page, [held(g['name']) for g in many]).problem)
+
+    def test_starting_from_the_list_of_characters(self):
+        self.page.kind = '替换角色'
+        self.assertEqual(ranks(go(self.page, self.items)), self.right)
+        self.assertEqual(self.page.log[0], 'back')
+
     def test_one_that_is_not_in_the_list_leaves_its_type_unread(self):
         job = go(self.page, [i for i in self.items if i['name'] != '囚狼之缠缚'])
         self.assertEqual((len(job.doubts), job.wanted - job.done), (1, {'近战武器'}))
@@ -418,8 +450,13 @@ class RankedTest(unittest.TestCase):
         ]
         row = {'group': '雷', 'name': '甲之决断', 'color': '金', 'kind': THUNDER, 'rank': 3}
         zero = {**row, 'name': '乙之昂扬', 'rank': 0}
-        got = R.ranked(self.store(items, [('雷', [row, zero]), ('角色', [])]).data)['wedges']['items']
+        # 分解以前读到过增幅，现在没有了
+        gone = {**row, 'group': '角色', 'name': '戊之唤醒', 'kind': '角色'}
+        got = R.ranked(self.store(items, [('雷', [row, zero]), ('角色', [gone])]).data)['wedges']['items']
         self.assertEqual([i.get('rank', '无') for i in got], [3, 0, None, '无', '无'])
+
+    def test_what_a_group_is_called(self):
+        self.assertEqual([R.title(g) for g in ('雷', '角色', '近战武器', '')], ['雷属性角色', '角色', '近战武器', '未知类型'])
 
     def test_one_that_came_after_the_scan_is_unread(self):
         got = R.ranked(self.store([held('甲之决断', THUNDER)], [('雷', [])]).data)['wedges']['items']

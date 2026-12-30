@@ -26,7 +26,7 @@ from tests import spending  # noqa: E402
 from tests.telling import Reports  # noqa: E402
 from tests.test_goals import held, offer, person  # noqa: E402
 from tests.test_inventory import Shop  # noqa: E402
-from tests.test_inventory_pipeline import BUY, Counter, joined  # noqa: E402
+from tests.test_inventory_pipeline import OTHER, QUICK, Counter, Words, got_items, joined, reading  # noqa: E402
 from tests.test_pursuit import arm  # noqa: E402
 from tests.test_tree import Workshop  # noqa: E402
 from tests.test_unlock import Loadout, Person  # noqa: E402
@@ -34,6 +34,7 @@ from tests.test_unlock import Loadout, Person  # noqa: E402
 GUN, SWORD = '裂魂', '烈焰孤沙'
 PART = next(name for name, need in recipe(GUN).costs if need == 1)
 HERE = {'recognition': {'type': 'DirectHit'}}
+NEITHER = held('roster', [arm(SWORD), arm(GUN)], read={'角色': 1, '近战武器': 1, '远程武器': 1})
 
 
 class Hands(Counter):
@@ -51,11 +52,11 @@ class Hands(Counter):
         return {'buy': self.shop, 'loadout': self.loadout}.get(step, self.forge)
 
     def screencap(self):
-        self.shown = self.shop.shown_now = self.page.screen()
+        self.shown = self.taken(got_items() if self.got else self.page.screen())
         return self.shown.img
 
     def click(self, x, y):
-        if self.page is self.shop:
+        if self.page is self.shop or self.got:
             return super().click(x, y)
         self.page.click(x / 1280, y / 720)
         return True
@@ -87,7 +88,7 @@ class GoalPipelineTest(unittest.TestCase):
 
     REAL = ('GoalMode', '直接执行')
 
-    def go(self, *cases, workshop=None, shop=None, people=(), drops=(), saved=None, inputs=None, more=None):
+    def go(self, *cases, workshop=None, shop=None, people=(), drops=(), saved=None, inputs=None, more=None, tamper=None):
         """drops 是每一局的结果：Played，或者会改动假界面的函数。"""
         anticheat.tripped.clear()
         forge.bench.__init__()
@@ -113,11 +114,13 @@ class GoalPipelineTest(unittest.TestCase):
         add({'GoalStart': {'attach': inputs or {}}})
         nodes = check.load([])[0]
         for name in nodes:
-            if name.startswith(('Goal', 'Letter', '__Letter', 'Forge', 'Unlock')):
-                override.setdefault(name, {}).update(post_delay=0, rate_limit=0, timeout=4000)
-        for node, roi in {**spending.SEEN, '__LetterPayButton': [round(BUY[0] * 1280) - 10, round(BUY[1] * 720) - 10, 20, 20]}.items():
-            override[node] = {'recognition': {'type': 'DirectHit', 'param': {'roi': roi}}}
-        for node in ('InForge', 'InLoadout', 'InLetterShop', 'LetterGot', '__LetterPayTitle'):
+            if name.startswith(('Goal', 'Letter', '__Letter', 'Forge', 'Unlock', '__Mission')):
+                override.setdefault(name, {}).update(QUICK, timeout=60000)
+        for node in (*spending.SEEN, '__LetterPayTitle', '__LetterPayButton'):
+            override[node] = reading(nodes[node])
+        if tamper:
+            override[tamper] = reading(nodes[tamper], OTHER[tamper])
+        for node in ('InForge', 'InLoadout', 'InLetterShop'):
             override.setdefault(node, {}).update(HERE)
         for node in ('ForgeMakeFinish', 'UnlockFinish', 'LettersFinish', 'GoalRoster', 'GoalClaimed'):
             override[node].update(next=[])
@@ -125,7 +128,9 @@ class GoalPipelineTest(unittest.TestCase):
             override.setdefault(node, {}).update(what)
 
         def call(session, chosen, before=0):
-            runs.append((f'{job_from(chosen).target}', chosen['每局轮次'], before, session.letter_only(chosen['密函'])))
+            allowed = [session.letter_only(name) for name in (GUN, SWORD, '')]
+            first = min((SWORD, '', GUN), key=session.letter_rank)
+            runs.append((f'{job_from(chosen).target}', chosen['每局轮次'], before, chosen['密函'], allowed, first))
             result = drops.pop(0) if drops else None
             if isinstance(result, Played):
                 return result
@@ -152,6 +157,7 @@ class GoalPipelineTest(unittest.TestCase):
             patch.object(unlock, 'say', tell),
             patch.object(goal, 'say', tell),
             patch.object(screen, 'say', tell),
+            patch.object(collect, 'FrameClock', lambda: screen.FrameClock(game.time)),
         ):
             path = os.path.join(data, 'inventory', 'inventory.json')
             os.makedirs(os.path.dirname(path))
@@ -165,6 +171,7 @@ class GoalPipelineTest(unittest.TestCase):
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump({'version': 1, **data_now}, f)
             custom.register(resource, data)
+            resource.register_custom_recognition('Words', Words(game))
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
             job = tasker.post_task('GoalMain', override).wait()
@@ -177,8 +184,9 @@ class GoalPipelineTest(unittest.TestCase):
         workshop = Workshop({'爆弹': 9, PART: 0}, weapons=(SWORD, GUN), owned=(SWORD,))
         drops = [None, lambda: workshop.held.update({PART: 1})]
         self.assertTrue(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, drops=drops), self.said)
-        self.assertEqual([r[1:3] for r in self.runs], [(10, 0), (10, 1)])
         self.assertIn('武器', self.runs[0][0])
+        # 只能用裂魂的密函，认不出是哪一种的也不行
+        self.assertEqual([r[1:] for r in self.runs], [(10, n, '武器', [True, False, None], GUN) for n in (0, 1)])
         self.assertEqual(self.game.visits, ['forge', 'buy', 'forge', 'buy', 'forge'])
         self.assertEqual(sum(n for _, n in self.game.shop.paid), 10)
         self.assertEqual(workshop.making, [GUN])
@@ -248,16 +256,55 @@ class GoalPipelineTest(unittest.TestCase):
         self.assertEqual(self.results, ['stuck'])
         self.assertTrue(self.go(self.REAL, weapons, workshop=lacking(**{PART: 1, '爆弹': 0})))
         self.assertEqual((self.runs, self.results), ([], ['waiting']))
+        busy = Workshop({'爆弹': 9}, weapons=(GUN,))
+        busy.making, busy.runs = [GUN], {GUN: 1}
+        self.assertTrue(self.go(self.REAL, weapons, workshop=busy))
+        self.assertEqual((self.runs, self.results), ([], ['waiting']))
+        self.assertIn(f'正在铸造或待领取：{GUN}', self.said)
         done = held('roster', [arm(GUN, True, 5)], read={'角色': 1, '近战武器': 1, '远程武器': 1})
         self.assertTrue(self.go(self.REAL, weapons, saved=done))
         self.assertEqual((self.game.visits, self.results), ([], ['nothing']))
+        # 只列计划时也没有计划可列
+        self.assertTrue(self.go(saved=done))
+        self.assertEqual(self.results, ['nothing'])
+
+    def test_no_more_clues_than_allowed(self):
+        for inputs, count, left in (({'最多使用线索': '30'}, 3, 969), ({'保留线索': '950'}, 4, 959)):
+            workshop = Workshop({'爆弹': 9, PART: 0}, weapons=(SWORD, GUN), owned=(SWORD,))
+            with self.subTest(inputs):
+                self.assertTrue(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, inputs=inputs), self.said)
+                self.assertEqual((self.game.shop.paid, self.game.shop.clues), ([(GUN, count)], left))
+
+    def test_no_more_than_the_limit(self):
+        """铸造和解锁都不能撤销。默认只完成一项。"""
+        for inputs, making, level in (({}, [SWORD], 3), ({'最多完成': '2'}, [SWORD, GUN], 4)):
+            with self.subTest(inputs):
+                workshop, him = Workshop({'爆弹': 9}, weapons=(SWORD, GUN)), Person('止流', 65, 2)
+                self.assertTrue(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, saved=NEITHER, inputs=inputs), self.said)
+                self.assertEqual(workshop.making, making)
+                self.assertTrue(self.go(self.REAL, ('GoalKinds', '角色'), people=[him], inputs=inputs), self.said)
+                self.assertEqual((him.level, self.runs), (level, []))
+
+    def test_a_run_counts_every_letter_it_used(self):
+        workshop = Workshop({'爆弹': 9, PART: 0}, weapons=(GUN,))
+        drops = [Played('', spent=2), Played('', spent=1)]
+        self.assertTrue(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, drops=drops, inputs={'最多局数': '3'}), self.said)
+        self.assertEqual(([r[2] for r in self.runs], self.results), ([0, 2], ['limit']))
+
+    def test_a_forge_that_does_not_answer_fails_the_task(self):
+        workshop = Workshop({'爆弹': 9}, weapons=(GUN,))
+        workshop.ignored = True
+        self.assertFalse(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop))
+        self.assertIn('确认窗口没有关闭', self.said[-1])
+        self.assertEqual((workshop.making, self.runs, self.results), ([], [], []))
 
     def test_nothing_is_paid_unless_every_check_agrees(self):
         for node in ('__ForgePayTitle', '__ForgePayButton', '__LetterPayTitle', '__LetterPayButton'):
             workshop = Workshop({'爆弹': 9, **({PART: 0} if 'Letter' in node else {})}, weapons=(GUN,))
-            more = {node: spending.MISSING, 'ForgeMakeLoop': {'timeout': 1200}, 'LettersLoop': {'timeout': 1200}}
-            self.assertFalse(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, more=more))
+            more = {'ForgeMakeLoop': {'timeout': 600}, 'LettersLoop': {'timeout': 600}}
+            self.assertFalse(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, more=more, tamper=node))
             self.assertEqual((workshop.making, self.game.shop.paid, self.runs), ([], [], []))
+            self.assertTrue(self.game.shop.open and self.game.shop.count == 10 if 'Letter' in node else workshop.asking)
 
     def test_every_counter_used_by_a_visit_starts_again(self):
         """max_hit 整个任务一起算，漏掉一个，局数多了就会停在那里。"""

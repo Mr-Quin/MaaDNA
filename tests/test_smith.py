@@ -204,6 +204,34 @@ class SmithTest(unittest.TestCase):
         self.assertEqual(page.log.count('pay'), 1)
         self.assertIn('没有关闭', smith.problem)
 
+    def test_a_window_the_job_did_not_open_is_never_confirmed(self):
+        page = Smithy(shelf(三角缪斯={'owned': 0}))
+        page.asking = '三角缪斯'
+        smith = Smith(rehearse=False)
+        self.assertEqual((go(page, smith), page.making), ('stop', []))
+        self.assertIn('没有点击「开始铸造」却出现了确认窗口', smith.problem)
+
+    def test_a_window_that_cannot_be_read_ends_in_a_message(self):
+        page = Smithy(shelf(三角缪斯={'owned': 0}))
+        screen = page.screen
+        page.screen = lambda: Screen((scr := screen()).img, [i for i in scr.items if '确定要铸造' not in i['t']])
+        smith = Smith(rehearse=False)
+        self.assertEqual((go(page, smith), page.making), ('stop', []))
+        self.assertIn('无法读取铸造确认窗口', smith.problem)
+
+    def test_a_weapon_that_does_not_start_after_confirming(self):
+        page = Smithy(shelf(三角缪斯={'owned': 0}), bombs=9)
+        click = page.click
+
+        def refused(x, y):
+            click(x, y)
+            page.making.clear()
+
+        page.click = refused
+        smith = Smith(rehearse=False)
+        self.assertEqual((go(page, smith), page.log.count('pay'), smith.made), ('stop', 1, []))
+        self.assertIn('没有显示为正在铸造', smith.problem)
+
     def test_a_late_click_does_not_confirm(self):
         page = Smithy(shelf())
         page.asking = '三角缪斯'

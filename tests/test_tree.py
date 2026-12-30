@@ -345,6 +345,21 @@ class WorkshopTest(unittest.TestCase):
         self.assertEqual(go(page, smith, 3000), 'stop')
         self.assertEqual(page.started, {})
 
+    def test_a_quantity_that_keeps_jumping_past_the_target_ends_the_job(self):
+        page, smith = Workshop({'金砂': 99, '排斥结晶': 99}, weapons=WEAPONS[:2]), self.smith()
+        click = page.click
+
+        def past(x, y):
+            before = page.times
+            click(x, y)
+            if page.asking and page.times == 4:
+                page.times = 5 if before < 4 else 3
+
+        page.click = past
+        self.assertEqual((go(page, smith, 3000), page.started), ('stop', {}))
+        self.assertIn('无法将铸造数量调整为 4', smith.problem)
+        self.assertLess(page.clicks, 60)
+
 
 if __name__ == '__main__':
     unittest.main()

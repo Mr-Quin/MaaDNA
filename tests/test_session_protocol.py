@@ -2,6 +2,7 @@
 import inspect
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,18 @@ class ProtocolTest(unittest.TestCase):
             self.assertTrue(call(name, given, do)['result'].get('isError'), (name, given))
             do.assert_not_called()
 
+    def test_right_arguments_reach_the_tool_unchanged(self):
+        base = {'session': 'a', 'why': 'b'}
+        for name, given in (
+            ('click', {**base, 'x': 0, 'y': 0.5, 'picture': False}),
+            ('scroll', {**base, 'x': 0.5, 'y': 1, 'notches': -20}),
+            ('run_scan', {**base, 'scan': 'wedges'}),
+            ('get_inventory', {'section': 'roster', 'limit': 200}),
+        ):
+            do = mock.Mock(return_value=said({'好': 1}))
+            self.assertEqual(call(name, given, do)['result'], said({'好': 1}))
+            do.assert_called_once_with(name, given)
+
     def test_every_tool_exists_and_takes_what_it_says(self):
         # stop_run 在 agent/mcp.py 里就答了
         for tool in (t for t in TOOLS if t['name'] != 'stop_run'):
@@ -81,8 +94,24 @@ class ToolsTest(unittest.TestCase):
     def test_another_agent_cannot_use_a_session(self):
         host = mock.Mock(session=mock.Mock(id='mine'))
         host.why_gone.return_value = '会话不存在'
-        self.assertTrue(Tools(host).call('look', {'session': 'other'})['isError'])
+        for name, given in (('look', {}), ('end_session', {'summary': ''}), ('run_scan', {'why': '', 'scan': 'forge'})):
+            self.assertEqual(Tools(host).call(name, {'session': 'other', **given}), failed('会话不存在'))
         host.session.ask.assert_not_called()
+        host.session.leave.assert_not_called()
+
+    def test_a_click_without_a_place_is_not_made(self):
+        host = mock.Mock(session=mock.Mock(id='mine'))
+        for given in ({}, {'x': 0.5}, {'y': 0.5}):
+            self.assertIn('请提供 text', Tools(host).call('click', {'session': 'mine', 'why': '', **given})['content'][0]['text'])
+        host.session.ask.assert_not_called()
+
+    def test_a_session_that_is_still_ending_is_not_said_to_have_ended(self):
+        mine = mock.Mock(id='mine')
+        mine.closed.wait.return_value = False
+        answer = Tools(mock.Mock(session=mine)).call('end_session', {'session': 'mine', 'summary': '好了'})
+        self.assertIn('仍在结束', answer['content'][0]['text'])
+        self.assertTrue(answer['isError'])
+        mine.leave.assert_called_once_with('好了')
 
 
 def wedge(name, color, held):
@@ -244,6 +273,8 @@ class ScanTest(InventoryCase):
         self.assertEqual(self.status()['lines'], ['武器配方 3 个'])
         done = self.finished()
         self.assertEqual((done['running'], done['succeeded'], done['why']), (False, True, ''))
+        with mock.patch('src.session.tools.time', mock.Mock(monotonic=lambda: time.monotonic() + 100)):
+            self.assertEqual(self.status()['seconds'], done['seconds'])
 
     def test_it_is_never_started_twice_and_other_actions_wait(self):
         self.start()
@@ -330,6 +361,34 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(e.exception.code, 403)
                 e.exception.close()
         call.assert_not_called()
+
+    def test_requests_that_are_too_long_or_broken_are_refused(self):
+        call = mock.Mock()
+        with serving(call, self.mark) as port:
+            with open(self.mark, encoding='utf-8') as f:
+                token = {'authorization': f'Bearer {json.load(f)["token"]}'}
+            for body, headers, code in ((b'{', {}, 400), (b'{}', {'content-length': str(1 << 21)}, 413)):
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/mcp', body, {**token, **headers}), timeout=5)
+                self.assertEqual(e.exception.code, code)
+                e.exception.close()
+        call.assert_not_called()
+
+    def test_a_lost_answer_may_still_have_been_done(self):
+        os.makedirs(os.path.dirname(self.mark))
+        with socket.create_server(('127.0.0.1', 0)) as server:
+            with open(self.mark, 'w', encoding='utf-8') as f:
+                json.dump({'port': server.getsockname()[1], 'token': 'x'}, f)
+
+            def hang_up():
+                asked, _ = server.accept()
+                with asked:
+                    asked.recv(65536)
+
+            threading.Thread(target=hang_up, daemon=True).start()
+            answer = mcp.forward('click', {'session': 'a'}, self.mark)
+        self.assertTrue(answer['isError'])
+        self.assertIn('操作可能已执行', answer['content'][0]['text'])
 
     def test_tools_are_listed_even_when_the_task_is_not_running(self):
         lines = [

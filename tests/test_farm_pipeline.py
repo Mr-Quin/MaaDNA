@@ -26,6 +26,7 @@ from src.run.job import Failed, Lost, Played, Unplayable, job_from  # noqa: E402
 from tests.telling import Reports  # noqa: E402
 from tests.test_collection import Book, wedge  # noqa: E402
 from tests.test_collection_pipeline import Hands  # noqa: E402
+from tests.test_inventory_pipeline import QUICK  # noqa: E402
 
 BLOODY, LEFT = '浴血精锐士官 Lv.70', '残火帝皇之仁 Lv.70'
 
@@ -70,7 +71,8 @@ class FarmPipelineTest(unittest.TestCase):
         anticheat.tripped.clear()
         screen.look.key = None
         game, said, runs, drops = Hands(page), [], [], list(drops)
-        override = {n: {'post_delay': 0, 'rate_limit': 0, 'timeout': 9000} for n in check.load([])[0] if n.startswith(('Wedge', 'Farm'))}
+        ours = ('Wedge', 'Farm', '__Mission')
+        override = {n: {**QUICK, 'timeout': 9000} for n in check.load([])[0] if n.startswith(ours)}
         override['InWedgeBook'] = {'recognition': {'type': 'DirectHit'}}
         override['WedgeFinish']['next'] = []
         override['FarmStart']['attach'] = {'最高等级': 'Lv.80', **settings}
@@ -96,6 +98,7 @@ class FarmPipelineTest(unittest.TestCase):
             patch.object(collect, 'say', tell),
             patch.object(farm, 'say', tell),
             patch.object(screen, 'say', tell),
+            patch.object(collect, 'FrameClock', lambda: screen.FrameClock(game.time)),
         ):
             path = os.path.join(data, 'inventory', 'inventory.json')
             if saved:

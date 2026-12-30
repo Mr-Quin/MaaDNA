@@ -6,14 +6,14 @@ from src.run import observe as O
 from tests.sim_game import Fighter, SimGame
 
 
-def play(job, **faults):
+def play(job, behaviours=(Fighter,), **faults):
     game = SimGame(**faults)
     loop = L.RunLoop(
         game,
         job,
         observer=O.Observer(game, game.look),
         clock=lambda: game.now,
-        behaviours=(Fighter,),
+        behaviours=behaviours,
         mission=game,
         skills=game,
         keys={},
@@ -57,6 +57,17 @@ class TestRunSim(unittest.TestCase):
         game, loop = play(L.Job('target', rounds=1, runs=1), result_unreadable=True)
         self.assertEqual(loop.runs_done, 1)
         self.assertEqual(game.calls.count('start'), 1)
+
+    def test_expulsion_plays_every_round_although_each_ends_on_a_result_screen(self):
+        # 进度一直读不出来，四轮加起来比超时时间长
+        for mode in ('驱离', '驱逐', '避险'):
+            with self.subTest(mode):
+                game, loop = play(
+                    L.Job('target', rounds=4, runs=1), behaviours=L.BEHAVIOURS, mode=mode, round_secs=(50,), result_each_round=True
+                )
+                self.assertIn(('auto', 3), game.calls)
+                self.assertEqual((loop.runs, game.rounds_played), ([('打完', 4)], 4))
+                self.assertEqual([game.calls.count(done) for done in ('start', 'reset', 'retreat', 'give_up')], [1, 1, 0, 0])
 
 
 if __name__ == '__main__':

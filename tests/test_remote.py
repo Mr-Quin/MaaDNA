@@ -1,5 +1,8 @@
 import base64
+import contextlib
+import functools
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -11,7 +14,9 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 from src.remote import host as H
@@ -21,7 +26,16 @@ from src.remote import ssh as S
 from src.remote.client import Client
 from src.remote.machines import MachineError, Machines, clean
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PC = {'name': 'pc', 'host': 'me@pc', 'folder': 'C:\\dna'}
+
+
+def script_in(command):
+    return base64.b64decode(command.split()[-1]).decode('utf-16-le')
+
+
+def ended(code=0, out=b'', err=b''):
+    return subprocess.CompletedProcess([], code, out, err)
 
 
 def port(number):
@@ -52,6 +66,7 @@ class Remote:
 
     def __init__(self, *replies):
         self.replies, self.asked, self.tunnels, self.alive = list(replies), [], [], True
+        self.accepts = True
 
     def ask(self, machine, what):
         self.asked.append(what)
@@ -63,6 +78,7 @@ class Remote:
     def open_tunnel(self, host, local, port):
         self.port = port
         self.tunnels.append(Tunnel())
+        self.tunnels[-1].code = None if self.accepts else 255
         return self.tunnels[-1]
 
 
@@ -75,13 +91,19 @@ def until(check):
 
 
 class LinkTest(unittest.TestCase):
-    def start(self, *replies, install=None):
+    def start(self, *replies, install=None, alive=True, accepts=True):
         version = mock.patch.object(P, 'version', lambda: 'v0.3.0')
         version.start()
         self.addCleanup(version.stop)
-        self.remote = Remote(*replies)
+        self.remote, self.now = Remote(*replies), 0
+        self.remote.alive, self.remote.accepts = alive, accepts
+
+        def sleep(seconds):
+            self.now += seconds
+            time.sleep(0.005)
+
         self.link = L.Link(
-            self.remote.ask, self.remote.open_tunnel, install, lambda local: self.remote.alive, sleep=lambda s: time.sleep(0.005)
+            self.remote.ask, self.remote.open_tunnel, install, lambda local: self.remote.alive, sleep=sleep, clock=lambda: self.now
         )
         self.addCleanup(self.link.disconnect)
         self.link.connect(PC)
@@ -169,10 +191,42 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(0, self.remote.tunnels[0].code)
 
     def test_every_answer_has_a_message(self):
-        for state in (H.NO_PAGE, H.NO_TASK, H.NO_GUARD, H.NOT_STARTED, H.STUCK, 'nofolder', 'notapp', 'old', 'error', 'new'):
-            self.start({'state': state})
-            self.reach(L.FAILED)
-            self.assertNotIn('连接失败', self.link.state()['text'], state)
+        unknown = '无法识别远程电脑返回的信息'
+        for state, said in (
+            ('nopage', '未启用网页界面'),
+            ('notask', '无法在远程电脑上创建计划任务'),
+            ('noguard', '未应用本项目的补丁'),
+            ('notstarted', '请确认远程电脑已登录 Windows'),
+            ('stuck', '网页界面没有响应'),
+            ('nofolder', '未找到文件夹「C:\\dna」'),
+            ('notapp', '「C:\\dna」中未找到 MaaDNA.exe'),
+            ('old', '版本过旧'),
+            ('error', '出错：没有权限'),
+            ('new', unknown),
+        ):
+            with self.subTest(state):
+                self.start({'state': state, 'why': '没有权限'})
+                self.reach(L.FAILED)
+                self.assertIn(said, self.link.state()['text'])
+
+    def test_a_page_that_cannot_be_reached_is_reported(self):
+        for accepts in (False, True):
+            with self.subTest(accepts=accepts):
+                self.start(port(5000), alive=False, accepts=accepts)
+                self.reach(L.FAILED)
+                self.assertIn('允许端口转发', self.link.state()['text'])
+                self.assertEqual((1, True), (len(self.remote.tunnels), self.remote.tunnels[0].code is not None))
+                # 通了但没有回应的要多等一会
+                self.assertEqual(accepts, self.now >= 30)
+
+    def test_cancelling_while_the_page_does_not_answer_closes_the_tunnel(self):
+        self.start(port(5000), alive=False)
+        self.link.clock = lambda: 0
+        until(lambda: self.remote.tunnels)
+        self.link.disconnect()
+        until(lambda: self.remote.tunnels[0].code == 0)
+        self.link.thread.join(5)
+        self.assertEqual(L.IDLE, self.link.state()['state'])
 
     def test_disconnecting_closes_the_tunnel(self):
         self.start(port(5000))
@@ -219,8 +273,25 @@ class LinkTest(unittest.TestCase):
 
     def test_quotes_cannot_break_out_of_the_script(self):
         for quote in "'\u2018\u2019\u201a\u201b":
-            sent = base64.b64decode(L.command(f'a{quote}; evil {quote}', 'open').split()[-1]).decode('utf-16-le')
+            sent = script_in(L.command(f'a{quote}; evil {quote}', 'open'))
             self.assertIn(f"'a{quote * 2}; evil {quote * 2}'", sent)
+
+    def test_the_page_of_the_other_computer_is_only_on_this_one(self):
+        with mock.patch.object(L.subprocess, 'Popen') as opened:
+            L.open_tunnel('me@pc', 12701, 5000)
+        (args,), how = opened.call_args
+        self.assertEqual('127.0.0.1:12701:127.0.0.1:5000', args[args.index('-L') + 1])
+        self.assertEqual(['--', 'me@pc'], args[-3:-1])
+        # 客户端意外退出时，靠这个输入断开来结束 ssh
+        self.assertEqual(subprocess.PIPE, how['stdin'])
+
+    def test_what_the_other_computer_answers(self):
+        chatter = '欢迎\n{"state": "open", "port": 5000}\r\n再见\n'.encode()
+        with mock.patch.object(L, 'run', return_value=ended(out=chatter)) as run:
+            self.assertEqual({'state': 'open', 'port': 5000}, L.ask(PC, 'look'))
+        args = run.call_args.args[0]
+        self.assertEqual(('ssh', ['--', 'me@pc']), (args[0], args[-3:-1]))
+        self.assertIn(r'"$folder\agent\remote.py" look', script_in(args[-1]))
 
 
 class HostTest(unittest.TestCase):
@@ -376,6 +447,61 @@ class HostTest(unittest.TestCase):
         self.ports = []
         self.running = True
         self.assertEqual({'state': H.STUCK}, self.host().open())
+
+    def test_a_script_that_fails_is_not_taken_for_done(self):
+        with mock.patch.object(H.subprocess, 'run', return_value=ended(1, b'found')) as run:
+            self.assertIsNone(H.Host(self.root).powershell('x'))
+            run.return_value = ended(0, b'found\r\n')
+            self.assertTrue(H.Host(self.root).has_task())
+        self.assertEqual(os.path.join(self.root, 'MaaDNA.exe'), run.call_args.kwargs['env']['DNA_EXE'])
+
+    def test_only_the_page_of_the_program_counts_as_its_page(self):
+        class Page(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(self.server.pages.get(self.path, b'<html>'))
+
+            def log_message(self, *_):
+                pass
+
+        with HTTPServer(('127.0.0.1', 0), Page) as server, mock.patch.dict(os.environ, http_proxy='http://127.0.0.1:1'):
+            server.pages = {}
+            threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+            self.addCleanup(server.shutdown)
+            at = server.server_port
+            self.assertFalse(H.page_answers(at))
+            server.pages['/api/maa/initialized'] = b'{"initialized": true}'
+            self.assertTrue(H.page_answers(at))
+            server.shutdown()
+        self.assertFalse(H.page_answers(at))
+
+
+class AgentTest(unittest.TestCase):
+    """agent/remote.py：客户端只看得到它输出的那一行。"""
+
+    def run_with(self, *words, **does):
+        spec = importlib.util.spec_from_file_location('agent_remote', os.path.join(ROOT, 'agent', 'remote.py'))
+        remote = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(remote)
+        out = io.StringIO()
+        with mock.patch.object(remote, 'Host', return_value=mock.Mock(**does)), mock.patch.object(sys, 'argv', ['remote.py', *words]):
+            with contextlib.redirect_stdout(out):
+                remote.main()
+        return S.answer(ended(out=out.getvalue().encode()))
+
+    def test_what_is_asked_is_done_and_answered(self):
+        does = {name: mock.Mock(return_value={'state': name}) for name in ('look', 'open', 'close')}
+        for words in (('look',), ('open',), ('open', 'v0.3.0'), ('close',)):
+            self.assertEqual({'state': words[0]}, self.run_with(*words, **does))
+            does[words[0]].assert_called_with(*words[1:])
+        self.assertEqual([1, 2, 1], [do.call_count for do in does.values()])
+        with self.assertRaises(SystemExit):
+            self.run_with('delete', **does)
+
+    def test_what_goes_wrong_is_answered_too(self):
+        said = self.run_with('open', open=mock.Mock(side_effect=PermissionError('没有权限')))
+        self.assertEqual({'state': 'error', 'why': 'PermissionError: 没有权限'}, said)
 
 
 @unittest.skipUnless(os.name == 'nt', '要在 Windows 上运行')
@@ -595,6 +721,35 @@ class DownloadTest(unittest.TestCase):
             P.about('v1', self.store, self.opener)
         self.assertEqual([], os.listdir(self.store))
 
+    def test_a_damaged_file_left_behind_is_downloaded_again(self):
+        self.leave('MaaDNA-1.zip', b'x' * 10)
+        self.download()
+        self.assertEqual([0], self.asked)
+
+    def test_a_file_that_only_has_to_be_checked_is_not_downloaded(self):
+        self.leave('MaaDNA-1.zip.part', self.BODY)
+        self.download()
+        self.assertEqual([], self.asked)
+
+    def test_what_the_player_is_told_when_the_server_refuses(self):
+        self.leave('MaaDNA-1.zip.part', b'x' * 12)
+        for problem, said, left in (
+            (urllib.error.HTTPError('', 404, '', None, None), 'HTTP 404', ['MaaDNA-1.zip.part']),
+            (urllib.error.URLError('没有网络'), '从中断处继续。（没有网络）', ['MaaDNA-1.zip.part']),
+            # 留下的文件比安装包还大，不删掉就永远下载不了
+            (urllib.error.HTTPError('', 416, '', None, None), 'HTTP 416', []),
+        ):
+            with mock.patch.object(self, 'opener', side_effect=problem), self.assertRaises(S.LinkError) as e:
+                self.download()
+            self.assertIn(said, str(e.exception))
+            self.assertEqual(left, os.listdir(self.store))
+        for problem, said in (
+            (urllib.error.HTTPError('', 404, '', None, None), 'HTTP 404'),
+            (urllib.error.URLError('没有网络'), '无法连接 GitHub'),
+        ):
+            with mock.patch.object(self, 'opener', side_effect=problem), self.assertRaisesRegex(S.LinkError, said):
+                P.about('v1', self.store, self.opener)
+
     def test_it_goes_on_where_it_stopped(self):
         for self.resumes in (True, False):
             self.asked = []
@@ -625,6 +780,82 @@ class DownloadTest(unittest.TestCase):
             self.download(stopped)
 
 
+class InstallTest(unittest.TestCase):
+    """整个安装过程，只有 ssh、scp 和下载是假的。"""
+
+    ZIP = 'MaaDNA-win-x86_64-v1.zip'
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store, self.steps, self.said = folder.name, [], []
+        self.replies = {'check': ended(out=b'{"state": "free"}'), 'send': ended(), 'unpack': ended(out=b'{"state": "installed"}')}
+        sha256 = hashlib.sha256(b'0123456789').hexdigest()
+
+        def opener(url, start):
+            self.steps.append(url.rpartition('/')[2])
+            return Reply(json.dumps({'size': 10, 'sha256': sha256}).encode() if url.endswith('.json') else b'0123456789', 200)
+
+        for where, name, value in (
+            (P, 'version', lambda: 'v1'),
+            (P, 'about', functools.partial(P.about, store=self.store, opener=opener)),
+            (P, 'download', functools.partial(P.download, store=self.store, opener=opener)),
+            (S, 'run', self.run_command),
+        ):
+            patcher = mock.patch.object(where, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_command(self, args, wait, stopped=None):
+        step = 'send' if args[0] == 'scp' else 'unpack' if 'ExtractToDirectory' in script_in(args[-1]) else 'check'
+        self.steps.append(step)
+        self.sent = {**getattr(self, 'sent', {}), step: args}
+        return self.replies[step]
+
+    def install(self, host='me@pc'):
+        P.install({**PC, 'host': host}, self.said.append, threading.Event())
+
+    def test_the_package_is_checked_sent_and_unpacked(self):
+        self.install()
+        self.assertEqual(['check', 'MaaDNA-win-x86_64-v1.json', self.ZIP, 'send', 'unpack'], self.steps)
+        self.assertEqual(['--', os.path.join(self.store, self.ZIP), f'me@pc:{self.ZIP}'], self.sent['send'][-3:])
+        self.assertIn(hashlib.sha256(b'0123456789').hexdigest(), script_in(self.sent['unpack'][-1]))
+        self.assertEqual('正在远程电脑上安装 MaaDNA', self.said[-1])
+
+    def test_an_ipv6_address_is_not_split_at_its_colons(self):
+        for host, to in (('me@fe80::1', 'me@[fe80::1]'), ('fe80::1', '[fe80::1]')):
+            self.install(host)
+            self.assertEqual(f'{to}:{self.ZIP}', self.sent['send'][-1])
+
+    def test_a_refused_installation_is_an_error(self):
+        for state, said in (
+            ('damaged', '安装包在传输过程中损坏'),
+            ('busy', '文件正在使用中'),
+            ('running', '请在任务结束并关闭窗口后重新连接'),
+            ('failed', '无法在远程电脑上安装'),
+        ):
+            self.replies['unpack'] = ended(out=json.dumps({'state': state}).encode())
+            with self.assertRaisesRegex(S.LinkError, said):
+                self.install()
+
+    def test_nothing_is_downloaded_for_a_folder_in_use(self):
+        self.replies['check'] = ended(out=b'{"state": "busy"}')
+        with self.assertRaisesRegex(S.LinkError, '文件正在使用中'):
+            self.install()
+        self.assertEqual(['check'], self.steps)
+
+    def test_nothing_is_unpacked_when_sending_failed(self):
+        self.replies['send'] = ended(1, err=b'scp: write remote: No space left on device')
+        with self.assertRaisesRegex(S.LinkError, 'No space left'):
+            self.install()
+        self.assertNotIn('unpack', self.steps)
+
+    def test_an_answer_cut_short_is_an_error(self):
+        self.replies['unpack'] = ended(255, err=b'client_loop: send disconnect: Broken pipe')
+        with self.assertRaisesRegex(S.LinkError, 'Broken pipe'):
+            self.install()
+
+
 class CommandTest(unittest.TestCase):
     def test_commands_fit_in_one_cmd_line(self):
         package = {'name': 'MaaDNA-win-x86_64-v10.10.10.zip', 'sha256': '0' * 64}
@@ -636,6 +867,30 @@ class CommandTest(unittest.TestCase):
         stopped.set()
         with self.assertRaisesRegex(S.LinkError, '取消'):
             S.run([sys.executable, '-c', 'import time; time.sleep(30)'], 30, stopped)
+
+    def test_a_command_that_does_not_end_is_given_up(self):
+        with self.assertRaisesRegex(S.LinkError, '响应超时'):
+            S.run([sys.executable, '-c', 'import time; time.sleep(5)'], 0)
+
+    def test_a_computer_without_ssh_is_told_so(self):
+        with self.assertRaisesRegex(S.LinkError, '未找到 no-such-ssh 命令'):
+            S.run(['no-such-ssh'], 5)
+
+    def test_what_ssh_says_is_explained(self):
+        for err, said in (
+            (b'Host key verification failed.', '主机密钥验证失败'),
+            (b'me@pc: Permission denied (publickey).', '请检查用户名和密钥'),
+            (b'ssh: connect to host pc port 22: Operation timed out', '请确认电脑已开机'),
+            (b'ssh: Could not resolve hostname pc', '请确认电脑已开机'),
+            (b'ssh: connect to host pc port 22: Connection refused', '请确认电脑已开机'),
+            (b'Warning: x\nkex_exchange_identification: banner', 'SSH 连接失败：kex_exchange_identification: banner'),
+            (b'', '未知错误'),
+        ):
+            with self.subTest(err), self.assertRaisesRegex(S.LinkError, said):
+                S.answer(ended(255, err=err))
+        # 连上了，是那边的命令出错
+        with self.assertRaisesRegex(S.LinkError, '无法识别远程电脑返回的信息'):
+            S.answer(ended(1, 'python 不存在'.encode(), b'Connection refused'))
 
 
 class MachinesTest(unittest.TestCase):
@@ -689,6 +944,17 @@ class ClientTest(unittest.TestCase):
         self.assertEqual({'ok': {'problem': '', 'name': 'me@pc'}}, self.ask('save', machine={**PC, 'name': ''}))
         self.assertEqual(['me@pc'], [m['name'] for m in self.ask('state')['ok']['machines']])
         self.assertIn('SSH', self.ask('save', machine={'host': '-x'})['ok']['problem'])
+
+    def test_a_machine_can_be_connected_and_removed(self):
+        self.client.link = mock.Mock(**{'state.return_value': {}})
+        for name in ('one', 'two'):
+            self.ask('save', machine={**PC, 'name': name})
+        self.assertEqual({'ok': {}}, self.ask('connect', name='two'))
+        self.client.link.connect.assert_called_once_with({**PC, 'name': 'two'})
+        self.assertEqual({'ok': {}}, self.ask('remove', name='two'))
+        self.assertEqual(['one'], [m['name'] for m in self.ask('state')['ok']['machines']])
+        self.assertIn('「two」', self.ask('connect', name='two')['error'])
+        self.client.link.connect.assert_called_once()
 
     def test_what_goes_wrong_is_answered(self):
         for line in ('', '[]', '{"call": "answer"}', '{"call": "connect", "asked": {"name": "gone"}}'):

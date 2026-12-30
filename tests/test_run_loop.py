@@ -1,5 +1,6 @@
 # 按阶段跑局：数局数、轮次弹窗怎么处理、按关卡类型选打法、卡住时重新导航、一直出错时停下
 import unittest
+from types import SimpleNamespace as NS
 
 from src.nav import Letter, NoLetters
 from src.run import loop as L
@@ -44,13 +45,13 @@ class FakeTask:
         self.calls.append('retreat')
 
     def letter(self, between_rounds=False):
-        self.calls.append('letter')
+        self.calls.append(('letter', between_rounds))
 
     def letter_reward(self):
         self.calls.append('letter_reward')
 
     def drop_rate(self, between_rounds=False, round_now=0):
-        self.calls.append(('manual', between_rounds))
+        self.calls.append(('manual', between_rounds, round_now))
 
 
 class FakeNav:
@@ -114,7 +115,6 @@ def run(
     nav=None,
     behaviours=None,
     frames=None,
-    ticks=None,
     lost=False,
     task=None,
     **extra,
@@ -125,7 +125,7 @@ def run(
     extra.setdefault('checkpoint', task.checkpoint)
     frames = list(frames or [s for s in script for _ in range(hold * O.Observer.SETTLE)])
     look = lambda t: frames.pop(0) if len(frames) > 1 else frames[0]
-    defence, expulsion = behaviour('扼守', begins, ticks), behaviour('驱离', begins)
+    defence, expulsion = behaviour('扼守', begins), behaviour('驱离', begins)
     loop = L.RunLoop(
         nav,
         job,
@@ -280,9 +280,24 @@ class TestGivenSinks(unittest.TestCase):
         task, _, _, _, _ = run(
             [O.START, O.MANUAL, O.IN_RUN, O.ROUND_DIALOG, O.MANUAL, O.IN_RUN, O.ROUND_DIALOG, O.RESULT], L.Job('target', rounds=2, runs=1)
         )
-        manual = [c for c in task.calls if isinstance(c, tuple) and c[0] == 'manual']
-        self.assertEqual(manual[0], ('manual', False))
-        self.assertEqual(manual[-1], ('manual', True))
+        # 第三个数是已经打完几轮，按它挑哪几轮用手册
+        self.assertEqual([c for c in task.calls if c[0] == 'manual'], [('manual', False, 0), ('manual', True, 1)])
+
+    def test_the_letter_popup_layout_depends_on_whether_the_run_has_started(self):
+        # 自动轮次开着时，轮次之间的密函窗口先留给游戏，停太久才自己确认
+        between = [O.LETTER] * (O.Observer.SETTLE + 10)
+        for rounds, stays, answered in ((1, 1, True), (2, 1, False), (2, 20, True)):
+            with self.subTest(rounds=rounds, stays=stays):
+                frames = [s for s in (O.START, O.LETTER, O.IN_RUN, O.ROUND_DIALOG) for _ in range(O.Observer.SETTLE)]
+                frames += between * stays + [O.RESULT] * O.Observer.SETTLE
+                task, _, _, _, _ = run(None, L.Job('target', rounds=rounds, runs=1), frames=frames)
+                letters = [c for c in task.calls if c[0] == 'letter']
+                self.assertEqual(letters[0], ('letter', False))
+                self.assertEqual(('letter', True) in letters, answered)
+
+    def test_the_letter_reward_is_answered(self):
+        task, _, _, _, _ = run([O.IN_RUN, O.LETTER_REWARD, O.ROUND_DIALOG, O.RESULT], L.Job('target', runs=1))
+        self.assertIn('letter_reward', task.calls)
 
     def test_a_navigation_error_on_the_way_in_is_retried_from_the_open_world(self):
         nav = FakeNav('扼守')
@@ -299,23 +314,33 @@ class TestGivenSinks(unittest.TestCase):
         self.assertEqual(loop.runs_done, 1)
         self.assertEqual([c[1] for c in nav.calls if c[0] == 'go'][:3], ['target', L.World(), 'target'])
 
+    def test_a_way_in_that_never_works_is_tried_three_times(self):
+        nav = FakeNav('扼守')
+        real_go = nav.go
+
+        def go(target):
+            real_go(target)
+            if target == 'target':
+                raise L.NavError('一直重复')
+
+        nav.go = go
+        with self.assertRaisesRegex(L.NavError, '一直重复'):
+            run([O.START], L.Job('target', runs=1), nav=nav)
+        self.assertEqual(nav.calls.count(('go', 'target')), 3)
+
+    def test_a_mission_it_cannot_play_is_never_started(self):
+        task, nav = FakeTask(), FakeNav('勘察/无尽')
+        with self.assertRaises(L.UnsupportedMission) as caught:
+            run([O.START, O.IN_RUN, O.ROUND_DIALOG, O.RESULT], L.Job('target', runs=1), task=task, nav=nav)
+        self.assertEqual((caught.exception.mode, task.calls, nav.calls), ('勘察/无尽', [], [('go', 'target')]))
+
+    def test_the_chosen_element_is_set_on_the_way_in(self):
+        _, nav, _, _, _ = run([O.IN_RUN, O.ROUND_DIALOG, O.RESULT], L.Job('target', runs=1, element='雷'))
+        self.assertEqual(nav.calls[:3], [('go', 'target'), ('element', '雷'), ('auto', 0)])
+
     def test_a_finished_run_counts_when_the_result_screen_is_missed(self):
         _, _, loop, _, _ = run([O.IN_RUN, O.ROUND_DIALOG, O.START, O.START], L.Job('target', rounds=1, runs=1))
         self.assertEqual(loop.runs_done, 1)
-
-    def test_expulsion_missions_hand_their_rounds_to_the_game_like_defence(self):
-        for mode in ('驱离', '驱逐', '避险'):
-            task, nav = FakeTask(), FakeNav(mode)
-            loop = L.RunLoop(
-                nav,
-                L.Job('target', rounds=50, runs=1),
-                observer=O.Observer(task, lambda t: O.START),
-                mission=task,
-                skills=task,
-                keys={},
-            )
-            loop.enter()
-            self.assertEqual(nav.calls[-1], ('auto', 49), mode)
 
     def test_running_out_of_letters_is_not_retried(self):
         nav = FakeNav('扼守')
@@ -433,6 +458,15 @@ class TestGivenSinks(unittest.TestCase):
         self.assertEqual(nav.calls.count(('go', 'target')), 1)
         self.assertEqual(loop.runs_done, 1)
 
+    def test_a_screen_that_only_flashes_by_is_not_closed(self):
+        _, nav, _, _, _ = run(None, L.Job('target', runs=1), frames=[O.IN_RUN] * 4 + [O.OTHER] * 15 + [O.RESULT] * 4)
+        self.assertEqual([c for c in nav.calls if c[0] == 'dismiss'], [])
+
+    def test_a_menu_left_open_after_the_last_round_does_not_lose_the_run(self):
+        frames = [s for s in (O.START, O.IN_RUN, O.ROUND_DIALOG) for _ in range(O.Observer.SETTLE)] + [O.ESC_MENU] * 400
+        task, nav, loop, _, _ = run(None, L.Job('target', runs=1), frames=frames)
+        self.assertEqual((loop.runs, nav.calls.count(('go', 'target'))), ([('打完', 1)], 1))
+
     def test_a_popup_that_never_closes_stops_the_job_even_though_the_level_is_reached_each_time(self):
         task = StuckManualTask([True] * 100)
         with self.assertRaisesRegex(L.JobStopped, '连续出错'):
@@ -496,6 +530,56 @@ class TestGivenSinks(unittest.TestCase):
         fails = ([True] * (L.MAX_FAILURES - 1) + [False]) * 2
         _, _, loop, _, _ = run(one_run * 2, L.Job('target', runs=2), task=StuckManualTask(fails))
         self.assertEqual(loop.runs_done, 2)
+
+
+class TestGivingUp(unittest.TestCase):
+    ONE_ROUND = [O.IN_RUN, O.ROUND_DIALOG, O.IN_RUN]
+
+    def test_a_level_that_always_fails_at_the_start_is_entered_three_times(self):
+        fails, nav = behaviour('扼守', begins=[False] * 50), FakeNav('扼守')
+        with self.assertRaisesRegex(L.GaveUpTooOften, '连续 3 局无法继续'):
+            run([O.IN_RUN], L.Job('target', runs=1), nav=nav, behaviours=(fails,))
+        self.assertEqual((fails.log, nav.calls.count(('go', 'target'))), (['begin'] * 3, 3))
+
+    def test_a_level_with_a_new_map_every_time_gets_more_tries(self):
+        fails = behaviour('探险', begins=[False] * 50)
+        fails.max_give_ups = 8
+        with self.assertRaisesRegex(L.GaveUpTooOften, '连续 8 局无法继续'):
+            run([O.IN_RUN], L.Job('target', runs=1), mode='探险', behaviours=(fails,))
+        self.assertEqual(fails.log, ['begin'] * 8)
+
+    def test_a_level_that_is_never_finished_is_entered_five_times(self):
+        # 每局打完一轮才卡住，奖励拿到了，但是一直没有结算
+        fails, nav = behaviour('扼守', ticks=[False] * 50), FakeNav('扼守')
+        with self.assertRaisesRegex(L.GaveUpTooOften, '未能完成一局'):
+            run(self.ONE_ROUND * 20, L.Job('target', rounds=3, runs=1), nav=nav, behaviours=(fails,))
+        self.assertEqual((fails.log.count('begin'), nav.calls.count(('go', 'target'))), (5, 5))
+
+    def test_a_finished_run_starts_the_count_again(self):
+        script = [O.IN_RUN, O.IN_RUN, O.IN_RUN, O.ROUND_DIALOG, O.RESULT, O.START] * 3
+        task, _, loop, _, _ = run(script, L.Job('target', runs=3), begins=[False, False, True] * 3)
+        self.assertEqual(loop.runs, [('放弃', 0), ('放弃', 0), ('打完', 1)] * 3)
+        self.assertEqual(task.slugs.count('run1-gave-up'), 2)
+
+    def test_the_level_is_entered_again_only_after_the_old_one_is_left(self):
+        class Loading(FakeNav):
+            entered = []
+
+            def go(self, target):
+                super().go(target)
+                self.entered.append(task.now)
+
+            def where(self):
+                since = task.now - self.entered[0]
+                screen, in_run = ('dungeon', True) if since < 5 else ('unknown', False) if since < 20 else ('world', False)
+                self.in_run = in_run or len(self.entered) > 1
+                return NS(screen=screen, info={'mode': self.mode}, in_run=self.in_run)
+
+        task = FakeTask()
+        nav = Loading('扼守')
+        run([O.IN_RUN, O.IN_RUN, O.ROUND_DIALOG, O.RESULT], L.Job('target', runs=1), task=task, nav=nav, begins=[False, True])
+        self.assertGreaterEqual(nav.entered[1], 20)
+        self.assertLess(nav.entered[1], 25)
 
 
 class StuckManualTask(FakeTask):

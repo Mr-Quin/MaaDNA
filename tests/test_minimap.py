@@ -1,5 +1,4 @@
 # 小地图：认出是哪张扼守地图
-import glob
 import os
 import unittest
 
@@ -8,29 +7,42 @@ import numpy as np
 
 from src.walk import minimap as M
 
+NAMES = [f'defence_{n:02}' for n in range(1, 16)]
 
-def frame_with(mini, width=2560, height=1440):
-    """把小地图放回整帧画面里它的位置。"""
-    frame = np.zeros((height, width, 3), np.uint8)
-    cx, cy, r = int(M.CENTER_X * width), int(M.CENTER_Y * height), int(M.RADIUS * width)
-    frame[cy - r : cy + r, cx - r : cx + r] = cv2.resize(mini, (2 * r, 2 * r))
+
+def spawn(name):
+    """出生时的 2560×1440 画面：小地图的圆心在 (193, 200)，半径 144。"""
+    frame = np.zeros((1440, 2560, 3), np.uint8)
+    frame[56:344, 49:337] = cv2.resize(cv2.imread(os.path.join(M.MAPS_DIR, f'{name}.png')), (288, 288))
     return frame
 
 
 class TestMinimap(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.frames = {name: spawn(name) for name in NAMES}
+
     def setUp(self):
         self.library = M.MapLibrary()
-        self.refs = {os.path.splitext(os.path.basename(p))[0]: cv2.imread(p) for p in sorted(glob.glob(os.path.join(M.MAPS_DIR, '*.png')))}
 
-    def test_every_map_is_recognised_as_itself(self):
-        for name, mini in self.refs.items():
+    def test_every_map_is_recognised(self):
+        self.assertEqual(sorted(self.library.maps), NAMES)
+        for name, frame in self.frames.items():
             with self.subTest(map=name):
-                self.assertEqual(self.library.identify(frame_with(mini))[0], name)
+                self.assertEqual(self.library.identify(frame)[0], name)
 
     def test_maps_are_told_apart_at_other_resolutions(self):
-        for name, mini in self.refs.items():
+        for name, frame in self.frames.items():
             with self.subTest(map=name):
-                self.assertEqual(self.library.identify(frame_with(mini, 1600, 900))[0], name)
+                small = cv2.resize(frame, (1600, 900), interpolation=cv2.INTER_AREA)
+                self.assertEqual(self.library.identify(small)[0], name)
+
+    def test_a_map_that_is_not_in_the_library_is_not_taken_for_another(self):
+        for name, frame in self.frames.items():
+            with self.subTest(map=name):
+                library = M.MapLibrary()
+                del library.maps[name]
+                self.assertIsNone(library.identify(frame)[0])
 
     def test_an_empty_minimap_is_no_known_map(self):
         self.assertIsNone(self.library.identify(np.zeros((1440, 2560, 3), np.uint8))[0])

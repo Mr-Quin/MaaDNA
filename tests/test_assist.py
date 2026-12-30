@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
@@ -18,8 +19,9 @@ from test_puzzles import PUZZLE_AT, draw  # noqa: E402
 
 import device  # noqa: E402
 from src.device import anticheat  # noqa: E402
+from src.device.maa import DeviceError  # noqa: E402
 from src.device.recognise import ASSETS  # noqa: E402
-from src.play import maze  # noqa: E402
+from src.run.record import Record, stop_mark  # noqa: E402
 from tests.support.still import shot  # noqa: E402
 
 KEYS = {'interact': 'f', 'combat': 'e', 'ultimate': 'q', 'geniemon': 'z', 'dodge': 'lshift'}
@@ -167,6 +169,18 @@ class Case(unittest.TestCase):
     def keys(self):
         return [chr(key) for what, key, *_ in self.controller.sent if what == 'down']
 
+    def ask_to_stop(self):
+        """返回一个函数，调用它就像在别处运行了 agent/mcp.py stop。"""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        record = Record()
+        record.set_up(folder.name)
+        record.begin('实时辅助', '')
+        patcher = patch.object(device, 'record', record)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return lambda: open(stop_mark(folder.name), 'w').close()
+
 
 class DeviceTest(Case):
     def test_one_frame_until_time_passes(self):
@@ -208,6 +222,14 @@ class DeviceTest(Case):
                 self.dev.key('space', hold=3.5)
             self.assertEqual(self.controller.sent, [('down', 0x20), ('up', 0x20)])
 
+    def test_a_stop_asked_for_elsewhere_ends_the_key_being_held(self):
+        ask, sleep = self.ask_to_stop(), self.clock.sleep
+        with patch.object(self.clock, 'sleep', lambda s: (sleep(s), ask())), self.assertRaises(device.Stopped):
+            self.dev.key('space', hold=3.5)
+        self.assertEqual(self.controller.sent, [('down', 0x20), ('up', 0x20)])
+        self.assertLess(self.clock.now, 101)
+        self.context.tasker.post_stop.assert_called_once()
+
     def test_a_drag_lets_go_and_puts_the_cursor_back(self):
         self.dev.drag([(0, 0), (0.5, 0.5)], 0.1)
         self.assertEqual(self.window.moves, [('move', 0, 0), ('left', True), ('move', 0.5, 0.5), ('left', False), ('back', (11, 22))])
@@ -225,7 +247,45 @@ class DeviceTest(Case):
         self.dev.reader = NS(read=lambda *_: [{'t': '反作弊', 'x': 0.5, 'y': 0.5}])
         with self.assertRaises(anticheat.AntiCheat):
             self.dev.key('f')
+        # 别处看到过以后，这里不用再看到
+        self.dev.reader = NS(read=lambda *_: [])
+        with self.assertRaises(anticheat.AntiCheat):
+            self.dev.key('f')
         self.assertEqual(self.controller.sent, [])
+
+    def test_the_wheel_turns_where_it_was_asked_to(self):
+        self.context.run_action_direct.return_value = NS(success=True)
+        self.dev.scroll(0.25, 0.75, -2)
+        scroll = self.context.run_action_direct.call_args.args[1]
+        self.assertEqual((tuple(scroll.target), scroll.dy), ((320, 539, 1, 1), -240))
+        for failed in (None, NS(success=False)):
+            self.context.run_action_direct.return_value = failed
+            with self.assertRaises(DeviceError):
+                self.dev.scroll(0.25, 0.75, -2)
+
+
+class ReaderTest(unittest.TestCase):
+    def reader(self, *hits):
+        found = NS(all_results=[NS(text=text, score=score, box=box) for text, score, box in hits])
+        return device.Reader(Mock(**{'run_recognition_direct.return_value': found if hits else None}))
+
+    def test_texts_come_with_their_place_from_top_to_bottom(self):
+        hits = (
+            ('返回 esc', 0.9, (640, 648, 128, 72)),
+            ('外观', 0.6, (0, 0, 128, 72)),
+            ('看不清', 0.4, (0, 72, 128, 72)),
+            (' ', 0.9, (0, 0, 9, 9)),
+        )
+        self.assertEqual(
+            self.reader(*hits).read(BLACK, 720), [{'t': '外观', 'x': 0.05, 'y': 0.05}, {'t': '返回 ESC', 'x': 0.55, 'y': 0.95}]
+        )
+        self.assertEqual([i['t'] for i in self.reader(*hits).read(BLACK, 720, 0.3)], ['外观', '看不清', '返回 ESC'])
+        self.assertEqual(self.reader().read(BLACK, 720), [])
+
+    def test_a_line_that_is_not_sure_is_not_read(self):
+        self.assertEqual(self.reader((' 2/5 ', 0.7, None)).line(BLACK, 0.6), '2/5')
+        self.assertEqual(self.reader(('2/5', 0.5, None)).line(BLACK, 0.6), '')
+        self.assertEqual(self.reader().line(BLACK, 0.6), '')
 
 
 class ReadsTest(Case):
@@ -254,7 +314,8 @@ class PickUpTest(Case):
 
     def test_leaves_other_prompts_and_faded_ones_alone(self):
         faded = cv2.addWeighted(LOOT, 0.4, np.full_like(LOOT, 200), 0.6, 0)
-        for img in (BLACK, icons(('pick_up_f', 2389, 1000)), icons(('pick_up_f', 2389, 1000), ('rogue_dialog', 2537, 1003)), faded):
+        others = (('rogue_dialog', 2537, 1003), ('dialog_hand', 2537, 1100))
+        for img in (BLACK, icons(('pick_up_f', 2389, 1000)), *(icons(('pick_up_f', 2389, 1000), other) for other in others), faded):
             self.show(img)
             self.assertFalse(self.act(self.helper(assist.PickUp)))
         self.assertEqual(self.controller.sent, [])
@@ -285,6 +346,23 @@ class DialogTest(Case):
         screen.look.key = None
         self.dev.shared = None
         self.assertFalse(self.act(self.helper(assist.Dialog)))
+        self.assertEqual(len(self.controller.sent), 2)
+
+    def test_space_is_left_alone_on_screens_where_it_confirms(self):
+        self.word('Space', 0.835, 0.97)
+        for texts in (
+            [('不使用', 0.3, 0.5), ('开始挑战', 0.8, 0.9)],
+            [('不使用', 0.3, 0.5), ('选择密函', 0.5, 0.32)],
+            [('撤离', 0.3, 0.8), ('继续挑战', 0.7, 0.8)],
+            [('密函委托已刷新', 0.5, 0.5), ('确定', 0.5, 0.6)],
+        ):
+            with self.subTest(texts[0][0]):
+                del self.words[1:]
+                for text in texts:
+                    self.word(*text)
+                screen.look.key = None
+                self.assertFalse(self.act(self.helper(assist.Dialog)))
+        self.assertEqual(self.controller.sent, [])
 
 
 class MazeTest(Case):
@@ -295,8 +373,23 @@ class MazeTest(Case):
         self.show(self.puzzle())
         self.assertTrue(self.act(self.helper(assist.Maze)))
         moves = [m[1:] for m in self.window.moves if m[0] == 'move']
-        self.assertEqual(moves, maze.path('mech_maze_3'))
+        corners = (1195, 328), (1195, 445), (1621, 445), (1621, 328)
+        self.assertEqual(moves, [(x / 1920, y / 1080) for x, y in corners])
         self.assertEqual(self.controller.sent, [])
+
+    def test_a_maze_that_is_opening_is_not_dragged_again(self):
+        released, left, puzzle = [], self.window.left_button, self.puzzle()
+
+        def button(down):
+            left(down)
+            if not down:
+                released.append(self.clock.now)
+
+        self.window.left_button = button
+        self.controller.look = lambda: BLACK if released and self.clock.now - released[0] > 0.8 else puzzle
+        helper = self.helper(assist.Maze)
+        self.assertEqual([self.act(helper), self.act(helper)], [True, False])
+        self.assertEqual(len(released), 1)
 
     def test_quick_solve_comes_first(self):
         self.show(icons(QUICK_KEYS, back=20))
@@ -353,6 +446,21 @@ class RouletteTest(Case):
         self.word('Space', 0.75, 0.522)
         self.assertTrue(self.act(self.helper(assist.Roulette)))
         self.assertEqual(self.controller.sent, [])
+
+    def test_a_wheel_that_does_not_turn_is_given_up(self):
+        began, still = self.clock.now, draw((True, False, True, False, True, True), (0, 2), 30)
+
+        def look():
+            self.assertLess(self.clock.now - began, 60)
+            return still
+
+        self.word('Space', 0.75, 0.522)
+        self.controller.look = look
+        helper = self.helper(assist.Roulette)
+        with patch.object(assist.Roulette, 'TURNING', 1):
+            self.assertEqual([self.act(helper) for _ in range(4)], [True] * 3 + [False])
+        self.assertEqual(self.controller.sent, [])
+        self.assertIn('请手动操作', assist.say.call_args.args[1])
 
 
 class CastTest(Case):
@@ -423,6 +531,71 @@ class LoopTest(Case):
         self.assertEqual((self.controller.shots, self.controller.sent), (0, []))
         mission.failed.assert_not_called()
 
+    def loot(self):
+        hud = shot('syr_hud')
+        hud[320:380, 780:880] = LOOT[320:380, 780:880]
+        return hud
+
+    def test_it_waits_for_the_user_and_goes_on_afterwards(self):
+        hud, busy = self.loot(), self.clock.now + 3
+        self.window.held.add(LEFT_MOUSE)
+
+        def look():
+            if self.clock.now > busy:
+                self.window.held.clear()
+            else:
+                self.assertEqual(self.controller.sent, [])
+            return hud
+
+        self.stop_after(6, look)
+        self.assertFalse(self.run_with(**{'自动拾取': True}))
+        self.assertEqual(set(self.keys()), {'F'})
+        mission.failed.assert_not_called()
+
+    def test_a_picture_lost_while_the_window_is_minimised_does_not_end_it(self):
+        hud = self.loot()
+
+        def look():
+            self.controller.works = self.window.front = self.controller.shots > 1
+            return hud
+
+        self.stop_after(6, look)
+        rest = self.dev.rest
+
+        def back(seconds):
+            rest(seconds)
+            self.controller.works = self.window.front = True
+
+        self.dev.rest = back
+        self.assertFalse(self.run_with(**{'自动拾取': True}))
+        self.assertEqual(set(self.keys()), {'F'})
+        mission.failed.assert_not_called()
+
+    def test_a_stop_asked_for_elsewhere_ends_it(self):
+        ask, hud, end = self.ask_to_stop(), shot('syr_hud'), self.clock.now + 5
+
+        def look():
+            self.assertLess(self.clock.now, end + 1)
+            if self.clock.now > end:
+                ask()
+            return hud
+
+        self.controller.look = look
+        self.assertFalse(self.run_with(**{'自动拾取': True}))
+        self.context.tasker.post_stop.assert_called_once()
+        mission.failed.assert_not_called()
+
+    def test_a_key_that_cannot_be_pressed_is_said_at_the_start(self):
+        keys = {**KEYS, 'interact': 'mouse4', 'combat': 'mouse5'}
+        with patch.object(assist, 'keys_from_game', lambda path: keys):
+            self.stop_after(1, lambda: BLACK)
+            self.assertFalse(self.run_with(**{'自动解锁迷宫机关': True}))
+            mission.failed.assert_not_called()
+            for name, key in (('自动拾取', 'mouse4'), ('自动释放技能', 'mouse5')):
+                self.context.tasker.stopping = False
+                self.assertFalse(self.run_with(**{name: True}))
+                self.assertIn(f'「{key}」', mission.failed.call_args.args[1])
+
     def test_ends_when_the_game_is_closed_or_nothing_is_chosen(self):
         self.assertFalse(self.run_with())
         self.window.front = self.window.open = False
@@ -436,8 +609,7 @@ class LoopTest(Case):
 
     def test_anticheat_stops_everything(self):
         self.dev.reader = NS(read=lambda *_: [{'t': '反作弊', 'x': 0.5, 'y': 0.5}])
-        hud = shot('syr_hud')
-        hud[320:380, 780:880] = LOOT[320:380, 780:880]
+        hud = self.loot()
         self.stop_after(60, lambda: hud)
         with patch.object(mission.halt, 'now') as stop:
             self.assertFalse(self.run_with(**{'自动拾取': True}))

@@ -20,15 +20,18 @@ from custom import forge as desk  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
-from tests.test_inventory_pipeline import Counter  # noqa: E402
+from tests.telling import Focus  # noqa: E402
+from tests.test_inventory_pipeline import OTHER, QUICK, Counter, Words, reading  # noqa: E402
 
 
 class Hands(Counter):
     def screencap(self):
-        self.shown = self.shop.screen()
+        self.shown = self.taken(self.shop.screen())
         return self.shown.img
 
     def click(self, x, y):
+        if self.alarm and self.alarm():
+            self.after.append((x, y))
         self.shop.click(x / 1280, y / 720)
         return True
 
@@ -42,27 +45,18 @@ class Hands(Counter):
         return True
 
 
-# 按钮在假的画面里没有画出来：{节点: 按钮的范围}
-SEEN = {
-    '__ForgePayTitle': [307, 266, 205, 40],
-    '__ForgePayButton': [759, 406, 20, 20],
-    '__BatchPayTitle': [307, 184, 205, 38],
-    '__BatchPayButton': [758, 490, 20, 20],
-    '__RecallPayTitle': [51, 0, 77, 36],
-    '__RecallPayButton': [1160, 594, 20, 20],
-    '__SourcePayTitle': [1024, 72, 180, 34],
-    '__SourcePayButton': [1100, 675, 20, 20],
-}
-MISSING = {'recognition': {'type': 'OCR', 'param': {'roi': [0, 0, 60, 60], 'expected': ['没有这个字']}}}
+# 点之前要看到的标题和按钮
+SEEN = tuple(f'__{pay}{part}' for pay in ('ForgePay', 'BatchPay', 'RecallPay', 'SourcePay') for part in ('Title', 'Button'))
 
 
 class SpendCase(unittest.TestCase):
-    def run_task(self, page, entry, start, *cases, attach=None, tamper=None, saved=None, more=None):
+    def run_task(self, page, entry, start, *cases, attach=None, tamper=None, saved=None, more=None, alarm=None):
         anticheat.tripped.clear()
         desk.bench.__init__()
         unlock.DESK.start(None)
         screen.look.key = None
         game, said, override = Hands(page), [], {}
+        game.alarm = alarm
         with open(check.ASSETS / 'tasks' / 'Inventory.json', encoding='utf-8') as f:
             options = json.load(f)['option']
 
@@ -75,13 +69,14 @@ class SpendCase(unittest.TestCase):
         for option, case in cases:
             add(next(c for c in options[option]['cases'] if c['name'] == case).get('pipeline_override', {}))
         add({start: {'attach': attach or {}}})
-        for name in check.load([])[0]:
+        nodes = check.load([])[0]
+        for name in nodes:
             if name.startswith(('Forge', 'Unlock')):
-                override.setdefault(name, {}).update(post_delay=0, rate_limit=0, timeout=4000 if not tamper else 1200)
-        for node, roi in SEEN.items():
-            override[node] = {'recognition': {'type': 'DirectHit', 'param': {'roi': roi}}}
+                override.setdefault(name, {}).update(QUICK, timeout=60000 if not tamper else 1000)
+        for node in SEEN:
+            override[node] = reading(nodes[node])
         if tamper:
-            override[tamper] = MISSING
+            override[tamper] = reading(nodes[tamper], OTHER[tamper])
         override['InForge'] = override['InLoadout'] = {'recognition': {'type': 'DirectHit'}}
         for node in ('ForgeMakeFinish', 'UnlockFinish'):
             override[node].update(next=[])
@@ -98,6 +93,7 @@ class SpendCase(unittest.TestCase):
             patch.object(desk, 'say', tell),
             patch.object(unlock, 'say', tell),
             patch.object(screen, 'say', tell),
+            patch.object(collect, 'FrameClock', lambda: screen.FrameClock(game.time)),
         ):
             path = os.path.join(data, 'inventory', 'inventory.json')
             if saved:
@@ -105,12 +101,15 @@ class SpendCase(unittest.TestCase):
                 with open(path, 'w', encoding='utf-8') as f:
                     json.dump({'version': 1, **saved}, f)
             custom.register(resource, data)
+            resource.register_custom_recognition('Words', Words(game))
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
+            tasker.add_context_sink(Focus(said))
             job = tasker.post_task(entry, override).wait()
             self.saved = {}
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     self.saved = json.load(f)
-        self.said, self.keys = '\n'.join(said), game.keys
+            self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
+        self.said, self.keys, self.after = '\n'.join(said), game.keys, game.after
         return job.succeeded

@@ -15,6 +15,7 @@ class Hands(Device):
         self.cost = cost
         self.now = 0.0
         self.did = []
+        self.at = []
 
     def frame(self):
         return np.zeros((90, 160, 3), np.uint8)
@@ -30,12 +31,15 @@ class Hands(Device):
 
     def key(self, name, hold=None):
         self.did.append(('key', name, hold))
+        self.at.append(self.now)
 
     def key_down(self, name):
         self.did.append(('down', name))
+        self.at.append(self.now)
 
     def key_up(self, name):
         self.did.append(('up', name))
+        self.at.append(self.now)
 
     def attack(self, hold=None):
         self.did.append(('attack', hold))
@@ -96,7 +100,20 @@ class TestCasting(unittest.TestCase):
         self.assertEqual(self.cast(K.GENIEMON), [('key', 'z', K.TAP)])
 
     def test_ctrl_combat_holds_control_around_the_skill(self):
-        self.assertEqual(self.cast(K.CTRL_COMBAT), [('down', 'CONTROL'), ('key', 'e', K.TAP), ('up', 'CONTROL')])
+        hands = Hands()
+        self.assertEqual(self.cast(K.CTRL_COMBAT, hands), [('down', 'CONTROL'), ('key', 'e', K.TAP), ('up', 'CONTROL')])
+        # 按住得不够久，游戏会当成单按战技
+        self.assertGreaterEqual(hands.at[1] - hands.at[0], 0.4)
+
+    def test_control_is_released_when_the_skill_fails(self):
+        class Broken(Hands):
+            def key(self, name, hold=None):
+                raise OSError
+
+        hands = Broken()
+        with self.assertRaises(OSError):
+            self.cast(K.CTRL_COMBAT, hands)
+        self.assertEqual(hands.did, [('down', 'CONTROL'), ('up', 'CONTROL')])
 
     def test_attacks(self):
         self.assertEqual(self.cast(K.ATTACK), [('attack', None)])
@@ -110,7 +127,7 @@ class TestCasting(unittest.TestCase):
         self.assertEqual(self.cast(K.KEEP_ON, Hands(cost=30)), [('key', 'q', K.TAP)])
         self.assertEqual(self.cast(K.KEEP_ON, Hands(cost=0)), [])
         self.assertEqual(self.cast(K.KEEP_ON, Hands()), [])
-        self.assertEqual(self.cast(K.KEEP_ON, Hands()), [])
+        self.assertEqual(self.cast(K.KEEP_ON, Hands(cost='3O')), [])
 
 
 if __name__ == '__main__':

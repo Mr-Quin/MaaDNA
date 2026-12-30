@@ -1,8 +1,10 @@
 # 一次运行的结果：写、读、请求停止、结束通知，以及 agent/mcp.py 的两个命令
+import builtins
 import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +12,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace as NS
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -17,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent')]
 
 import mcp
+import steps
 from custom import notify
 
 from src.device import anticheat
@@ -165,6 +169,58 @@ class StopTest(Case):
         again = R.Record()
         again.set_up(self.data)
         self.assertFalse(again.asked_to_stop())
+
+
+class PageTest(Case):
+    """traces 里给用户看的那一页。"""
+
+    def setUp(self):
+        super().setUp()
+        self.trace = steps.Trace()
+        self.trace.root = os.path.join(self.data, 'traces')
+        for name, value in (('trace', self.trace), ('record', self.record)):
+            patcher = patch.object(steps, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.trace.begin('甲')
+        self.page = os.path.join(self.trace.folder, 'trace.html')
+
+    def lines(self):
+        with open(self.page, encoding='utf-8') as f:
+            return re.findall(r'</time>(.*?)</p>', f.read())
+
+    def test_a_step_without_a_message_is_listed_by_its_name(self):
+        self.trace.names['ClickGo'] = '点击前往'
+        context = NS(tasker=NS(controller=NS(cached_image=None)), get_node_data=lambda _: None)
+        for details in ({'name': 'ClickGo', 'focus': None}, {'name': 'ClickGo'}):
+            steps.Steps().on_raw_notification(context, 'Node.Action.Succeeded', details)
+        self.assertEqual(self.lines(), ['点击前往', '点击前往'])
+
+    def test_a_stop_asked_for_elsewhere_stops_the_list_at_the_next_step(self):
+        stops = []
+        context = NS(tasker=NS(controller=NS(cached_image=None), post_stop=lambda: stops.append(1)), get_node_data=lambda _: None)
+        self.record.begin('甲', '')
+        for asked, times in ((False, 0), (True, 1), (False, 1)):
+            if asked:
+                open(self.record.mark, 'w').close()
+            steps.Steps().on_raw_notification(context, 'Node.Action.Succeeded', {'name': 'ClickGo'})
+            self.assertEqual(len(stops), times)
+
+    def test_what_is_said_while_the_page_is_locked_is_written_later(self):
+        def locked(path, *args, **more):
+            if path == self.page:
+                raise PermissionError
+            return real(path, *args, **more)
+
+        real = open
+        with patch.object(builtins, 'open', locked):
+            self.trace.line('第一句')
+        # 任务结束时还没解锁，等一会再写
+        tries = [locked, locked]
+        with patch.object(builtins, 'open', lambda *args, **more: (tries.pop() if tries else real)(*args, **more)):
+            with patch.object(steps.time, 'sleep'):
+                self.trace.end(R.FAILED)
+        self.assertEqual(self.lines(), ['第一句', '任务未完成'])
 
 
 class Inbox(BaseHTTPRequestHandler):

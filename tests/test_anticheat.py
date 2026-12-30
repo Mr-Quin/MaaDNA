@@ -25,9 +25,14 @@ class TestCheck(unittest.TestCase):
         self.assertFalse(found(['网络连接失败', '重试']))
 
     def test_only_the_middle_of_the_screen_counts(self):
-        check([item('这游戏有反作弊吗', x=0.1, y=0.85)])
-        with self.assertRaises(AntiCheat):
-            check([item('反作弊')])
+        self.addCleanup(anticheat.tripped.clear)
+        for x, y in ((0.1, 0.5), (0.9, 0.5), (0.5, 0.1), (0.5, 0.9)):
+            check([item('这游戏有反作弊吗', x, y)])
+        self.assertFalse(anticheat.tripped.is_set())
+        for x, y in ((0.25, 0.5), (0.75, 0.5), (0.5, 0.25), (0.5, 0.75)):
+            with self.subTest(x=x, y=y), self.assertRaises(AntiCheat):
+                check([item('反作弊', x, y)])
+        self.assertTrue(anticheat.tripped.is_set())
 
 
 class TestDevice(unittest.TestCase):

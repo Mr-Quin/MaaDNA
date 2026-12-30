@@ -19,6 +19,10 @@ from src.inventory.needs import Limits, Order, plan, quantity, rank  # noqa: E40
 from src.inventory.store import Store  # noqa: E402
 
 ROWS = (0.42, 0.69)
+# 游戏里的位置，不用 letters.py 里的，不然那边写错了这里也跟着错
+TABS, TAB_Y = {L.CHARACTERS: 0.139, L.WEAPONS: 0.243, L.WEDGES: 0.347}, 0.19
+UNFINISHED, NO_LETTERS = (0.806, 0.856), (0.910, 0.856)
+STEPS = {(0.723, 0.602): 10, (0.673, 0.602): 1, (0.326, 0.602): -1, (0.277, 0.602): -10}
 
 
 def item(t, x, y):
@@ -31,13 +35,13 @@ class Shop:
     def __init__(self, stock, clues, unfinished=False, no_letters=False):
         # stock 是 {页签: [[名称, 等级, 持有数, 升满了没有]]}，等级是 None 的还没有拥有
         self.stock, self.clues = stock, clues
-        self.tab, self.flags, self.row = L.WEDGES, {L.UNFINISHED: unfinished, L.NO_LETTERS: no_letters}, 0
+        self.tab, self.flags, self.row = L.WEDGES, {UNFINISHED: unfinished, NO_LETTERS: no_letters}, 0
         self.open, self.count, self.paid, self.log = None, 1, [], []
         self.misread, self.extra, self.stray = {}, [], []
 
     def shown(self):
-        shown = [s for s in self.stock.get(self.tab, []) if not (self.flags[L.UNFINISHED] and s[3])]
-        return [s for s in shown if not s[2]] if self.flags[L.NO_LETTERS] else shown
+        shown = [s for s in self.stock.get(self.tab, []) if not (self.flags[UNFINISHED] and s[3])]
+        return [s for s in shown if not s[2]] if self.flags[NO_LETTERS] else shown
 
     def rows(self):
         shown = self.shown()
@@ -61,8 +65,8 @@ class Shop:
             # 数字变了画面就要不一样
             img[0, 0] = self.count % 256, held % 256, self.clues % 256
             return Screen(img, items + self.extra)
-        items = [item('商店', 0.07, 0.025), item('委托密函', 0.452, 0.083), *(item(t, x, L.TAB_Y) for t, x in L.TABS.items())]
-        x = round(L.TABS[self.tab] * 1280)
+        items = [item('商店', 0.07, 0.025), item('委托密函', 0.452, 0.083), *(item(t, x, TAB_Y) for t, x in TABS.items())]
+        x = round(TABS[self.tab] * 1280)
         img[130:145, x - 30 : x + 30] = 255
         for (bx, by), on in self.flags.items():
             if on:
@@ -75,13 +79,15 @@ class Shop:
     def do(self, step, spot):
         self.log.append(step)
         if step == 'tab':
-            self.tab, self.row = next(t for t, x in L.TABS.items() if (x, L.TAB_Y) == spot), 0
+            self.tab, self.row = next(t for t, x in TABS.items() if (x, TAB_Y) == spot), 0
         elif step == 'filter':
             self.flags[spot], self.row = not self.flags[spot], 0
         elif step == 'top':
             self.row = 0
         elif step == 'scroll':
-            self.row = min(self.row + 1, max(0, len(self.rows()) - 1))
+            # 滚到底时最后两行都看得到。只有两行时游戏会补上空格子，也能滚动
+            rows = len(self.rows())
+            self.row = min(self.row + 1, max(rows - 2, min(rows - 1, 1), 0))
         elif step == 'card':
             if self.open:
                 self.stray.append(spot)
@@ -90,8 +96,7 @@ class Shop:
             row = next(n for n, y in enumerate(ROWS) if -0.02 < y - spot[1] < 0.15)
             self.open, self.count = self.rows()[self.row + row][column], 1
         elif step == 'count':
-            diff = next(d for d, at in L.STEPS.items() if at == spot)
-            self.count = min(max(1, self.count + diff), self.clues // 10)
+            self.count = min(max(1, self.count + STEPS[spot]), self.clues // 10)
         elif step == 'pay':
             self.paid.append((self.open[0], self.count))
             self.open[2] += self.count
@@ -163,7 +168,8 @@ class ReadTest(unittest.TestCase):
     def test_starts_from_any_filter(self):
         shop, errand = Shop(stock(5, 0), 100, unfinished=True, no_letters=True), Errand((L.CHARACTERS,))
         self.assertEqual(go(shop, errand), 'finish')
-        self.assertEqual(len(errand.found['characters']), 5)
+        told = {n: f['finished'] for n, f in errand.found['characters'].items()}
+        self.assertEqual(told, {n: finished for n, _, _, finished in shop.stock[L.CHARACTERS]})
 
     def test_long_list(self):
         shop, errand = Shop(stock(0, 120), 100), Errand((L.WEAPONS,))
@@ -315,6 +321,7 @@ class BuyTest(unittest.TestCase):
         self.assertEqual(sorted(shop.paid), [('丙丙', 11), ('乙乙', 2), ('甲甲', 17)])
         self.assertEqual((errand.spent, shop.clues, errand.clues), (300, 12047, 12040))
         self.assertEqual({b[1]: b[3] for b in errand.bought}, {'丙丙': 20, '甲甲': 20, '乙乙': 2})
+        self.assertEqual(errand.progress(), [(30, 30, '张')])
 
     def test_exact_count_when_the_screen_is_late(self):
         for late in range(7):
@@ -345,8 +352,14 @@ class BuyTest(unittest.TestCase):
                 shop.open = None
 
         shop.do = closed
-        go(shop, errand)
-        self.assertEqual(shop.paid, [])
+        self.assertEqual((go(shop, errand), shop.paid), ('finish', []))
+        self.assertEqual((errand.skipped, errand.unsure), ([('甲乙丙丁戊', '未购买：购买窗口意外关闭')], True))
+
+    def test_a_window_left_open_is_closed_first(self):
+        shop = Shop({L.CHARACTERS: [['甲甲', 1, 0, False]]}, 999)
+        shop.open = shop.stock[L.CHARACTERS][0]
+        self.buy(shop, Limits(5, 200))
+        self.assertEqual((self.end, shop.log[0], shop.paid), ('finish', 'close', [('甲甲', 5)]))
 
     def test_one_frame_without_the_window_changes_nothing(self):
         shop = Shop({L.CHARACTERS: [['甲甲', 6, 0, False]], L.WEAPONS: [['乙乙', 1, 0, False]]}, 999)
@@ -411,6 +424,7 @@ class BuyTest(unittest.TestCase):
         self.assertEqual((self.end, shop.paid, shop.clues), ('finish', [], 12347))
         self.assertNotIn('pay', shop.log)
         self.assertEqual({o[1]: o[2] for o in errand.rehearsed}, {'丙丙': 11, '甲甲': 17, '乙乙': 2})
+        self.assertEqual(errand.progress(), [(30, 30, '张')])
 
     def test_other_currency_is_never_paid(self):
         shop = Shop({L.CHARACTERS: [['甲甲', 1, 0, False]]}, 999)
@@ -445,6 +459,9 @@ class BuyTest(unittest.TestCase):
         shop.misread['held'] = ''
         self.buy(shop, Limits(20, 200))
         self.assertEqual((self.end, shop.paid), ('finish', []))
+        # 指定名称时不读清单，直接打开购买窗口
+        errand = self.buy(shop, Limits(20, 200), names=('甲甲',))
+        self.assertEqual((self.end, shop.paid, errand.held, errand.unsure), ('finish', [], {'甲甲': None}, True))
 
     def test_wrong_price_is_not_paid(self):
         shop = Shop({L.CHARACTERS: [['甲甲', 1, 0, False]]}, 999)
@@ -465,6 +482,36 @@ class BuyTest(unittest.TestCase):
         errand = self.buy(shop, Limits(20, 9999))
         self.assertEqual((self.end, len(shop.paid)), ('stop', 1))
         self.assertIn('甲甲', errand.problem)
+
+    def test_a_letter_that_is_gone_after_paying_ends_the_job(self):
+        shop = Shop({L.CHARACTERS: [['甲甲', 1, 0, False], ['乙乙', 1, 0, False]]}, 9990)
+        do = shop.do
+
+        def gone(step, spot):
+            do(step, spot)
+            if step == 'pay':
+                shop.stock[L.CHARACTERS].pop(0)
+
+        shop.do = gone
+        errand = self.buy(shop, Limits(20, 9999))
+        self.assertEqual((self.end, shop.paid, errand.bought), ('stop', [('甲甲', 20)], []))
+        self.assertIn('「甲甲」后未能重新找到', errand.problem)
+
+    def test_a_count_that_keeps_jumping_past_the_target_ends_the_job(self):
+        shop = Shop({L.CHARACTERS: [['甲甲', 1, 0, False]]}, 9990)
+        do = shop.do
+
+        def past(step, spot):
+            before = shop.count
+            do(step, spot)
+            if step == 'count' and shop.count == 5:
+                shop.count = 6 if before < 5 else 4
+
+        shop.do = past
+        errand = self.buy(shop, Limits(5, 9999))
+        self.assertEqual((self.end, shop.paid), ('stop', []))
+        self.assertIn('无法将「甲甲」的兑换数量调整为 5', errand.problem)
+        self.assertLess(shop.log.count('count'), 60)
 
     def test_waits_for_a_purchase_that_does_not_show(self):
         shop = Shop({L.CHARACTERS: [['甲甲', 1, 0, False]]}, 9990)
@@ -502,9 +549,11 @@ class PlanTest(unittest.TestCase):
                 '止流': item(False, True, 2),
                 '幻景': item(False, True, 6),
                 '苏乙': item(False, False, None),
+                # 有没有拥有没读出来的，不能当成没有
+                '卡嘉': item(False, None, None),
             }
         }
-        orders = [Order('characters', name, 2) for name in ('苏乙', '幻景', '止流')]
+        orders = [Order('characters', name, 2) for name in ('苏乙', '幻景', '止流', '卡嘉')]
         self.assertEqual(plan(found, Limits(2, 100), 500), orders)
         self.assertEqual(plan(found, Limits(2, 100), 500, ['characters']), orders[:1])
 
@@ -546,6 +595,18 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((other['ready'], [c['have'] for c in other['costs']]), (False, [0, 1]))
         self.assertEqual((unread['ready'], unread['costs'][0]['have']), (True, None))
 
+    def test_several_batches_use_up_the_material_several_times(self):
+        def recipe(name, owned, *costs):
+            costs = [dict(zip(('have', 'need', 'name'), c)) for c in costs]
+            return {'name': name, 'plans': 'unlimited', 'owned': owned, 'ready': True, 'costs': costs}
+
+        store, section = Store(self.path), 'material_recipes'
+        store.put(section, items=[recipe('爆弹', 0, (50, 4, '金砂')), recipe('利刃药剂', 0, (50, 4, '金砂')), recipe('金砂', 50)])
+        store.making(section, '爆弹', 3)
+        made, other, sand = Store(self.path).items(section)
+        self.assertEqual((made['making'], made['ready'], made['plans']), (True, None, 'unlimited'))
+        self.assertEqual((other['costs'][0]['have'], other['ready'], sand['owned']), (38, True, 38))
+
     def test_the_sixth_source_is_not_always_the_last(self):
         store = Store(self.path)
         store.put('characters', items={'煜明': {'owned': True, 'level': 5, 'finished': False, 'letters': 0}})
@@ -570,11 +631,15 @@ class StoreTest(unittest.TestCase):
 
     def test_unreadable_file_is_set_aside(self):
         os.makedirs(os.path.dirname(self.path))
-        for text in ('{', json.dumps({'version': 99})):
+        for text in ('{', json.dumps({'version': 99, 'bought': [1]})):
             with open(self.path, 'w') as f:
                 f.write(text)
-            self.assertEqual(Store(self.path).items('characters'), {})
-            self.assertTrue(os.path.exists(self.path + '.old'))
+            store = Store(self.path)
+            self.assertEqual(store.items('characters'), {})
+            store.put('clues', at_least=80)
+            with open(self.path + '.old') as f:
+                self.assertEqual(f.read(), text)
+            os.remove(self.path + '.old')
 
 
 if __name__ == '__main__':

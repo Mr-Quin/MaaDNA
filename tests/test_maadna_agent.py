@@ -1,4 +1,6 @@
-# MaaDNA 的 agent：认界面、红点只点该点的、反作弊停下、委托密函的局数和等待、运行记录
+# MaaDNA 的 agent：认界面、红点只点该点的、反作弊停下、打关卡、委托密函的局数和等待、运行记录
+import base64
+import functools
 import html
 import inspect
 import json
@@ -8,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -24,19 +27,24 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 import check  # noqa: E402
 import mcp  # noqa: E402
 import steps  # noqa: E402
-from custom import claim, inventory, message, mission, report, screen, session, settings  # noqa: E402
+from custom import claim, farm, inventory, message, mission, play, report, screen, session, settings  # noqa: E402
 from steps import Record, Trace  # noqa: E402
 
 from device import ContextDevice  # noqa: E402
 from src.device import anticheat  # noqa: E402
 from src.device.base import Device  # noqa: E402
 from src.inventory.store import Store  # noqa: E402
-from src.nav import screens  # noqa: E402
+from src.nav import Letter, Nav, Nightbook, World, screens  # noqa: E402
 from src.run import record  # noqa: E402
 from src.run.job import Failed, Played  # noqa: E402
+from src.run.loop import RunLoop  # noqa: E402
+from src.run.observe import Observer  # noqa: E402
+from tests.sim_game import Fighter, SimGame  # noqa: E402
 from tests.telling import Reports  # noqa: E402
 
 BLACK = np.zeros((720, 1280, 3), np.uint8)
+# 会花掉东西或离开当前界面的按钮上的字
+SPENDING = ('前往', '购买', '解锁', '充值', '寻觅', '签约', '商店', '编织', '兑换', '赠礼', '升华天赋', '自选', '心意')
 
 
 def word(text, x, y):
@@ -48,6 +56,20 @@ def with_dot(x, y):
     img = BLACK.copy()
     img[y - 6 : y + 6, x - 6 : x + 6] = (40, 40, 230)
     return img
+
+
+def wedge(name, held, *sources, **more):
+    fields = {
+        'tab': '角色',
+        'color': '金',
+        'kind': '角色',
+        'stat': '攻击+1%',
+        'cap': 5,
+        'seen': held > 0,
+        'craft': None,
+        'letters': None,
+    }
+    return {**fields, 'name': name, 'held': held, 'from': list(sources), **more}
 
 
 def seen(img, param, roi=(0, 0, 1280, 720), node='Node'):
@@ -85,7 +107,7 @@ class ProjectFiles(unittest.TestCase):
                 for text in check.walk(node.get('recognition', {}), 'expected'):
                     # 这一项是用来认出要跳过的抽取活动的
                     if name != 'ClaimEventIsPull':
-                        self.assertFalse([t for t in text for banned in claim.BANNED if banned in t], name)
+                        self.assertFalse([t for t in text for word in SPENDING if word in t], name)
 
     def test_every_task_looks_for_the_anticheat_message_first(self):
         nodes, _ = check.load([])
@@ -111,6 +133,48 @@ class ScreenTest(Case):
         self.items, screen.look.key = [], None
         self.assertIsNotNone(screen.ScreenIs().analyze(self.context, seen(BLACK, '{"is": ["anticheat"]}')))
         self.assertIsNone(screen.ScreenIs().analyze(self.context, seen(BLACK, '{"is": ["world", "unknown"]}')))
+
+    def test_a_button_that_was_not_read_is_not_clicked(self):
+        nodes, _ = check.load([])
+        for name, title, button in (
+            ('PopupLettersRefreshed', word('密函委托已刷新', 640, 300), word('确定', 760, 480)),
+            ('__SceneLeaveChallenge', word('挑战完成', 896, 50), word('返回', 1100, 670)),
+        ):
+            param = json.dumps(nodes[name]['recognition']['param']['custom_recognition_param'])
+            with self.subTest(name):
+                self.items, screen.look.key = [title], None
+                self.assertIsNone(screen.ScreenIs().analyze(self.context, seen(BLACK, param)))
+                self.items, screen.look.key = [title, button], None
+                x, y, w, h = screen.ScreenIs().analyze(self.context, seen(BLACK, param)).box
+                self.assertAlmostEqual(x + w / 2, button['x'] * 1280, delta=2)
+                self.assertAlmostEqual(y + h / 2, button['y'] * 720, delta=2)
+
+    def test_a_page_with_the_title_is_not_a_page_below_it(self):
+        nodes, _ = check.load([])
+        param = json.dumps(nodes['ClaimEventSubPage']['recognition']['param']['custom_recognition_param'])
+        for title, below in (('活动', False), ('步入梦乡', True)):
+            self.items, screen.look.key = [word(title, 120, 20), word('ESC', 1200, 690)], None
+            self.assertEqual(screen.ScreenIs().analyze(self.context, seen(BLACK, param)) is not None, below, title)
+
+    def test_nothing_is_recognised_after_the_message(self):
+        self.items = [word('历练', 640, 360)]
+        step = NS(step=lambda data: 'play')
+        with (
+            tempfile.TemporaryDirectory() as data,
+            patch.object(play, 'TEMPLATES', NS(locate=lambda *_: (1, 1, 4, 4))),
+            patch.object(farm, 'NOW', NS(farm=step, data={})),
+        ):
+            for reco, image, param in (
+                (claim.RedDot(), with_dot(674, 335), '{"offset": [-34, 25]}'),
+                (play.Mark(), BLACK, '{"is": ["theatre_retry"]}'),
+                (farm.NoWedgeList(data), BLACK, ''),
+                (farm.FarmStep(), BLACK, '{"is": "play"}'),
+            ):
+                with self.subTest(type(reco).__name__):
+                    anticheat.tripped.clear()
+                    self.assertIsNotNone(reco.analyze(self.context, seen(image, param)))
+                    anticheat.tripped.set()
+                    self.assertIsNone(reco.analyze(self.context, seen(image, param)))
 
     def test_a_message_seen_before_stops_every_input(self):
         dev = ContextDevice.__new__(ContextDevice)
@@ -154,8 +218,12 @@ class StuckTest(Case):
     def test_only_after_a_while_and_never_while_the_game_starts(self):
         self.assertFalse(any(self.stuck(3)))
         self.assertTrue(any(self.stuck(7)))
-        screen.look.booting = True
-        self.assertFalse(any(self.stuck(7)))
+        # 标题画面之后有一段认不出的加载
+        for items, found in (([word('二重螺旋', 640, 200), word('点击进入游戏', 640, 600)], False), ([word('Lv.60', 60, 690)], True)):
+            self.items, screen.look.key = items, None
+            screen.look.at(self.context, BLACK)
+            self.items = []
+            self.assertEqual(any(self.stuck(7)), found)
 
     def test_time_spent_on_other_screens_does_not_count(self):
         reco, img, clock = screen.StuckOn(), BLACK + 90, iter((0, 60, 61))
@@ -181,9 +249,9 @@ class RedDotTest(Case):
     def test_other_words_and_spending_words_are_left_alone(self):
         self.items = [word('整备', 640, 360)]
         self.assertIsNone(self.find(with_dot(674, 335)))
-        for banned in claim.BANNED:
-            self.items = [word(banned, 640, 360)]
-            self.assertIsNone(self.find(with_dot(674, 335), '{"offset": [-34, 25]}'), banned)
+        for spending in SPENDING:
+            self.items = [word(spending, 640, 360)]
+            self.assertIsNone(self.find(with_dot(674, 335), '{"offset": [-34, 25]}'), spending)
 
     def test_a_number_beside_the_dot_stands_for_the_name_before_it(self):
         def label(*items):
@@ -228,7 +296,7 @@ class RedDotTest(Case):
         nodes, _ = check.load([])
         param = nodes['ClaimEventBadge']['recognition']['param']['custom_recognition_param']
         self.assertTrue(param['need'])
-        for text in ('', '升华天赋', '编织一次', '开启星耀赠礼', '前往领取', '购买奖励', '自选奖励'):
+        for text in ('', '升华天赋', '编织一次', '开启星耀赠礼', '前往领取', *(f'{spending}奖励' for spending in SPENDING)):
             self.items = [word(text, 624, 349)] if text else []
             self.assertIsNone(self.find(with_dot(674, 335), json.dumps({**param, 'badge': False})), text)
         for text in ('领取', '挑战博弈'):
@@ -304,10 +372,17 @@ class LettersDoneTest(Case):
 
 
 class LiftStopTest(Case):
-    def test_the_rest_of_the_queue_does_not_run(self):
+    def test_the_lock_is_lifted_and_the_rest_of_the_queue_does_not_run(self):
         nodes, _ = check.load([])
+        self.assertEqual(nodes['LiftStopMain']['action']['param']['custom_action'], 'LiftStop')
         self.assertEqual(nodes['LiftStopMain']['next'], ['__LiftStopEnd'])
         self.assertEqual(nodes['__LiftStopEnd']['action']['param']['custom_action'], 'StopQueue')
+        with tempfile.TemporaryDirectory() as data, patch.object(screen, 'halt', screen.Halt()) as halt:
+            halt.set_up(data)
+            halt.lock()
+            self.assertTrue(screen.LiftStop().run(self.context, None))
+            self.assertFalse(anticheat.tripped.is_set())
+            self.assertEqual(os.listdir(os.path.join(data, 'config')), [])
         self.assertTrue(screen.StopQueue().run(self.context, None))
         self.context.tasker.post_stop.assert_called_once_with()
 
@@ -321,27 +396,24 @@ class AdviseTest(Case):
             store.put(name, items=items)
         return folder.name
 
-    def wedge(self, name, held, *sources):
-        fields = {
-            'tab': '角色',
-            'color': '金',
-            'kind': '角色',
-            'stat': '攻击+1%',
-            'cap': 5,
-            'seen': held > 0,
-            'craft': None,
-            'letters': None,
-        }
-        return {**fields, 'name': name, 'held': held, 'from': list(sources)}
-
     def test_advice_is_told_and_the_page_is_written(self):
-        folder = self.folder(wedges=[self.wedge('甲之一', 0, '浴血精锐士官 Lv.70')])
+        folder = self.folder(wedges=[wedge('甲之一', 0, '浴血精锐士官 Lv.70')])
         with patch.object(report, 'say') as say, patch.object(report, 'attach', return_value={'金色魔之楔': 1}):
             self.assertTrue(report.Advise(folder).run(self.context, NS(node_name='AdviceMain')))
         said = [c.args[1] for c in say.call_args_list]
         self.assertIn('夜航手册｜Lv.70 「浴血精锐士官」，可能掉落 1 种所缺魔之楔：甲之一（金）', said)
         with open(os.path.join(folder, 'inventory', 'inventory.html'), encoding='utf-8') as f:
             self.assertIn('甲之一', f.read())
+
+    def test_downloaded_icons_are_put_into_the_page(self):
+        store = Store(os.path.join(self.folder(wedges=[wedge('不死鸟之炽灼', 0)]), 'inventory', 'inventory.json'))
+        for place in ('icons', os.path.join('assets', 'icons')):
+            with tempfile.TemporaryDirectory() as root, patch.object(report, 'ROOT', Path(root)):
+                os.makedirs(os.path.join(root, place))
+                Path(root, place, 'T_Mod_Phoenix01.webp').write_bytes(b'phoenix')
+                report.publish(store)
+            page = Path(store.path).with_name('inventory.html').read_text('utf-8')
+            self.assertIn(base64.b64encode(b'phoenix').decode(), page, place)
 
     def test_no_lists_yet(self):
         with patch.object(mission, 'failed') as told:
@@ -382,86 +454,283 @@ class PlayTest(Case):
                 self.assertEqual(mine[: len(inspect.signature(method).parameters)], list(inspect.signature(method).parameters), name)
 
 
-class LettersTest(Case):
-    def play(self, results, most=5, patience=mission.END, use='游戏内顺序', names='', data='', column='角色'):
-        calls = iter(results)
-        self.asked, self.before = [], []
-        session = NS(context=self.context, nav=Mock(), dev=NS(sleep=Mock()))
-        session.call = lambda settings, before: self.before.append(before) or self.asked.append(settings) or next(calls)
-        told = Reports(self)
-        with patch.object(mission, 'say') as say:
-            wanted = {'密函': column, '最多局数': most, '没有委托时': patience, '每局轮次': 9, '使用密函': use, '名称': names}
-            good = mission.PlayLetters(data).play(session, wanted)
-        self.told = told
-        self.session, self.said = session, [c.args[1] for c in say.call_args_list]
+class Outside(Case):
+    """Session 是真的，游戏窗口、导航和时钟是假的。"""
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.data, self.now, self.exe = folder.name, 7200, None
+        self.nav, self.moved, self.said, self.failed = Mock(), [], [], []
+        self.nav.go = lambda target: self.moved.append(target)
+        self.dev = NS(window=NS(exe_path=lambda: self.exe), log=Mock(), sleep=self.sleep)
+        self.common, self.settings = {}, {}
+        self.context.get_node_data = lambda name: {'attach': self.common if name == 'AgentSettings' else self.settings}
+        self.context.tasker.resource.get_node_data.return_value = {}
+        clock = NS(time=lambda: self.now, strftime=time.strftime, localtime=time.localtime)
+        for name, fake in (
+            ('ContextDevice', lambda *_: self.dev),
+            ('Nav', lambda *_, **__: self.nav),
+            ('time', clock),
+            ('say', lambda context, text, **_: self.said.append(text)),
+            ('failed', lambda context, why: self.failed.append(why)),
+        ):
+            self.fake(mission, name, fake)
+
+    def fake(self, where, name, value):
+        patcher = patch.object(where, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def sleep(self, seconds):
+        self.moved.append(seconds)
+        self.now += seconds
+
+    def run_action(self, action, **settings):
+        self.settings = settings
+        return action(self.data).run(self.context, NS(node_name='Play', custom_action_param='{"reset": ["Lineup"]}'))
+
+
+NIGHTBOOK = {'来源': '夜航手册', '等级': 'Lv.65', '第几个': 2, '每局轮次': 3, '刷几次': 2}
+
+
+class SessionTest(Outside):
+    """真的 RunLoop 打模拟的游戏。"""
+
+    def start(self, action=mission.PlayMission, **settings):
+        self.game, self.told = SimGame(), Reports(self)
+        self.nav = self.game
+        self.fake(mission, 'MissionControl', lambda *_, **__: self.game)
+        self.fake(mission, 'Observer', lambda dev: Observer(self.game, self.game.look))
+        self.fake(mission, 'RunLoop', functools.partial(RunLoop, behaviours=(Fighter,), clock=lambda: self.game.now))
+        return self.run_action(action, **{**NIGHTBOOK, **settings})
+
+    def test_a_mission_from_the_settings_to_the_last_run(self):
+        self.assertTrue(self.start())
+        self.assertEqual([c[1] for c in self.game.calls if c[0] == 'go'], [Nightbook(65, 1), World()])
+        self.assertEqual((self.said[0], self.said[-1]), ('第 1 局开始（扼守/无尽）', '已完成 2 局（共 6 轮）'))
+        self.assertEqual(self.said.count('第 2 局第 3 轮已完成'), 1)
+        rounds = lambda run: [[(run, 2, '局'), (n, 3, '轮')] for n in range(4)]
+        self.assertEqual(self.told.parts, [*rounds(0), *rounds(1), [(2, 2, '局')]])
+
+    def test_letters_are_counted_towards_the_whole_task(self):
+        letters = {'来源': '委托密函', '密函': '武器', '最多局数': 2, '没有委托时': '结束任务', '使用密函': '游戏内顺序', '名称': ''}
+        self.assertTrue(self.start(mission.PlayLetters, **letters, 每局轮次=1))
+        self.assertEqual([c[1] for c in self.game.calls if c[0] == 'go'], [Letter('/无尽', '武器'), World()] * 2)
+        self.assertEqual({(total, unit) for (_, total, unit), *_ in self.told.parts}, {(2, '局')})
+        self.assertIn('第 2 局开始（扼守/无尽）', self.said)
+        self.assertEqual(self.said[-1], '委托密函：已挑战 2/2 局，本局 1 轮')
+
+    def test_a_stop_during_a_run_ends_everything_at_once(self):
+        def drop_rate(game, **given):
+            if game.calls.count('start') == 2:
+                stopped.append(len(game.calls))
+                raise mission.Stopped
+            whole(game, **given)
+
+        stopped, whole = [], SimGame.drop_rate
+        with patch.object(SimGame, 'drop_rate', drop_rate):
+            self.assertFalse(self.start(刷几次='不限'))
+        self.assertEqual((stopped, self.failed), ([len(self.game.calls)], []))
+        self.assertEqual(self.said[-1], '第 1 局已完成，共 3 轮')
+        self.assertEqual({total for (_, total, _), *_ in self.told.parts}, {None})
+
+
+class KeysTest(Outside):
+    def bind(self, key):
+        em = os.path.join(self.data, 'EM')
+        self.exe = os.path.join(em, 'Binaries', 'Win64', 'EM-Win64-Shipping.exe')
+        folder = os.path.join(em, 'Saved', 'Config', 'WindowsNoEditor')
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, 'Input.ini'), 'w', encoding='utf-8') as f:
+            f.write(f'ActionMappings=(ActionName="Skill1",bShift=False,bCtrl=False,bAlt=False,bCmd=False,Key={key})\n')
+
+    def test_a_key_that_cannot_be_pressed_is_told_before_the_mission_is_entered(self):
+        self.bind('ThumbMouseButton')
+        self.assertFalse(self.run_action(mission.PlayMission, **NIGHTBOOK))
+        self.assertEqual(self.failed, ['不支持游戏中设置的按键「thumbmousebutton」，请在游戏设置中改为键盘按键'])
+        self.assertEqual(self.moved, [])
+
+    def test_the_fight_uses_the_keys_and_settings_of_the_player(self):
+        self.bind('R')
+        self.common = {'密函奖励偏好': '持有数最少', '技能1': '战技', '技能1_释放频率': '7'}
+        loops = []
+        self.fake(mission, 'RunLoop', lambda nav, job, **given: loops.append(NS(**given)))
+        self.fake(mission, 'play', lambda loop: Played())
+        self.assertTrue(self.run_action(mission.PlayMission, **NIGHTBOOK))
+        (loop,) = loops
+        self.assertEqual((loop.keys['combat'], loop.skills.keys['combat']), ('r', 'r'))
+        self.assertEqual(loop.mission.settings['密函奖励偏好'], '持有数最少')
+        self.assertEqual((loop.skills.settings['技能1'], loop.skills.settings['技能1_释放频率']), ('战技', 7))
+        self.assertEqual((loop.settings['技能1'], loop.settings['每局轮次']), ('战技', 3))
+
+
+class LeaveRunTest(Outside):
+    def leave(self, arrives):
+        self.fake(mission, 'Nav', Nav)
+        with patch('src.nav.nav.Navigator') as walk:
+            walk.return_value.run.return_value = arrives
+            good = self.run_action(mission.LeaveRun)
+        self.assertEqual(walk.call_args.args[1], World())
         return good
+
+    def test_a_run_that_could_not_be_left_fails_the_task(self):
+        self.assertTrue(self.leave(True))
+        self.assertEqual(self.failed, [])
+        self.assertFalse(self.leave(False))
+        self.assertIn('请手动返回大世界后重试', self.failed[0])
+
+
+class LevelTest(Outside):
+    def play(self, **level):
+        self.common = {'技能1': '战技'}
+        with patch.object(play, 'Theatre', return_value=Mock(**level)) as theatre:
+            good = self.run_action(play.PlayTheatre, 切换试炼后='向前移动', 向前移动秒数='2')
+        return good, theatre
+
+    def test_a_floor_is_played_with_the_settings_of_the_player(self):
+        good, theatre = self.play()
+        self.assertTrue(good)
+        dev, skills, keys, after, seconds = theatre.call_args.args
+        self.assertEqual((dev, after, seconds), (self.dev, '向前移动', 2))
+        self.assertEqual((skills.settings['技能1'], keys['interact']), ('战技', 'f'))
+        theatre.return_value.play.assert_called_once_with()
+        self.context.clear_hit_count.assert_called_once_with('Lineup')
+
+    def test_a_floor_that_went_wrong_fails_the_step(self):
+        good, _ = self.play(**{'play.side_effect': Failed('没有找到机关')})
+        self.assertEqual((good, self.failed), (False, ['没有找到机关']))
+
+
+class FarmListTest(Outside):
+    """开始刷以前说清楚清单里有什么问题，结束时说可以铸造什么。"""
+
+    def begin(self, *wedges, names='', read=('角色', '近战武器', '远程武器', '近战同律武器', '远程同律武器')):
+        self.store = Store(os.path.join(self.data, 'inventory', 'inventory.json'))
+        self.store.put('wedges', read=dict.fromkeys(read, 1), items=list(wedges))
+        self.fake(farm, 'say', lambda context, text: self.said.append(text))
+        self.addCleanup(farm.NOW.start, None, None)
+        given = {'指定': bool(names), '名称': names, '金色魔之楔': '1', '最多局数': '5', '最高等级': 'Lv.70'}
+        return self.run_action(farm.StartFarm, **given)
+
+    def test_an_empty_list_is_not_farmed(self):
+        self.assertFalse(self.begin())
+        self.assertIn('未能读取魔之楔清单', self.failed[0])
+        self.assertIsNone(farm.NOW.farm)
+
+    def test_what_will_not_be_farmed_is_told_first(self):
+        owned, bought = wedge('甲之一', 1, '浴血精锐士官 Lv.70'), wedge('甲之二', 0, '商店')
+        self.assertTrue(self.begin(owned, bought, names='甲之一、甲之二', read=('角色', '近战武器', '远程武器')))
+        self.assertIn('缺少以下分类：近战同律武器、远程同律武器。', self.said[0])
+        self.assertEqual(self.said[1], '「甲之一」的持有数已达到目标数量')
+        self.assertIn('夜航手册关卡不掉落「甲之二」（金）', self.said[2])
+
+    def test_what_can_be_forged_now_is_told_at_the_end(self):
+        self.assertTrue(self.begin(wedge('甲之一', 0, '浴血精锐士官 Lv.70')))
+        now = farm.NOW
+        self.assertEqual(now.farm.step(now.data), 'check')
+        now.farm.checked()
+        now.farm.start(now.data)
+        now.farm.played()
+        now.store.data['wedges']['items'][0]['craft'] = 1
+        self.assertTrue(farm.FarmDone().run(self.context, None))
+        self.assertEqual(self.said, ['现在可以铸造：甲之一（金）', '任务结束，共挑战 1 局，未获得目标魔之楔'])
+
+
+class LettersTest(Outside):
+    """每局的结果是给定的，看打哪一栏、用什么密函、等多久。"""
+
+    def play(self, results, most=5, patience='结束任务', use='游戏内顺序', names='', column='角色', good=True):
+        calls = iter(results)
+        self.loops, self.said, self.failed, self.moved, self.now, self.told = [], [], [], [], 7200, Reports(self)
+        self.fake(mission, 'RunLoop', lambda nav, job, **given: self.loops.append(NS(job=job, **given)))
+        self.fake(mission, 'play', lambda loop: next(calls))
+        wanted = {'来源': '委托密函', '密函': column, '最多局数': most, '没有委托时': patience, '每局轮次': 9}
+        self.assertIs(self.run_action(mission.PlayLetters, **wanted, 使用密函=use, 名称=names), good)
+        self.assertEqual(next(calls, None), None)
+
+    def control(self):
+        return self.loops[-1].mission
+
+    def columns(self):
+        return [loop.job.target.column for loop in self.loops]
+
+    def refused(self, **chosen):
+        self.play([], good=False, **chosen)
+        self.assertIn('请先展开「使用密函」', self.failed[0])
+        self.assertEqual((self.loops, self.moved), ([], []))
 
     def test_letters_are_used_in_the_chosen_order(self):
         self.play([Played()], most=1)
-        self.assertIsNone(self.session.letter_rank)
-        self.play([Played()], most=1, use=mission.NAMED, names='煜明、止流')
-        self.assertEqual(sorted(['苏乙', '止流', '煜明'], key=self.session.letter_rank), ['煜明', '止流', '苏乙'])
-        with self.assertRaisesRegex(Failed, '请先展开'):
-            self.play([Played()], use=mission.NAMED, names='、')
+        self.assertEqual((self.control().letter_rank, self.control().only), (None, None))
+        self.play([Played()], most=1, use='指定名称优先', names='煜明、止流')
+        self.assertEqual(sorted(['苏乙', '止流', '煜明'], key=self.control().letter_rank), ['煜明', '止流', '苏乙'])
+        self.assertIsNone(self.control().only)
+        self.refused(use='指定名称优先', names='、')
 
     def test_only_the_named_letters(self):
-        self.play([Played()], most=1, use=mission.ONLY, names='煜明')
-        self.assertEqual([self.session.letter_only(n) for n in ('煜明', '止流', '')], [True, False, None])
+        self.play([Played()], most=1, use='仅使用指定名称', names='煜明')
+        self.assertEqual([self.control().only(n) for n in ('煜明', '止流', '')], [True, False, None])
         # 只差一个字的魔之楔是两种密函
-        self.play([Played()], most=1, use=mission.ONLY, names='中庭蛇之锋芒双刀')
-        self.assertEqual([self.session.letter_only(f'中庭蛇之锋芒{n}') for n in ('双刀', '双枪')], [True, False])
-        with self.assertRaisesRegex(Failed, '请先展开'):
-            self.play([Played()], use=mission.ONLY)
+        self.play([Played()], most=1, use='仅使用指定名称', names='中庭蛇之锋芒双刀')
+        self.assertEqual([self.control().only(f'中庭蛇之锋芒{n}') for n in ('双刀', '双枪')], [True, False])
+        self.refused(use='仅使用指定名称')
+
+    def test_names_read_in_one_run_are_known_in_the_next(self):
+        self.play([Played()] * 2, most=2, use='仅使用指定名称', names='煜明')
+        first, second = (loop.mission.letters for loop in self.loops)
+        first.append('煜明')
+        self.assertEqual(second, ['煜明'])
 
     def test_named_letters_are_looked_for_in_every_column(self):
         gone = Played('没有指定的密函', skipped=True, letters_left=False)
         closed = Played('没有找到无尽委托', skipped=True)
-        self.play([gone, Played(), closed, gone], use=mission.ONLY, names='甲', column='任意')
-        self.assertEqual([a['密函'] for a in self.asked], ['角色', '武器', '武器', '魔之楔'])
+        self.play([gone, Played(), closed, gone], use='仅使用指定名称', names='甲', column='任意')
+        self.assertEqual(self.columns(), ['角色', '武器', '武器', '魔之楔'])
         self.assertEqual(self.said[-1], '没有找到无尽委托。没有指定的密函。任务结束，共挑战 1 局')
         # 没有名称限制时，由导航自己逐栏找
         self.play([Played()], most=1, column='任意')
-        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.columns(), [None])
 
     def test_unfinished_letters_first_needs_the_inventory(self):
-        with tempfile.TemporaryDirectory() as data:
-            self.play([Played()], most=1, use=mission.UNFINISHED, data=data)
-            self.assertIsNone(self.session.letter_rank)
-            self.assertIn('还没有持有清单', self.said[0])
-            Store(os.path.join(data, 'inventory', 'inventory.json')).put('characters', items={'煜明': {'finished': True}})
-            self.play([Played()], most=1, use=mission.UNFINISHED, data=data)
-            self.assertEqual(sorted(['煜明', '止流'], key=self.session.letter_rank), ['止流', '煜明'])
+        self.play([Played()], most=1, use='未满级优先')
+        self.assertIsNone(self.control().letter_rank)
+        self.assertIn('还没有持有清单', self.said[0])
+        Store(os.path.join(self.data, 'inventory', 'inventory.json')).put('characters', items={'止流': {'finished': True}})
+        self.play([Played()], most=1, use='未满级优先')
+        self.assertEqual(sorted(['止流', '煜明'], key=self.control().letter_rank), ['煜明', '止流'])
 
     def test_stops_at_the_cap(self):
-        self.assertTrue(self.play([Played()] * 9, most=3))
-        self.assertEqual(self.asked, [{'密函': '角色', '每局轮次': 9, '刷几次': 1}] * 3)
-        self.assertEqual(self.before, [0, 1, 2])
+        self.play([Played()] * 3, most=3)
+        self.assertEqual([(loop.job.runs, loop.job.rounds, loop.before) for loop in self.loops], [(1, 9, 0), (1, 9, 1), (1, 9, 2)])
+        self.assertEqual(self.columns(), ['角色'] * 3)
 
     def test_a_run_left_halfway_counts_towards_the_cap(self):
-        self.assertTrue(self.play([Played(spent=2)] * 9, most=3))
-        self.assertEqual(self.before, [0, 2])
+        self.play([Played(spent=2)] * 2, most=3)
+        self.assertEqual([loop.before for loop in self.loops], [0, 2])
 
     def test_ends_when_letters_run_out(self):
         gone = Played('「角色」密函已用完', skipped=True, letters_left=False)
-        for patience in (mission.END, mission.ONCE, '一直等待'):
-            self.assertTrue(self.play([Played(rounds=10), gone], patience=patience))
+        for patience in ('结束任务', '等到下次刷新', '一直等待'):
+            self.play([Played(rounds=10), gone], patience=patience)
             self.assertEqual(self.said, ['委托密函：已挑战 1/5 局，本局 10 轮', '「角色」密函已用完。任务结束，共挑战 1 局'])
             self.assertEqual((self.told.parts, self.told.results), ([[(1, 5, '局')]], ['no_letters']))
 
-    def test_waits_for_the_next_hour_as_chosen(self):
+    def test_waits_in_the_world_until_a_minute_past_the_next_hour_as_chosen(self):
         nothing = Played('没有找到无尽委托', skipped=True)
         for patience, results, waits in (
-            (mission.END, [nothing], 0),
-            (mission.ONCE, [nothing] * 2, 1),
-            (mission.ONCE, [nothing, Played(), nothing, nothing], 2),
-            ('一直等待', [nothing] * 4 + [Played()], 4),
+            ('结束任务', [nothing], []),
+            ('等到下次刷新', [nothing] * 2, [3660]),
+            ('等到下次刷新', [nothing, Played(), nothing, nothing], [3660, 3600]),
+            ('一直等待', [nothing] * 4 + [Played()], [3660, 3600, 3600, 3600]),
         ):
             with self.subTest(patience, waits=waits):
-                self.assertTrue(self.play(results, most=1 if patience == '一直等待' else 5, patience=patience))
-                self.assertEqual((self.session.dev.sleep.call_count, len(self.asked)), (waits, len(results)))
-                self.assertEqual(sum('没有找到无尽委托。将在 ' in text for text in self.said), waits)
+                self.play(results, most=1 if patience == '一直等待' else 5, patience=patience)
+                self.assertEqual(self.moved, [step for seconds in waits for step in (World(), seconds)])
+                self.assertEqual(sum('没有找到无尽委托。将在 ' in text for text in self.said), len(waits))
                 # 等待时告诉界面等到什么时候，等完就清掉
-                self.assertEqual(sum(until is not None for until in self.told.until), waits)
+                self.assertEqual([until for until in self.told.until if until], [10860000, 14460000, 18060000, 21660000][: len(waits)])
                 self.assertIsNone([None, *self.told.until][-1])
                 self.assertEqual(self.told.results, [] if patience == '一直等待' else ['no_mission'])
 
@@ -532,26 +801,6 @@ class SayTest(Case):
 
     def test_where_it_shows_and_what_is_added(self):
         self.assertEqual(self.content('a', display=['log', 'dialog'], extra='<b>'), {'content': '&#97;<b>', 'display': ['log', 'dialog']})
-
-
-class RunProgressTest(Case):
-    def tell(self, runs, most=None):
-        told, player = Reports(self), object.__new__(mission.Session)
-        vars(player).update(context=self.context, most=most, dev=NS(log=Mock()), nav=None, common={}, keys={})
-        vars(player).update(quiet=(), letter_rank=None, letters=[], letter_only=None)
-        with patch.object(mission, 'RunLoop') as loop, patch.object(mission, 'MissionControl'), patch.object(mission, 'Observer'):
-            with patch.object(mission, 'Skills', create=True):
-                player.loop(NS(runs=runs, rounds=20, element=None), {}, 0)
-        tell = loop.call_args.kwargs['progress']
-        for now in ((0, 0, 20), (0, 1, 20), (1, 0, 20)):
-            tell(*now)
-        return told.parts
-
-    def test_runs_and_rounds(self):
-        rounds = lambda n: (n, 20, '轮')
-        self.assertEqual(self.tell(1), [[(0, 1, '局'), rounds(0)], [(0, 1, '局'), rounds(1)], [(1, 1, '局')]])
-        self.assertEqual(self.tell(0)[-1], [(1, None, '局'), rounds(0)])
-        self.assertEqual(self.tell(1, most=5)[-1], [(1, 5, '局'), rounds(0)])
 
 
 class ReportTest(Case):
@@ -662,11 +911,43 @@ class AgentTest(Case):
                 self.assertFalse(ask('end_session', session=first, summary='好了')[0])
                 second = json.loads(ask('start_session', agent='乙', goal='看看')[1])['session']
                 self.assertNotEqual(first, second)
+                # 前一个智能体再也动不了游戏
+                self.assertEqual(ask('look', session=first), (True, '会话已结束：好了。继续操作前请先询问用户。'))
+                self.assertEqual(ask('look', session='没有'), (True, '会话不存在，请先调用 start_session。'))
                 stop.set()
                 task.join(5)
                 self.assertFalse(task.is_alive())
                 self.assertEqual(ask('get_status'), (True, mcp.CLOSED))
                 self.assertIsNone(dev.allow)
+
+
+class HostTest(Case):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.host = session.Host(folder.name)
+
+    def test_a_session_that_did_not_start_never_gets_the_game(self):
+        with patch.object(session, 'START_WAIT', 0):
+            for _ in range(2):
+                with self.assertRaisesRegex(session.Refused, '会话启动失败'):
+                    self.host.open('甲', '看看')
+                self.assertTrue(self.host.waiting.get_nowait().closed.is_set())
+        self.assertIsNone(self.host.session)
+
+    def test_no_session_after_an_anti_cheat_message(self):
+        anticheat.tripped.set()
+        with self.assertRaisesRegex(session.Refused, '不要重试'):
+            self.host.open('甲', '看看')
+        self.assertTrue(self.host.waiting.empty())
+
+    def test_the_end_of_a_session_is_known_after_the_next_one_began(self):
+        self.host.waiting = NS(put=lambda begun: begun.ready.set())
+        first = self.host.open('甲', '看看')
+        first.close(session.TROUBLE, '游戏窗口已关闭')
+        self.host.open('乙', '看看')
+        self.assertIn('游戏窗口已关闭', self.host.why_gone(first.id))
 
 
 class Still(CustomController):

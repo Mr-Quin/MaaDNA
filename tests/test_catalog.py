@@ -5,7 +5,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from src.inventory.catalog import catalog, corrected, icon, match  # noqa: E402
+from src.inventory.catalog import catalog, corrected, icon, letter_among, match  # noqa: E402
 
 
 def wedge(name, color='金', kind='角色', tab='角色'):
@@ -69,6 +69,13 @@ class TestCorrected(unittest.TestCase):
             self.assertEqual(match([new, *books[1:]], books), {b: b for b in books[1:]})
         self.assertEqual(match(['流光箭袋', '流光箭匣'], ['流光箭匣', '流光箭矢']), {'流光箭匣': '流光箭匣'})
         self.assertEqual(match(['黎瑟'], ['黎瑟·浴火']), {})
+
+    def test_a_letter_that_fits_two_is_not_taken_for_the_wanted_one(self):
+        self.assertEqual(letter_among('羽蛇之遮断D', ['羽蛇之决断', '羽蛇之遮断']), 1)
+        self.assertEqual(letter_among('羽蛇之决断', ['羽蛇之遮断']), -1)
+        self.assertIsNone(letter_among('羽蛇之口断', ['羽蛇之遮断']))
+        # 图鉴里还没有的，只能看像不像
+        self.assertEqual(letter_among('全新系列之未知D', ['全新系列之未知']), 0)
 
     def test_shop_names_can_be_kept_as_the_shop_writes_them(self):
         data = {'weapons': {'items': {'银白救令': {}}}}

@@ -1,16 +1,15 @@
 # 用真正的 MaaFramework 跑领奖流水线，界面是假的
 import json
 import os
-import re
 import sys
 import tempfile
 import unittest
+import zlib
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 import cv2
 import numpy as np
-from maa.custom_recognition import CustomRecognition
 from maa.resource import Resource
 from maa.tasker import Tasker
 
@@ -24,7 +23,7 @@ from custom import claim, screen  # noqa: E402
 from src.device import anticheat  # noqa: E402
 from src.device.base import Screen  # noqa: E402
 from src.run.marks import nearest_text  # noqa: E402
-from tests.test_inventory_pipeline import Counter  # noqa: E402
+from tests.test_inventory_pipeline import Counter, Words, reading  # noqa: E402
 
 TOP, BOTTOM, ROW, TALLER, NOTCH, BACK = 70, 590, 55.6, 16, 21, 48
 TABS = {211: '角色', 269: '近战武器', 327: '远程武器', 385: '近战同律武器', 442: '远程同律武器'}
@@ -158,21 +157,86 @@ class Menu:
                 self.waiting.remove(name)
 
 
-class Words(CustomRecognition):
-    """代替文字识别：roi 里有没有要找的字。"""
+class Renown:
+    """「声名」的地区界面和其中的「惠赠」。regions 是 {地区: [(名称, 按钮上的字, 有没有红点)]}，一屏只放得下三张半。"""
 
-    def __init__(self, game):
-        self.game = game
-        super().__init__()
+    CARD, GAP, BUTTON = 230, 340, 518
 
-    def analyze(self, context, argv):
-        x, y, w, h = argv.roi
-        for i in self.game.shown.items:
-            at = i['x'] * 1280, i['y'] * 720
-            inside = x <= at[0] <= x + w and y <= at[1] <= y + h
-            if inside and any(re.search(want, i['t']) for want in json.loads(argv.custom_recognition_param)):
-                return self.AnalyzeResult(box=(round(at[0]) - 2, round(at[1]) - 2, 4, 4), detail={})
-        return None
+    def __init__(self, regions, stubborn=False):
+        # stubborn 是点了提交没有反应
+        self.regions, self.stubborn = regions, stubborn
+        self.page, self.region, self.at, self.popup = '主菜单', next(iter(regions)), 0, False
+        self.given, self.missed, self.entered = [], [], 0
+
+    @staticmethod
+    def ready(cards):
+        return any(dot and button == '提交物品' for _, button, dot in cards)
+
+    def cards(self):
+        for n, card in enumerate(self.regions[self.region][self.at :]):
+            yield self.CARD + self.GAP * n, card
+
+    def screen(self):
+        img, words = np.zeros((720, 1280, 3), np.uint8), []
+        if self.popup:
+            words = [('获得物品', 640, 150), ('确认', 544, 586), ('使用消耗品', 740, 586)]
+        elif self.page == '主菜单':
+            words = [('UID', 100, 60), ('商店', 900, 300), ('声名', 150, 400)]
+            if any(map(self.ready, self.regions.values())):
+                mark(img, 184, 375)
+        elif self.page == '声名':
+            words = [('声名', 95, 19), ('惠赠', 900, 380), ('扬名', 900, 200)]
+            if self.ready(self.regions[self.region]):
+                mark(img, 940, 350)
+            for n, (region, cards) in enumerate(self.regions.items()):
+                words.append((region, 205 + 90 * n, 23))
+                if region != self.region and self.ready(cards):
+                    mark(img, 215 + 90 * n, 14)
+        else:
+            words = [('刷新', 1110, 590)]
+            mark(img, 1150, 572)
+            for x, (name, button, dot) in self.cards():
+                words += [(name, x, 200), (button, x, self.BUTTON)] if x < 1200 else []
+                if dot and x + 77 < 1200:
+                    mark(img, x + 77, self.BUTTON - 18)
+        img[-1, :4] = np.frombuffer(zlib.crc32(repr(words).encode()).to_bytes(4, 'little') * 3, np.uint8).reshape(4, 3)
+        return Screen(img, [{'t': t, 'x': x / 1280, 'y': y / 720} for t, x, y in words])
+
+    def click(self, x, y):
+        near = lambda a, b, dx=60, dy=16: abs(x - a) <= dx and abs(y - b) <= dy
+        back = near(24, 14, 8, 6)
+        if self.popup and near(544, 586):
+            self.popup = False
+        elif self.page == '主菜单' and near(150, 400, 20, 20):
+            self.page, self.entered = '声名', self.entered + 1
+        elif self.page == '声名' and back:
+            self.page = '主菜单'
+        elif self.page == '声名' and near(900, 370, 60, 40):
+            self.page, self.at = '惠赠', 0
+        elif self.page == '声名' and (hit := next((r for n, r in enumerate(self.regions) if near(205 + 90 * n, 23, 40)), None)):
+            self.region = hit
+        elif self.page == '惠赠' and back:
+            self.page = '声名'
+        elif self.page == '惠赠' and (card := next((c for at, c in self.cards() if near(at, self.BUTTON) and c[1] == '提交物品'), None)):
+            self.given.append((self.region, card[0]))
+            if not self.stubborn:
+                self.regions[self.region].remove(card)
+                self.at, self.popup = max(0, min(self.at, len(self.regions[self.region]) - 3)), True
+        else:
+            self.missed.append((self.page, x, y))
+
+    def scroll(self, dy):
+        if self.page == '惠赠':
+            self.at = max(0, min(self.at + (2 if dy < 0 else -2), len(self.regions[self.region]) - 3))
+
+
+def on_the_fake(nodes, prefixes):
+    """不等待，文字在假的画面上找。"""
+    more = {name: dict(FAST) for name in nodes if name.startswith(prefixes)}
+    for name in more:
+        if (nodes[name].get('recognition') or {}).get('type') == 'OCR':
+            more[name] |= reading(nodes[name])
+    return more
 
 
 class Hands(Counter):
@@ -208,6 +272,7 @@ class ClaimPipelineTest(unittest.TestCase):
             resource.register_custom_recognition('Words', Words(game))
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
+            self.game = game
             return tasker.post_task(entry, more).wait().succeeded
 
 
@@ -236,17 +301,10 @@ class ClaimEventsTest(ClaimPipelineTest):
 
 class ClaimCollectionsTest(ClaimPipelineTest):
     def claim(self, page):
-        nodes, more = check.load([])[0], {}
-        for name, node in nodes.items():
-            if name.startswith(('Claim', 'Popup')):
-                look = node.get('recognition') or {}
-                more[name] = dict(FAST)
-                if look.get('type') == 'OCR':
-                    want = {'custom_recognition': 'Words', 'custom_recognition_param': look['param']['expected']}
-                    more[name]['recognition'] = {'type': 'Custom', 'param': want | {'roi': look['param']['roi']}}
+        nodes = check.load([])[0]
+        more = on_the_fake(nodes, ('Claim', 'Popup'))
         more['PopupGotItems'] = FAST | NEVER
-        title = {'custom_recognition': 'Words', 'custom_recognition_param': ['魔之楔图鉴'], 'roi': [500, 78, 150, 36]}
-        more['ClaimWedgesPage'] |= {'recognition': {'type': 'Custom', 'param': title}}
+        more['ClaimWedgesPage'] |= reading({'recognition': {'param': {'expected': ['魔之楔图鉴'], 'roi': [500, 78, 150, 36]}}})
         more['ClaimGalleryPage']['next'] = nodes['ClaimGalleryPage']['next'][:-1] + ['ClaimWedgesPage']
         more['ClaimBackToMenu']['next'] = []
         return self.run_from('ClaimGalleryPage', page, more)
@@ -262,14 +320,7 @@ class ClaimCollectionsTest(ClaimPipelineTest):
 
 class ClaimMissedTest(ClaimPipelineTest):
     def claim(self, **opens):
-        nodes, more, said = check.load([])[0], {}, []
-        for name, node in nodes.items():
-            if name.startswith(('Claim', 'Popup', '__Claim')):
-                look = node.get('recognition') or {}
-                more[name] = dict(FAST)
-                if look.get('type') == 'OCR':
-                    want = {'custom_recognition': 'Words', 'custom_recognition_param': look['param']['expected']}
-                    more[name]['recognition'] = {'type': 'Custom', 'param': want | {'roi': look['param']['roi']}}
+        more, said = on_the_fake(check.load([])[0], ('Claim', 'Popup', '__Claim')), []
         for name in opens:
             more[name] |= {'enabled': True, 'timeout': 200}
         more['PopupGotItems'] = FAST | NEVER
@@ -290,6 +341,50 @@ class ClaimMissedTest(ClaimPipelineTest):
         for when in (1, 2):
             with self.subTest(when):
                 self.assertEqual(self.claim(ClaimTraining=1, ClaimForge=when), ['已检查所选界面，可领取的奖励均已领取'])
+
+
+class ClaimRenownTest(ClaimPipelineTest):
+    """提交惠赠会交出物品，默认开着。"""
+
+    def claim(self, page, picked=None):
+        """picked 是「范围」里勾选的，不写时用默认的。"""
+        nodes = check.load([])[0]
+        more = on_the_fake(nodes, ('Claim', 'Popup', '__Claim'))
+        with open(check.ASSETS / 'tasks' / 'Claim.json', encoding='utf-8') as f:
+            option = json.load(f)['option']['ClaimPages']
+        for case in option['cases']:
+            if case['name'] in (option['default_case'] if picked is None else picked):
+                for name, what in case['pipeline_override'].items():
+                    more[name] |= what
+        parts = nodes['PopupGotItems']['recognition']['param']['all_of']
+        words = [{'recognition': 'Custom', **reading({'recognition': {'param': part}})['recognition']['param']} for part in parts]
+        more['PopupGotItems']['recognition'] = {'type': 'And', 'param': {'all_of': words, 'box_index': 1}}
+        more['SceneAnyEnterMainMenu'] = FAST | {'action': {'type': 'Click', 'param': {'target': [24, 14]}}, 'next': []}
+        more['__ClaimFinish']['next'] = []
+        with patch.object(claim, 'say', lambda *_: None):
+            return self.run_from('ClaimMain', page, more)
+
+    def test_only_the_submit_buttons_are_clicked(self):
+        gift = lambda *names: [(name, '提交物品', True) for name in names]
+        first = [*gift('甲'), ('乙', '提交物品', False), ('丙', '追踪', True), *gift('丁', '戊', '己')]
+        page = Renown({'冰湖城': first, '净界岛': gift('庚'), '龙莎要塞': [('辛', '提交物品', False)]})
+        self.assertTrue(self.claim(page))
+        want = {'冰湖城': ['乙', '丙'], '净界岛': [], '龙莎要塞': ['辛']}
+        self.assertEqual({region: [c[0] for c in cards] for region, cards in page.regions.items()}, want)
+        self.assertEqual(sorted(page.given), sorted([('冰湖城', name) for name in '甲丁戊己'] + [('净界岛', '庚')]))
+        self.assertEqual((page.missed, self.game.keys, page.page, page.entered), ([], [], '主菜单', 1))
+
+    def test_nothing_is_given_without_the_option(self):
+        page = Renown({'冰湖城': [('甲', '提交物品', True)]})
+        self.assertTrue(self.claim(page, picked=['ClaimTraining', 'ClaimGuild']))
+        self.assertEqual((page.given, page.entered), ([], 0))
+
+    def test_a_button_that_never_answers_does_not_go_on_forever(self):
+        page = Renown({'冰湖城': [(name, '提交物品', True) for name in '甲乙丙丁戊']}, stubborn=True)
+        self.assertTrue(self.claim(page))
+        self.assertEqual((page.missed, page.page), ([], '主菜单'))
+        # 三个位置各点 8 次，滚动 6 次，每滚动一次重新数
+        self.assertLessEqual(len(page.given), 3 * 8 * 7)
 
 
 if __name__ == '__main__':

@@ -3,7 +3,6 @@ import json
 import os
 import sys
 import tempfile
-import time
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import patch
@@ -23,9 +22,9 @@ from src.device import anticheat  # noqa: E402
 from src.device.base import Screen  # noqa: E402
 from src.inventory import wedges as W  # noqa: E402
 from src.inventory.store import VERSION  # noqa: E402
-from tests.telling import Reports  # noqa: E402
+from tests.telling import Focus, Reports  # noqa: E402
 from tests.test_collection import Book, book, hall, item, wedge  # noqa: E402
-from tests.test_inventory_pipeline import Counter  # noqa: E402
+from tests.test_inventory_pipeline import QUICK, Counter  # noqa: E402
 from tests.test_ranks import Loadout, example, gem, held  # noqa: E402
 
 ESC = 27
@@ -42,7 +41,7 @@ class Hands(Counter):
     """把点击、滚动和 Esc 交给假的界面。"""
 
     def screencap(self):
-        self.shown = self.shop.screen()
+        self.shown = self.taken(self.shop.screen())
         return self.shown.img
 
     def click(self, x, y):
@@ -73,12 +72,13 @@ class Both:
 
 
 class CollectionPipelineTest(unittest.TestCase):
-    def run_task(self, entry, page, more=(), saved=None):
+    def run_task(self, entry, page, more=(), saved=None, clock=None):
+        """clock 默认按截了几张图来算。"""
         anticheat.tripped.clear()
         screen.look.key = None
         game, said = Hands(page), []
         ours = ('Wedge', 'Roster', 'Rank')
-        override = {n: {'post_delay': 0, 'rate_limit': 0, 'timeout': 9000} for n in check.load([])[0] if n.startswith(ours)}
+        override = {n: {**QUICK, 'timeout': 9000} for n in check.load([])[0] if n.startswith(ours)}
         for scene in ('InWedgeBook', 'InGallery', 'InLoadout'):
             override[scene] = {'recognition': {'type': 'DirectHit'}}
         for prefix in ours:
@@ -92,6 +92,7 @@ class CollectionPipelineTest(unittest.TestCase):
             patch.object(collect, 'enlarged', lambda *_: ''),
             patch.object(collect, 'say', lambda context, text: said.append(text)),
             patch.object(screen, 'say', lambda context, text, **_: said.append(text)),
+            patch.object(collect, 'FrameClock', lambda: screen.FrameClock(clock or game.time)),
         ):
             path = os.path.join(data, 'inventory', 'inventory.json')
             if saved:
@@ -101,6 +102,7 @@ class CollectionPipelineTest(unittest.TestCase):
             custom.register(resource, data)
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
+            tasker.add_context_sink(Focus(said))
             job = tasker.post_task(entry, override | dict(more)).wait()
             self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
             if os.path.exists(path):
@@ -122,7 +124,10 @@ class CollectionPipelineTest(unittest.TestCase):
         self.told.clear()
         self.assertTrue(self.run_task('RosterMain', hall()), self.said)
         self.assertEqual(self.told.parts[-1], [(3, 3, '类')])
-        self.assertTrue(all(done <= total for p in self.told.parts for done, total, _ in p))
+        # 角色 31 个，一行 9 个，一屏看不完
+        people = [p[1] for p in self.told.parts if p[0][0] == 0 and len(p) > 1]
+        self.assertEqual((people, {t for _, t, _ in people}), (sorted(people), {31}))
+        self.assertLess(people[0][0], people[-1][0])
         self.told.clear()
         page, items, _ = example()
         self.assertTrue(self.run_task('RankMain', page, saved={'wedges': {'read_at': 1, 'items': items}}), self.said)
@@ -133,11 +138,12 @@ class CollectionPipelineTest(unittest.TestCase):
     def test_a_menu_without_the_entry_ends_with_a_message(self):
         """主菜单打开了，但是里面找不到入口。"""
         blank = {'recognition': {'type': 'Custom', 'param': {'custom_recognition': 'Never'}}}
-        quick = {name: {'timeout': 1500} for name in check.load([])[0] if name.startswith('SceneAnyEnter')}
+        quick = {name: {**QUICK, 'timeout': 500} for name in check.load([])[0] if name.startswith(('SceneAnyEnter', '__'))}
         for entry, scene in (('WedgeListMain', 'InWedgeBook'), ('RosterMain', 'InGallery'), ('ForgeListMain', 'InForge')):
             menu = {'__SceneInMainMenu': {'recognition': {'type': 'DirectHit'}}, scene: blank}
             with self.subTest(entry):
                 self.assertFalse(self.run_task(entry, whole(book(3)), quick | menu))
+                self.assertIn('无法打开目标界面，任务已停止', ''.join(self.said))
 
     def test_all_wedges(self):
         page = whole(book(33))
@@ -150,22 +156,21 @@ class CollectionPipelineTest(unittest.TestCase):
     def test_a_frame_read_slowly_is_not_taken_for_a_dead_scroll(self):
         """刚滚动时截的画面还没有动，等读完已经过了很久。"""
         page = whole(book(60))
-        plain, scroll, landing, downs = page.screen, page.scroll, [], []
+        plain, scroll, landing, downs, now = page.screen, page.scroll, [], [], [0]
 
         def later(down):
-            landing.append((time.monotonic() + 0.4, down))
+            landing.append((now[0] + 0.4, down))
             downs.append(down)
 
         def shown():
-            while landing and landing[0][0] < time.monotonic():
+            while landing and landing[0][0] < now[0]:
                 scroll(landing.pop(0)[1])
             scr = plain()
-            if landing:
-                time.sleep(1.4)
+            now[0] += 1.4 if landing else 0.1
             return scr
 
         page.screen, page.scroll = shown, later
-        self.assertTrue(self.run_task('WedgeListMain', page), self.said)
+        self.assertTrue(self.run_task('WedgeListMain', page, clock=lambda: now[0]), self.said)
         self.assertEqual(len(self.saved['wedges']['items']), 75)
         self.assertEqual(downs.count(True), 2)
 
@@ -245,6 +250,13 @@ class CollectionPipelineTest(unittest.TestCase):
         self.assertFalse(self.run_task('RankMain', page, {'RankLoop': {'timeout': 2000}}, {'wedges': {'read_at': 1, 'items': items}}))
         self.assertIn('长时间没有进展', ''.join(self.said))
         self.assertEqual(self.ranks(), {k: v for k, v in right.items() if k[1] != '角色，雷属性'})
+
+    def test_dead_clicks_fail_the_rank_scan(self):
+        page, items, _ = example()
+        page.deaf = 9999
+        self.assertFalse(self.run_task('RankMain', page, saved={'wedges': {'read_at': 1, 'items': items}}))
+        self.assertIn('画面未发生变化。任务已停止', ''.join(self.said))
+        self.assertEqual(self.told.results, [])
 
     def test_ranks_need_a_list(self):
         page = example()[0]

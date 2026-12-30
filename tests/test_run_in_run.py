@@ -193,6 +193,14 @@ class TestResetPosition(unittest.TestCase):
             flow[page] = ([dict(i, t='设置Q') if i['t'] == '设置' else i for i in flow[page][0]], flow[page][1])
         self.assertTrue(self.control(MenuGame('run', flow)).reset_position())
 
+    def test_a_menu_whose_settings_button_cannot_be_read_is_left_alone(self):
+        flow = reset_flow()
+        flow['menu'] = ([MENU[0], MENU[2]], {})
+        game = MenuGame('run', flow)
+        with self.assertRaisesRegex(M.MissionStuck, '「设置」'):
+            self.control(game).reset_position()
+        self.assertEqual(game.taps, [])
+
     def test_a_settings_page_without_the_reset_button_is_stuck(self):
         flow = reset_flow()
         flow['other'] = (OTHER_TAB[:3], {})

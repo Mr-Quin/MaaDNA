@@ -38,27 +38,33 @@ class SpawnWalker(FakeWalker):
     def __init__(self, x, y):
         super().__init__([(x, 40)])
         self.last_y = y
-        self.walked = False
+        self.walked = []
 
     def wait_for_marker(self, timeout):
         return self.find(None)
 
-    def run(self, *args, **kwargs):
-        self.walked = True
+    def run(self, seen, arrive):
+        self.walked.append((seen, arrive))
 
 
 class TestKnownMaps(unittest.TestCase):
     def begin(self, x, y):
-        kit = FakeKit({approach.PROMPT_BOX: [approach.PROMPT], X.QUICK_SOLVE_BOX: [X.QUICK_SOLVE, ''], X.SOLVED_BOX: ['']})
+        shown = {approach.PROMPT_BOX: [approach.PROMPT], X.QUICK_SOLVE_BOX: ['', X.QUICK_SOLVE, X.QUICK_SOLVE, ''], X.SOLVED_BOX: ['']}
+        kit = FakeKit(shown)
         explore = X.Exploration(kit)
         walker = SpawnWalker(x, y)
         explore.walker = lambda: walker
         return kit, walker, explore.begin()
 
+    def assert_followed_at_once(self, kit, walker, x):
+        # 从开局看到的标记走过去，离装置 5 米时停下；没有先直走，只按了交互和快速破解
+        self.assertEqual(walker.walked, [((x, 40), 5)])
+        self.assertEqual(kit.dev.keys, ['g', 'f'])
+
     def test_the_ground_map_follows_the_marker(self):
         kit, walker, ok = self.begin(-0.07, 0.306)
         self.assertTrue(ok)
-        self.assertTrue(walker.walked)
+        self.assert_followed_at_once(kit, walker, -0.07)
 
     def test_the_platform_map_goes_straight_off_the_ledge_first(self):
         order = []
@@ -76,7 +82,8 @@ class TestKnownMaps(unittest.TestCase):
 
     def test_an_unknown_spawn_follows_the_marker(self):
         kit, walker, ok = self.begin(0.3, 0.45)
-        self.assertTrue(walker.walked)
+        self.assertTrue(ok)
+        self.assert_followed_at_once(kit, walker, 0.3)
 
 
 class TestOperate(unittest.TestCase):

@@ -142,6 +142,14 @@ class PursuitTest(unittest.TestCase):
         job.stocked(bought('烈焰孤沙', 0, 0))
         self.assertEqual((job.step(), job.short, job.blocked()), ('finish', True, [('裂魂', '密函商店中没有找到这种密函')]))
 
+    def test_a_purchase_that_was_not_completed_is_not_a_lack_of_clues(self):
+        job = P.Pursuit([aim('裂魂')], named=True, real=True)
+        job.forged(smith())
+        job.step()
+        job.stocked(bought('裂魂', 0, 0, unsure=True))
+        self.assertEqual((job.step(), job.short), ('finish', False))
+        self.assertEqual(job.blocked(), [('裂魂', '密函的持有数未能读取，或未能完成购买')])
+
     def test_the_search_stops_after_several_that_are_not_sold(self):
         names = '裂魂', '烈焰孤沙', '薄暮契约', '三角缪斯'
         job = P.Pursuit([aim(n) for n in names], real=True)
@@ -163,7 +171,8 @@ class PursuitTest(unittest.TestCase):
         self.assertEqual(job.step(), 'play')
 
     def test_letters_of_the_others_are_used_when_the_clues_run_out(self):
-        others = aim('烈焰孤沙', letters=0), aim('薄暮契约', letters=10)
+        # 没有读到有几张的，不去试
+        others = aim('烈焰孤沙', letters=0), aim('三角缪斯'), aim('薄暮契约', letters=10)
         for real in (True, False):
             job = P.Pursuit([aim('裂魂'), *others], real=real)
             job.forged(smith(row('裂魂', plans=0), *(row(t.name, plans=0, parts=(0,)) for t in others)))
@@ -286,6 +295,18 @@ class ScreensTest(unittest.TestCase):
                 self.assertEqual(job.grown, expected)
                 self.assertEqual(page.log, [] if rehearse else expected)
 
+    def test_new_characters_and_sources_share_the_limit(self):
+        new = lambda name: people.Person(name, 30, owned=False)
+        for group, most, expected in (
+            (lambda: [new('苏乙'), new('卡嘉')], 1, [('苏乙', 'recall')]),
+            (lambda: [new('苏乙'), people.Person('玛尔洁', 65, 1)], 2, [('苏乙', 'recall'), ('玛尔洁', 2)]),
+        ):
+            for rehearse in (True, False):
+                page, job = people.Loadout(*group()), U.Unlock(rehearse=rehearse, most=most)
+                self.assertEqual(people.go(page, job)[0], 'finish', job.problem)
+                self.assertEqual([name for name, _ in job.recalled + job.grown], [name for name, _ in expected])
+                self.assertEqual(page.log, [] if rehearse else expected)
+
     def test_the_letters_held_after_buying(self):
         shop = shops.Shop({L.WEAPONS: [['裂魂', None, 3, False], ['烈焰孤沙', None, 12, False]]}, 999)
         job = P.Pursuit([aim('裂魂'), aim('烈焰孤沙')], named=True, real=True)
@@ -297,6 +318,20 @@ class ScreensTest(unittest.TestCase):
             job.stocked(errand)
             self.assertEqual((job.target.name, job.held, job.spent), (name, now, spent))
             job.drop('')
+
+    def test_the_limit_and_the_reserve_hold_for_all_purchases_together(self):
+        for clues, reserve, paid in ((100, 0, [('裂魂', 7), ('烈焰孤沙', 3)]), (999, 950, [('裂魂', 5)])):
+            shop = shops.Shop({L.WEAPONS: [['裂魂', None, 3, False], ['烈焰孤沙', None, 0, False]]}, 1000)
+            job = P.Pursuit([aim('裂魂'), aim('烈焰孤沙')], named=True, real=True, clues=clues, reserve=reserve)
+            job.forged(smith())
+            for _ in range(2):
+                self.assertEqual(job.step(), 'buy')
+                errand = Errand([L.WEAPONS], job.order(), [job.target.letter], rehearse=False)
+                self.assertEqual(shops.go(shop, errand), 'finish', errand.problem)
+                job.stocked(errand)
+                if job.target:
+                    job.drop('')
+            self.assertEqual(shop.paid, paid)
 
 
 if __name__ == '__main__':

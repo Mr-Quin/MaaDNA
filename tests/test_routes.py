@@ -2,6 +2,8 @@
 import shutil
 import tempfile
 import unittest
+from types import SimpleNamespace as NS
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -12,26 +14,32 @@ from src.walk import routes as R
 
 
 class FakeDevice(Device):
+    """actions 是做过的动作，times 是各自在第几秒做的。"""
+
     def __init__(self):
-        self.actions = []
+        self.now, self.actions, self.times = 0.0, [], []
+
+    def act(self, *action):
+        self.actions.append(action)
+        self.times.append(round(self.now, 3))
 
     def frame(self):
         return None
 
     def sleep(self, seconds):
-        pass
+        self.now += seconds
 
     def key_down(self, name):
-        self.actions.append(('down', name))
+        self.act('down', name)
 
     def key_up(self, name):
-        self.actions.append(('up', name))
+        self.act('up', name)
 
     def key(self, name, hold=None):
-        self.actions.append(('key', name))
+        self.act('key', name)
 
     def turn(self, dx, dy):
-        self.actions.append(('turn', dx, dy))
+        self.act('turn', dx, dy)
 
 
 class ScriptedWalk(MW.MarkerWalk):
@@ -51,9 +59,15 @@ class ScriptedWalk(MW.MarkerWalk):
         return self.seen.pop(0) if len(self.seen) > 1 else self.seen[0]
 
 
-class OcrlessDevice(FakeDevice):
+class LabelDevice(FakeDevice):
+    """图里有白字时读成 text。"""
+
+    def __init__(self, text=''):
+        super().__init__()
+        self.text = text
+
     def ocr(self, img, threshold=0.5):
-        return []
+        return [{'t': self.text, 'x': 0.5, 'y': 0.5}] if self.text and img.min(axis=2).max() == 255 else []
 
 
 class TestFindMarker(unittest.TestCase):
@@ -65,15 +79,27 @@ class TestFindMarker(unittest.TestCase):
         h, w = t.shape[:2]
         cx, cy = int(x * 2560), int(y * 1440)
         frame[cy - h // 2 : cy - h // 2 + h, cx - w // 2 : cx - w // 2 + w] = t
+        # 距离写在标记正下方
+        frame[cy + 30 : cy + 50, cx - 30 : cx + 30] = 255
         return frame
 
+    def find(self, x, y, text=''):
+        walker = MW.MarkerWalk(LabelDevice(text), 'lshift')
+        return walker.find(self.frame_with_marker(x, y)), walker.last_y
+
     def test_a_marker_at_the_far_left_is_still_seen(self):
-        seen = MW.MarkerWalk(OcrlessDevice(), 'lshift').find(self.frame_with_marker(0.1, 0.53))
-        self.assertIsNotNone(seen)
-        self.assertAlmostEqual(seen[0], -0.8, delta=0.02)
+        (x, metres), y = self.find(0.1, 0.53)
+        self.assertIsNone(metres)
+        self.assertAlmostEqual(x, -0.8, delta=0.004)
+        self.assertAlmostEqual(y, 0.53, delta=0.004)
+
+    def test_the_distance_is_read_below_the_marker(self):
+        self.assertEqual(self.find(0.6, 0.4, '51米')[0][1], 51)
+        # 旁边的数字一起读了进来
+        self.assertIsNone(self.find(0.6, 0.4, '16127米')[0][1])
 
     def test_the_diamond_in_the_task_list_is_not_a_marker(self):
-        self.assertIsNone(MW.MarkerWalk(OcrlessDevice(), 'lshift').find(self.frame_with_marker(0.03, 0.31)))
+        self.assertIsNone(self.find(0.03, 0.31)[0])
 
 
 class TestMarkerWalk(unittest.TestCase):
@@ -179,48 +205,61 @@ class TestRoutes(unittest.TestCase):
         route = R.RouteLibrary(shipped_dir=None, learned_dir=self.folder).find(self.room, (0.34, 0.25))
         self.assertTrue(route.walk_only)
 
+    def test_routes_that_come_with_the_program_are_never_rewritten(self):
+        R.RouteLibrary(shipped_dir=None, learned_dir=self.folder).save(self.room, (0.34, 0.25), [], 'defence_14', name='room')
+        lib = R.RouteLibrary(shipped_dir=self.folder, learned_dir=None)
+        lib.replay_failed(lib.routes[0])
+        lib.remember_map(lib.routes[0], 'defence_01')
+        route = R.RouteLibrary(shipped_dir=self.folder, learned_dir=None).routes[0]
+        self.assertEqual((route.walk_only, route.maps), (False, {'defence_14'}))
+
     def test_a_route_still_matches_at_another_resolution(self):
         lib = R.RouteLibrary(shipped_dir=None, learned_dir=self.folder)
         lib.save(self.room, (0.34, 0.25), [], name='room')
         self.assertIsNotNone(lib.find(cv2.resize(self.room, (1600, 900)), (0.34, 0.25)))
 
-    def test_play_follows_the_timeline_and_releases_held_keys(self):
+    def play(self, steps):
         lib = R.RouteLibrary(shipped_dir=None, learned_dir=self.folder)
-        lib.save(
-            self.room,
-            (0, 0),
+        lib.save(self.room, (0, 0), steps, name='room')
+        dev = FakeDevice()
+        with patch('src.walk.routes.time', NS(time=lambda: 1000 + dev.now)):
+            R.play(dev, lib.routes[-1], 'lshift')
+        return list(zip(dev.times, dev.actions))
+
+    def test_play_follows_the_timeline_and_releases_held_keys(self):
+        played = self.play(
             [
                 {'t': 0, 'down': 'w'},
                 {'t': 0.1, 'turn': [10, -2]},
                 {'t': 0.2, 'down': 'shift_l'},
                 {'t': 0.3, 'down': 'f'},
                 {'t': 0.4, 'up': 'f'},
-            ],
-            name='room',
+            ]
         )
-        task = FakeDevice()
-        R.play(task, lib.routes[-1], 'lshift')
         self.assertEqual(
-            task.actions, [('down', 'w'), ('turn', 10, -2), ('down', 'lshift'), ('down', 'f'), ('up', 'f'), ('up', 'lshift'), ('up', 'w')]
+            played,
+            [
+                (0, ('down', 'w')),
+                (0.1, ('turn', 10, -2)),
+                (0.2, ('down', 'lshift')),
+                (0.3, ('down', 'f')),
+                (0.4, ('up', 'f')),
+                (0.4, ('up', 'lshift')),
+                (0.4, ('up', 'w')),
+            ],
         )
 
     def test_play_never_holds_dodge_without_a_direction(self):
-        lib = R.RouteLibrary(shipped_dir=None, learned_dir=self.folder)
-        lib.save(
-            self.room,
-            (0, 0),
+        played = self.play(
             [
                 {'t': 0, 'down': 'shift_l'},
                 {'t': 0, 'down': 'w'},
                 {'t': 0.1, 'down': 'shift_l'},
                 {'t': 0.2, 'up': 'w'},
                 {'t': 0.3, 'up': 'shift_l'},
-            ],
-            name='room',
+            ]
         )
-        task = FakeDevice()
-        R.play(task, lib.routes[-1], 'lshift')
-        self.assertEqual(task.actions, [('down', 'w'), ('down', 'lshift'), ('up', 'lshift'), ('up', 'w')])
+        self.assertEqual(played, [(0, ('down', 'w')), (0.1, ('down', 'lshift')), (0.2, ('up', 'lshift')), (0.2, ('up', 'w'))])
 
     def test_the_shipped_grapple_route_loads(self):
         lib = R.RouteLibrary(learned_dir=None)

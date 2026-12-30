@@ -95,6 +95,7 @@ class GameWindowTest(unittest.TestCase):
 
     def test_every_step_that_uses_the_game_fails_with_the_size(self):
         why = '游戏窗口的宽高比不是 16:9（当前为 1920×1200）。请在游戏设置中选择 16:9 的分辨率（如 1280×720），使用窗口模式时不要最大化窗口，然后重新运行任务'
+        self.assertEqual(ENTRIES & window.NO_GAME, {'LiftStopMain', 'TestNoticeMain', 'AdviceMain'})
         for entry in sorted(ENTRIES - window.NO_GAME):
             with self.subTest(entry):
                 game = Game((1920, 1200))
@@ -113,9 +114,12 @@ class GameWindowTest(unittest.TestCase):
     def test_a_closed_window_is_the_reason(self):
         # 前一个有自己的失败说明，后一个没有
         for entry, waits in (('ClaimMain', 'SceneAnyEnterMainMenu'), ('FishingMain', 'FishingBegin')):
-            with self.subTest(entry):
+            with self.subTest(entry), patch.object(steps.record, 'said', wraps=steps.record.said) as said:
                 found = self.run_task(entry, Game((1280, 720), left=3), **{waits: {'timeout': 500}})
                 self.assertEqual(found, (FAILED, '游戏窗口已关闭'))
+                texts = [c.args[0] for c in said.call_args_list]
+                # 里外几层节点依次失败，不能一层说一遍
+                self.assertNotIn(('游戏窗口已关闭', '游戏窗口已关闭'), list(zip(texts, texts[1:])))
 
 
 if __name__ == '__main__':

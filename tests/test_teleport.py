@@ -1,4 +1,5 @@
 # 传送：读地图的函数、每一步的决定，和真正的 MaaFramework 跑的流水线。地图是假的
+import itertools
 import json
 import os
 import sys
@@ -341,6 +342,52 @@ class TripTest(unittest.TestCase):
         game = Atlas(area='冰湖城东区')
         with patch.object(game, 'zoom', lambda: None):
             self.assertTrue(go(game, '冰湖城东区', '甲镇').problem)
+
+    def test_frames_that_cannot_be_read_are_waited_out(self):
+        game, frames = Atlas(), itertools.count()
+        full, blank = game.screen, Screen(np.zeros((720, 1280, 3), np.uint8), [])
+        game.screen = lambda: blank if next(frames) % 4 < 2 else full()
+        go(game, '冰湖城东区', '丁港')
+        self.assertEqual(game.gone, '丁港')
+
+    def test_a_map_whose_name_is_unreadable_ends(self):
+        game = Atlas(area='冰湖城东区')
+        full = game.screen
+        # 右下角的区域名称一直读不出来
+        game.screen = lambda: (lambda scr: Screen(scr.img, [i for i in scr.items if i['x'] != 0.934]))(full())
+        trip = go(game, '冰湖城东区', '丁港')
+        self.assertIsNone(game.gone)
+        self.assertTrue(trip.problem)
+
+
+class StepTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 10
+        self.trip = T.Trip('冰湖城东区', '丁港', now=lambda: self.now)
+
+    def test_the_old_screen_right_after_a_click_is_not_acted_on(self):
+        page = T.Page('marker')
+        self.trip.take('look', page)
+        self.now += 0.4
+        self.assertIsNone(self.trip.step(page))
+        self.now += 0.2
+        self.assertEqual(self.trip.step(page)[0], 'back')
+
+    def test_a_description_that_is_still_coming_in_is_waited_for(self):
+        self.trip.at = self.now - 1
+        self.assertIsNone(self.trip.step(T.Page('panel', ready=True)))
+        self.assertIsNone(self.trip.step(T.Page('panel', name='丁港')))
+        self.assertEqual(self.trip.step(T.Page('panel', name='丁港', ready=True))[0], 'go')
+
+    def test_a_description_without_the_button_ends(self):
+        self.trip.at = self.now - 4
+        self.assertEqual(self.trip.step(T.Page('panel', name='丁港'))[0], 'stop')
+        self.assertIn('没有「传送」', self.trip.problem)
+
+    def test_a_list_without_the_region_ends(self):
+        self.trip.at = self.now - 4
+        self.assertEqual(self.trip.step(T.Page('list', rows=(('其他地方', 0.81, 0.2),)))[0], 'stop')
+        self.assertIn('区域列表中没有「冰湖城周边」', self.trip.problem)
 
 
 class Hands(Counter):

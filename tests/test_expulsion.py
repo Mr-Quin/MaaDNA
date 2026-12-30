@@ -1,8 +1,11 @@
 # 驱离类关卡：开局先复位角色；按进度算超时，进度在涨就一直打，不动才放弃
 import unittest
 
+import numpy as np
+
 from src.run import expulsion as E
-from tests.support.kit import FakeKit, Mission
+from src.run.kit import Kit
+from tests.support.kit import Dev, FakeKit, Mission, Skills
 
 
 class TestTakingPosition(unittest.TestCase):
@@ -61,6 +64,23 @@ class TestExpulsionTimeout(unittest.TestCase):
                 behaviour.next_round()
             self.assertTrue(behaviour.tick(), self.now[0] - 1000)
         self.assertFalse(kit.mission.gave_up)
+
+    def test_the_count_is_read_from_its_line_in_the_task_list(self):
+        class Hud(Dev):
+            # 只有任务栏里进度那一行是白的
+            def frame(self):
+                img = np.zeros((900, 1600, 3), np.uint8)
+                img[288:342, :320] = 255
+                return img
+
+            def ocr(self, img, threshold=None):
+                return [{'t': f'已驱逐敌人：{self.now // 20:.0f}/40', 'x': 0.5, 'y': 0.5}] if img.size and img.min() == 255 else []
+
+        dev = Hud()
+        behaviour = E.Expulsion(Kit(dev, Mission(), Skills(), {}, {'超时时间': 60}, lambda: dev.now))
+        for _ in range(60):
+            dev.sleep(5)
+            self.assertTrue(behaviour.tick(), dev.now)
 
     def test_skills_fire_every_tick(self):
         kit, _ = self.play(['已驱逐敌人：1/40'], 20)

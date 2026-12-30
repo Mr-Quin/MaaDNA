@@ -1,7 +1,8 @@
-# 记下任务报告的进度和结果
+# 记下任务告诉用户的话、进度和结果
 from unittest.mock import patch
 
 from custom import message
+from maa.context import ContextEventSink
 
 
 class Reports:
@@ -26,3 +27,15 @@ class Reports:
         for kept in (self.results, self.parts, self.until):
             kept.clear()
         return results
+
+
+class Focus(ContextEventSink):
+    """节点自己写给用户的话。"""
+
+    def __init__(self, said):
+        super().__init__()
+        self.said = said
+
+    def on_raw_notification(self, context, msg, details):
+        if isinstance(told := (details.get('focus') or {}).get(msg), str):
+            self.said.append(told)

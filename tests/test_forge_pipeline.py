@@ -7,6 +7,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+import numpy as np
 from maa.resource import Resource
 from maa.tasker import Tasker
 
@@ -15,8 +16,8 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 
 import check  # noqa: E402
 import custom  # noqa: E402
+from custom import collect, screen  # noqa: E402
 from custom import forge as desk  # noqa: E402
-from custom import screen  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
@@ -78,6 +79,7 @@ class ForgePipelineTest(unittest.TestCase):
         self.assertEqual((told.parts[0], told.parts[-1]), ([(0, 2, '类')], [(2, 2, '类')]))
         self.assertEqual(len(self.saved['weapon_recipes']['items']), len(weapons()))
         self.assertEqual(len(self.saved['material_recipes']['items']), len(materials()))
+        self.assertEqual(self.said[:2], ['武器配方 18 个，可铸造 11 个', '材料配方 8 个，可铸造 6 个'])
         text = '\n'.join(self.said)
         self.assertIn('可以铸造的未拥有武器', text)
         self.assertIn('最多可铸造其中 1 把（高级武器部件持有 2 个，每把需要 2 个）', text)
@@ -88,6 +90,25 @@ class ForgePipelineTest(unittest.TestCase):
         self.assertFalse(self.run_task(Forge({F.WEAPONS: weapons(), F.MATERIALS: materials()}, jump=0)))
         self.assertEqual(self.saved, {})
         self.assertIn('未能滚动', ''.join(self.said))
+
+
+class CropTest(unittest.TestCase):
+    def test_a_number_is_read_again_only_when_its_place_changes(self):
+        """放大识别很慢，所以没有变的小块不再读。变了的要读新的，不能用别处的。"""
+        read, image = [], np.zeros((720, 1280, 3), np.uint8)
+        left, right = (0.1, 0.1, 0.2, 0.2), (0.6, 0.1, 0.7, 0.2)
+        image[72:144, 128:256], image[72:144, 768:896] = 50, 200
+
+        def line(crop, threshold):
+            read.append(f'{crop.mean():.0f}')
+            return read[-1]
+
+        desk.bench.start(None)
+        with patch.object(collect, 'Reader', lambda context: NS(line=line)):
+            self.assertEqual([desk.enlarged(None, image, r) for r in (left, right, left, right)], ['50', '200', '50', '200'])
+            self.assertEqual(read, ['50', '200'])
+            image[72:144, 128:256] = 90
+            self.assertEqual([desk.enlarged(None, image, r) for r in (left, right)], ['90', '200'])
 
 
 if __name__ == '__main__':

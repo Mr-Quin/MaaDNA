@@ -10,6 +10,8 @@ ActionMappings=(ActionName="Avoid",bShift=False,bCtrl=False,bAlt=False,bCmd=Fals
 ActionMappings=(ActionName="Skill1",bShift=False,bCtrl=False,bAlt=False,bCmd=False,Key=One)
 ActionMappings=(ActionName="Skill2",bShift=False,bCtrl=False,bAlt=False,bCmd=False,Key=Gamepad_RightShoulder)
 ActionMappings=(ActionName="Skill2",bShift=False,bCtrl=False,bAlt=False,bCmd=False,Key=X)
+ActionMappings=(ActionName="Skill3",bShift=False,bCtrl=False,bAlt=False,bCmd=False,Key=LeftAlt)
+ActionMappings=(ActionName="Interactive",bShift=False,bCtrl=False,bAlt=False,bCmd=False,Key=G)
 """
 
 
@@ -24,11 +26,15 @@ class TestBindings(unittest.TestCase):
                     f.write(ini)
             return K.keys_from_game(exe)
 
-    def test_changed_keys_are_read_and_the_rest_keep_the_default(self):
-        self.assertEqual(self.keys(INI), {**K.DEFAULT_KEYS, 'combat': '1', 'ultimate': 'x', 'dodge': 'rshift'})
+    def test_changed_keys_are_read(self):
+        self.assertEqual(self.keys(INI), {'combat': '1', 'ultimate': 'x', 'geniemon': 'lalt', 'dodge': 'rshift', 'interact': 'g'})
 
-    def test_a_game_with_no_changes_has_no_file(self):
-        self.assertEqual(self.keys(None), K.DEFAULT_KEYS)
+    def test_unchanged_keys_keep_the_default(self):
+        default = {'combat': 'e', 'ultimate': 'q', 'geniemon': 'z', 'dodge': 'lshift', 'interact': 'f'}
+        # 没改过任何按键的游戏没有这个文件
+        self.assertEqual(self.keys(None), default)
+        only_dodge = ''.join(line for line in INI.splitlines(True) if 'Skill' not in line and 'Interactive' not in line)
+        self.assertEqual(self.keys(only_dodge), {**default, 'dodge': 'rshift'})
 
 
 if __name__ == '__main__':

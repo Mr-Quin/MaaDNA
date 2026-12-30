@@ -242,8 +242,16 @@ class PlayTest(unittest.TestCase):
 
     def test_theatre_never_interacts_without_the_prompt(self):
         dev = Game(red=((0, False),))
-        self.assertFalse(make(Theatre, dev)[0].play())
+        with patch.object(MarkerWalk, 'find', lambda walker, frame: None):
+            self.assertFalse(make(Theatre, dev)[0].play())
         self.assertEqual(set(dev.keys_pressed()), {'w'})
+
+    def test_theatre_gives_up_when_the_device_starts_no_fight(self):
+        dev = Game(red=((0, False),), texts=PROMPTED)
+        run, skills = make(Theatre, dev)
+        self.assertFalse(run.play())
+        self.assertEqual((set(dev.keys_pressed()), skills.at), ({'g'}, []))
+        self.assertLess(dev.now, 15)
 
     def test_theatre_fights_on_when_the_trial_is_already_running(self):
         dev = Game(labels=((0, ()), (12, ('theatre_win',))))
@@ -325,6 +333,12 @@ class SwitchTest(unittest.TestCase):
         self.assertGreater(dev.events[0][2], 14 + theatre.SWITCH_SETTLE)
         self.assertFalse([t for t in skills.at if 11.5 < t < dev.events[0][2]])
         self.assertGreater(max(skills.at), 25)
+
+    def test_a_slow_reset_does_not_count_as_time_without_a_fight(self):
+        # 复位花了半分多钟，回来时菱形正好闪灭
+        slow = lambda menu: menu.dev.sleep(32) or True
+        dev, _ = self.play(reset=slow, red=((0, True), (10, False), (14, True), (45, False), (49, True)), won=55)
+        self.assertGreater(dev.now, 54)
 
     def test_forward_walks_the_given_time_or_not_at_all(self):
         self.assertEqual(self.play(after_trial=FORWARD, forward=3)[0].keys_pressed(), ['w'])

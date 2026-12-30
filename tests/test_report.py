@@ -98,6 +98,10 @@ class RosterTest(unittest.TestCase):
         self.assertEqual(found[0], ({'owned', 'unread'}, ['甲乙', '已拥有', f'{UNREAD} / 6', '未列出']))
         self.assertEqual(found[1], ({'lack'}, ['丙丁', '未拥有', '无', '3']))
 
+    def test_a_character_whose_name_was_not_read_is_marked(self):
+        roster = section([{'kind': '角色', 'name': None, 'owned': True, 'level': 3}])
+        self.assertEqual(rows(page({'roster': roster}, NOW), 'people')[0][0], {'owned', 'unread', 'growing'})
+
     def test_weapon_copies_come_from_the_recipes(self):
         text = page({'roster': self.roster, 'weapon_recipes': section([recipe('长夜之刀', owned=3)])}, NOW)
         found = rows(text, 'weapons')
@@ -165,6 +169,14 @@ class RosterTest(unittest.TestCase):
         self.assertIn('角色1 / 2未拥有 1，未读出 1', text)
         self.assertIn(f'近战武器{UNREAD} / 3', text)
 
+    def test_overview_of_recipes_and_clues(self):
+        weapons = [recipe('甲'), recipe('乙', ready=False), recipe('丙', ready=None)]
+        data = {'weapon_recipes': section(weapons), 'clues': {'read_at': NOW, 'at_least': 340}}
+        text = shown(page(data, NOW).split('class="overview"')[1].split('</section>')[0])
+        self.assertIn('武器铸造1 / 3可铸造', text)
+        self.assertIn('密函线索至少 340', text)
+        self.assertNotIn('材料铸造0', text)
+
 
 class ForgeTest(unittest.TestCase):
     ore = {'have': 2, 'need': 10, 'name': '银石', 'from': ['旧矿采集']}
@@ -198,6 +210,16 @@ class ForgeTest(unittest.TestCase):
     def test_an_unread_count_is_not_zero(self):
         ((states, cells),) = self.materials(recipe('铜石', owned=None))
         self.assertEqual((states, cells[1]), ({'unread'}, UNREAD))
+
+    def test_a_material_never_counted(self):
+        weapons = section([recipe('甲', costs=[{**self.ore, 'have': None}], ready=None)])
+        ((states, cells),) = rows(page({'weapon_recipes': weapons}, NOW), 'materials')
+        self.assertEqual((states, cells[:3]), ({'unread'}, ['银石', UNREAD, UNREAD]))
+
+    def test_a_recipe_in_production_is_neither_ready_nor_short(self):
+        data = {'weapon_recipes': section([{**recipe('甲', ready=None), 'making': True}])}
+        ((states, cells),) = rows(page(data, NOW), 'recipes')
+        self.assertEqual((states, cells[4]), ({'lack'}, '正在铸造或待领取'))
 
     def test_the_newest_count_of_a_material_wins(self):
         for age, held in ((1, '2'), (999, '4')):
