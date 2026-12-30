@@ -39,12 +39,12 @@ You can then use the 日常 or 刷密函 presets, or add your own steps. Before 
 
 ## Updating
 
-Do not extract a new version over the old one: leftover files can stop every task with 「资源加载失败」 (failed to load resources).
+Do not skip the delete step: files left over from the old version can stop every task with 「资源加载失败」 (failed to load resources).
 
 1. Quit MaaDNA, including its tray icon.
 2. Download the new ZIP from GitHub Releases.
-3. In the app folder (the one containing `MaaDNA.exe`), keep `config`, `inventory`, `traces`, `recordings` and `debug`, and delete everything else. Those five folders hold your settings, lists, run history, recordings and logs, and the ZIP does not include them.
-4. Extract the new ZIP into that folder.
+3. In the app folder (the one containing `MaaDNA.exe`), delete only the `agent`, `maafw`, `python`, `resource`, `src` and `tasks` folders. Keep the other folders: they hold your settings, lists, run history and other personal data, which the ZIP does not include.
+4. Extract the new ZIP into that folder, replacing files with the same name.
 
 ## Documentation
 
