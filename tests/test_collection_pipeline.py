@@ -215,6 +215,12 @@ class CollectionPipelineTest(unittest.TestCase):
         self.assertEqual(list(self.saved['wedges']['totals']), ['角色'])
         self.assertIn('近战武器分类：列表未能滚动', ''.join(self.said))
 
+    def test_a_gallery_that_does_not_scroll_ends_with_a_message(self):
+        page = hall()
+        page.scroll = lambda down: None
+        self.assertFalse(self.run_task('RosterMain', page))
+        self.assertIn('角色：列表未能滚动', ''.join(self.said))
+
     def test_an_anti_cheat_message_stops_the_scan(self):
         page = whole(book(33))
         plain = page.screen

@@ -254,6 +254,8 @@ def check_interface(nodes, problems):
                 problems.append(f'任务 {task["name"]} 的入口 {task["entry"]} 不存在')
             elif nodes[task['entry']]['desc'] != task['label']:
                 problems.append(f'入口 {task["entry"]} 的 desc 要和任务名「{task["label"]}」一样，运行记录用它命名')
+            if nodes.get(task['entry']) and not {'action', 'next'} & set(nodes[task['entry']]):
+                problems.append(f'任务 {task["name"]} 的入口 {task["entry"]} 什么都不做，却会显示已完成')
         for preset in f.get('preset', []):
             problems += [f'预设 {preset["name"]} 引用了不存在的任务 {t["name"]}' for t in preset['task'] if t['name'] not in tasks]
         problems += [

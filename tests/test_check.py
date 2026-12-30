@@ -279,8 +279,11 @@ class GivingTest(unittest.TestCase):
 class InterfaceTest(unittest.TestCase):
     """assets/tasks、jobs.ts 和界面代码互相对得上。"""
 
-    def problems(self, file='', edit=None):
-        """用 edit 改动一个文件的内容以后报告的问题。"""
+    def problems(self, file='', edit=None, without=None):
+        """用 edit 改动一个文件的内容，或者去掉一个节点的动作以后报告的问题。"""
+        nodes = check.load([])[0]
+        if without:
+            del nodes[without]['action']
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             shutil.copytree(check.ASSETS / 'tasks', root / 'assets' / 'tasks')
@@ -292,7 +295,7 @@ class InterfaceTest(unittest.TestCase):
                 (root / file).write_text(edit(text), 'utf-8')
             found = []
             with patch.object(check, 'ASSETS', root / 'assets'), patch.object(check, 'JOBS', root / 'mxu' / 'ui' / 'jobs.ts'):
-                check.check_interface(check.load([])[0], found)
+                check.check_interface(nodes, found)
             return found
 
     def test_the_project_has_no_problems(self):
@@ -300,6 +303,9 @@ class InterfaceTest(unittest.TestCase):
         nodes, where = check.load(found)
         check.check_nodes(nodes, where, found)
         self.assertEqual(found + self.problems(), [])
+
+    def test_a_task_that_does_nothing_is_found(self):
+        self.assertIn('入口 TestNoticeMain 什么都不做', ''.join(self.problems(without='TestNoticeMain')))
 
     def test_a_task_that_cannot_simply_be_aborted_must_say_so(self):
         jobs = 'mxu/ui/jobs.ts'
