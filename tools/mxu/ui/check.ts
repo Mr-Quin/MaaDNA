@@ -26,7 +26,8 @@ export function checkOf(
   if (!tools || !step) return {};
   if (tools.isRunning) {
     const { steps, at } = progressOf(tools, run);
-    return { running: steps[at]?.id === step.id };
+    // 刚开始的几秒还不知道运行的是哪一个工具
+    return { running: !steps.length || steps[at]?.id === step.id };
   }
   if (failed?.id === tools.id) return { problem: `未能开始检查：${failed.text}` };
   const state = stateOf(step, record);

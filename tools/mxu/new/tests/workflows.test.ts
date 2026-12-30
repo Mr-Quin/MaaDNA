@@ -976,6 +976,7 @@ test('a check that is running or could not start says so instead of the last res
   const busy = { ...tools, isRunning: true };
   assert.deepEqual(check.checkOf(busy, run('c'), undefined, passed), { running: true });
   assert.deepEqual(check.checkOf(busy, run('a'), undefined, passed), { running: false });
+  assert.deepEqual(check.checkOf(busy, undefined, undefined, passed), { running: true });
   const failed = (id: string) =>
     check.checkOf(tools, undefined, { id, text: '未找到窗口' }, passed);
   assert.deepEqual(failed('tools'), { problem: '未能开始检查：未找到窗口' });

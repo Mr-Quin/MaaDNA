@@ -228,10 +228,10 @@ function listenInside() {
     openOutside(link.href);
   };
   window.addEventListener('message', receive);
-  window.addEventListener('click', click, true);
+  window.addEventListener('click', click, { capture: true });
   return () => {
     window.removeEventListener('message', receive);
-    window.removeEventListener('click', click, true);
+    window.removeEventListener('click', click, { capture: true });
   };
 }
 

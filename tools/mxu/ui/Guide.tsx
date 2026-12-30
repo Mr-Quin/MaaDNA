@@ -64,7 +64,7 @@ function GameSteps() {
   const { running, done, problem } = useCheck();
   const block = useBlock();
   const daily = useAppStore(
-    (s) => s.instances.find((i) => i.origin?.preset) ?? s.instances.find(isWorkflow),
+    (s) => s.instances.find((i) => i.origin?.preset === 'Daily') ?? s.instances.find(isWorkflow),
   );
   const finish = () => {
     useAppStore.getState().setOnboardingCompleted(true);
