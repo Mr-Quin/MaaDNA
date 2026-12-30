@@ -4,8 +4,6 @@ import sys
 import unittest
 from unittest.mock import Mock, patch
 
-import numpy as np
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'tools')]
 
@@ -14,35 +12,43 @@ from custom.forge import Bench, Smith, Survey  # noqa: E402
 from steps import trace  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
-from src.device.base import Screen  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
 from tests.spending import SpendCase  # noqa: E402
 from tests.telling import Reports  # noqa: E402
-from tests.test_inventory import item  # noqa: E402
-from tests.test_smith import Smithy, shelf  # noqa: E402
+from tests.test_forge import astray, restless  # noqa: E402
+from tests.test_inventory_pipeline import ESC, POPUPS, texts  # noqa: E402
+from tests.test_smith import NAMES, Smithy, shelf  # noqa: E402
 from tests.test_tree import WEAPONS, Workshop  # noqa: E402
+
+SPACE = 32
 
 
 class Rewarding(Workshop):
-    """按空格领取后，过几帧才弹出获得物品的窗口。"""
+    """按空格领取后弹出获得物品的窗口。wait 是第几帧弹出，kind 是哪一种窗口。"""
 
     late = 0
 
+    def __init__(self, wait, kind, *args, **options):
+        super().__init__(*args, **options)
+        self.wait = wait
+        self.finish(kind)
+
+    def finish(self, kind):
+        self.kind, self.making, self.runs, self.finished = kind, ['爆弹'], {'爆弹': 2}, ('爆弹',)
+
     def back(self):
-        self.late, self.making, self.runs = 6, [], {}
+        self.late, self.making, self.runs = self.wait, [], {}
         self.held['爆弹'] += 2
 
     def screen(self):
         self.late -= self.late > 1
-        if self.late == 1:
-            return Screen(np.full((720, 1280, 3), 9, np.uint8), [item('点击空白区域关闭', 0.5, 0.89)])
-        return super().screen()
+        return texts(30, *POPUPS[self.kind]) if self.late == 1 else super().screen()
 
     def click(self, x, y):
-        if self.late == 1:
-            self.late = 0
-        else:
+        if self.late != 1:
             super().click(x, y)
+        elif abs(x * 1280 - POPUPS[self.kind][1][1]) < 9 and abs(y * 720 - POPUPS[self.kind][1][2]) < 9:
+            self.late = 0
 
 
 class SmithPipelineTest(SpendCase):
@@ -161,12 +167,38 @@ class SmithPipelineTest(SpendCase):
         self.assertEqual(saved['金砂']['owned'], page.held['金砂'])
 
     def test_claims_first(self):
-        page = Rewarding({'金砂': 99, '排斥结晶': 99}, weapons=WEAPONS[:3])
-        page.making, page.runs, page.finished = ['爆弹'], {'爆弹': 2}, ('爆弹',)
-        seen = {'ForgeMakeClaim': {'recognition': {'type': 'DirectHit'}, 'max_hit': 1, 'post_wait_freezes': 0}}
-        self.assertTrue(self.forge(page, ('ForgeMakeMode', '直接铸造'), more=seen), self.said)
-        self.assertEqual((self.keys, page.runs), ([32], {'裂魂': 1, '爆弹': 4}))
-        self.assertIn('等待共用材料的武器：烈焰孤沙、薄暮契约。材料完成后再次运行「铸造武器」即可铸造', self.said)
+        """弹窗可能马上出来，也可能已经开始看列表了才出来。都不用离开铸造页。"""
+        for wait, kind in ((1, '领取'), (6, '领取'), (1, '确认')):
+            page = Rewarding(wait, kind, {'金砂': 99, '排斥结晶': 99}, weapons=WEAPONS[:3])
+            with self.subTest(kind, wait=wait):
+                self.assertTrue(self.forge(page, ('ForgeMakeMode', '直接铸造'), at='铸造'), self.said)
+                self.assertEqual((self.keys, self.game.opened, page.runs), ([SPACE, ESC, ESC], [], {'裂魂': 1, '爆弹': 4}))
+                self.assertIn('等待共用材料的武器：烈焰孤沙、薄暮契约。材料完成后再次运行「铸造武器」即可铸造', self.said)
+
+    def test_nothing_is_claimed_when_only_planning(self):
+        page = Rewarding(1, '领取', {'金砂': 99, '排斥结晶': 99}, weapons=WEAPONS[:3])
+        self.assertTrue(self.forge(page, at='铸造'), self.said)
+        self.assertEqual((self.keys, page.making), ([ESC, ESC], ['爆弹']))
+
+    def test_from_the_world_and_back(self):
+        """打开时列表停在中间，上次的材料说明还开着，中途有弹窗。"""
+        page = Workshop({'爆弹': 9}, weapons=[*WEAPONS, *NAMES[4:]])
+        page.tip, page.opens_at = ('别的材料', 1), 3
+        cases = ('ForgeMakeMode', '直接铸造'), ('ForgeMakeMaterials', '跳过')
+        self.assertTrue(self.forge(page, *cases, attach={'最多铸造': '1'}, at='大世界', popups=['刷新', '确认']), self.said)
+        self.assertEqual(page.making, [WEAPONS[0]])
+        self.assertEqual((self.game.at, self.game.opened, self.game.popups, self.game.missed), ('大世界', ['铸造'], [], []))
+
+    def test_a_page_that_cannot_be_read_ends_with_a_message(self):
+        blank, wild, late = Smithy(shelf()), restless(Smithy(shelf())), restless(Smithy(shelf()), after=1)
+        lost = astray(Smithy(shelf()))
+        blank.scroll = lambda down: setattr(blank, 'screen', lambda: texts(0))
+        for page in (blank, wild, late, lost):
+            self.assertFalse(self.forge(page, patience=300))
+            self.assertIn('在铸造页长时间没有进展', self.said)
+        # 每次回到顶部滚 12 下
+        self.assertEqual((sum(wild.rolls), len(wild.rolls)), (0, 20 * 12))
+        self.assertEqual((sum(late.rolls), len(lost.tabs)), (150, 20))
 
     def test_says_what_comes_after(self):
         page = Workshop({'金砂': 0, '排斥结晶': 0}, weapons=WEAPONS[:2])

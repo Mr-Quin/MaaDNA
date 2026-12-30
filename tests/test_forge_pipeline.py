@@ -21,9 +21,9 @@ from custom import forge as desk  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
-from tests.telling import Reports  # noqa: E402
-from tests.test_forge import Forge, forge, materials, weapons  # noqa: E402
-from tests.test_inventory_pipeline import Counter  # noqa: E402
+from tests.telling import Focus, Reports  # noqa: E402
+from tests.test_forge import Forge, astray, forge, materials, restless, weapons  # noqa: E402
+from tests.test_inventory_pipeline import ESC, QUICK, Counter, Words, finished, on_the_way, texts, walking  # noqa: E402
 
 
 class Hands(Counter):
@@ -43,14 +43,13 @@ class Hands(Counter):
 
 
 class ForgePipelineTest(unittest.TestCase):
-    def run_task(self, page, saved=None):
+    def run_task(self, page, patience=9000, **walk):
         anticheat.tripped.clear()
         desk.bench.__init__()
         screen.look.key = None
-        game, said = Hands(page), []
-        override = {n: {'post_delay': 0, 'rate_limit': 0, 'timeout': 9000} for n in check.load([])[0] if n.startswith('Forge')}
-        override['InForge'] = {'recognition': {'type': 'DirectHit'}}
-        override['ForgeFinish']['next'] = []
+        self.game, said, nodes = walking(Hands, page, **walk or {'at': '铸造'}), [], check.load([])[0]
+        game = self.game
+        override = {**on_the_way(nodes), **{n: {**QUICK, 'timeout': patience} for n in nodes if n.startswith('Forge')}}
         resource, tasker = Resource(), Tasker()
         resource.post_bundle(str(check.BASE)).wait()
         with (
@@ -61,17 +60,19 @@ class ForgePipelineTest(unittest.TestCase):
             patch.object(screen, 'say', lambda context, text, **_: said.append(text)),
         ):
             custom.register(resource, data)
+            resource.register_custom_recognition('Words', Words(game))
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
-            job = tasker.post_task('ForgeListMain', override).wait()
+            tasker.add_context_sink(Focus(said))
+            done = finished(tasker, 'ForgeListMain', override)
             path = os.path.join(data, 'inventory', 'inventory.json')
             self.saved = {}
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     self.saved = json.load(f)
         self.said = said
-        self.assertEqual((page.crafted, game.keys), (0, []))
-        return job.succeeded
+        self.assertEqual((page.crafted, game.missed, {*game.keys} - {ESC}), (0, [], set()))
+        return done
 
     def test_the_whole_list(self):
         told = Reports(self)
@@ -85,6 +86,27 @@ class ForgePipelineTest(unittest.TestCase):
         self.assertIn('最多可铸造其中 1 把（高级武器部件持有 2 个，每把需要 2 个）', text)
         self.assertIn('棘刺绝响（缺织羽的残响 50 个、绝响之证 2 个）', text)
         self.assertIn('启迪冠冕（缺花叶金冕 3 个）', text)
+
+    def test_from_the_world_and_back(self):
+        """打开时列表停在中间，上次的材料说明还开着，中途弹出密函刷新的提示。"""
+        page = forge()
+        page.tip, page.opens_at = ('别的材料', 1), 6
+        self.assertTrue(self.run_task(page, at='大世界', popups=['刷新']), self.said)
+        self.assertEqual([len(self.saved[k]['items']) for k in ('weapon_recipes', 'material_recipes')], [len(weapons()), len(materials())])
+        self.assertEqual((self.game.at, self.game.opened, self.game.popups), ('大世界', ['铸造'], []))
+
+    def test_a_page_that_cannot_be_read_ends_with_a_message(self):
+        # 没有共用材料，不用点开看
+        plain = Forge({F.WEAPONS: [(name, plans, 1, costs[1:]) for name, plans, _, costs in weapons()[:-1]]})
+        blank, wild, late = forge(), restless(forge()), restless(plain, after=1)
+        lost = astray(forge())
+        blank.scroll = lambda down: setattr(blank, 'screen', lambda: texts(0))
+        for page in (blank, wild, late, lost):
+            self.assertFalse(self.run_task(page, patience=300))
+            self.assertIn('在铸造页长时间没有进展', ''.join(self.said))
+        # 每次回到顶部滚 12 下
+        self.assertEqual((sum(wild.rolls), len(wild.rolls)), (0, 20 * 12))
+        self.assertEqual((sum(late.rolls), len(lost.tabs)), (150, 20))
 
     def test_a_failed_scan_keeps_nothing_half_read(self):
         self.assertFalse(self.run_task(Forge({F.WEAPONS: weapons(), F.MATERIALS: materials()}, jump=0)))

@@ -25,7 +25,8 @@ from custom import screen, teleport  # noqa: E402
 from src.device import anticheat  # noqa: E402
 from src.device.base import Screen  # noqa: E402
 from src.nav import teleport as T  # noqa: E402
-from tests.test_inventory_pipeline import Counter  # noqa: E402
+from tests.telling import Focus  # noqa: E402
+from tests.test_inventory_pipeline import ALARM, Counter, finished  # noqa: E402
 
 CITY = {'甲镇': (400, 300), '乙塔': (520, 420), '丙桥': (700, 250), '丁港': (900, 500), '戊坡': (1500, 380)}
 AREAS = {
@@ -54,7 +55,7 @@ class Atlas:
         self.area, self.view, self.shift, self.far = area, 'world' if world else 'map', (0, 0), False
         self.covered, self.near, self.locked, self.standing, self.dead = covered, near, locked, standing, dead
         self.open, self.region, self.gone, self.marks, self.clicks = None, None, None, 0, 0
-        self.went, self.loads = 0, True
+        self.went, self.loads, self.loaded = 0, True, 0.9
         # 地图最多能移动多少
         self.edge = edge
         # 前几次点传送点没有反应
@@ -70,8 +71,8 @@ class Atlas:
         if self.gone:
             # 先回到原来的地方，过一会儿才开始加载
             past = time.monotonic() - self.went
-            if past > 0.1 and not (self.loads and 0.3 < past < 0.9):
-                put('大世界', 0.95, 0.965)
+            if past > 0.1 and not (self.loads and 0.3 < past < self.loaded):
+                put('Lv.80', 0.0625, 0.96)
             img[:20] = int(past * 100) % 250
             return Screen(img, words)
         if self.view != 'list':
@@ -425,18 +426,12 @@ class PipelineTest(unittest.TestCase):
         resource, tasker = Resource(), Tasker()
         resource.post_bundle(str(check.BASE)).wait()
 
-        def arrived(self, context, argv):
-            world = json.loads(argv.custom_recognition_param)['is'] == ['world'] and hands.shown.find('大世界')
-            return self.AnalyzeResult(box=(0, 0, 1, 1), detail={}) if world else None
-
         tell = lambda context, text, **_: said.append(text)
         with (
             tempfile.TemporaryDirectory() as data,
             patch.object(screen, 'Reader', lambda context: NS(read=lambda img, *_: list(hands.shown.items))),
-            patch.object(screen.ScreenIs, 'analyze', arrived),
             patch.object(teleport, 'say', tell),
             patch.object(teleport, 'LOADING', 0.2),
-            patch.object(teleport, 'look', NS(at=lambda *_: ('world' if hands.shown.find('大世界') else 'unknown', {}, hands.shown))),
             patch.object(screen, 'say', tell),
             patch.multiple(T, AREAS=AREAS, CALM=0, OPEN_WAIT=0.6),
         ):
@@ -445,9 +440,11 @@ class PipelineTest(unittest.TestCase):
                 override.setdefault(node, {}).update(what)
             self.assertTrue(hands.post_connection().wait().succeeded)
             tasker.bind(resource, hands)
-            job = tasker.post_task('TeleportMain', override).wait()
+            tasker.add_context_sink(Focus(said))
+            done = finished(tasker, 'TeleportMain', override)
+            self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
         self.said = '\n'.join(said)
-        return job.succeeded
+        return done
 
     def test_goes_there(self):
         game = Atlas(covered=('乙塔',), near=('丙桥',))
@@ -469,6 +466,53 @@ class PipelineTest(unittest.TestCase):
         game = Atlas(area='冰湖城东区', stuck=True)
         self.assertFalse(self.run_task(game, '冰湖城东区', '丙桥', TeleportWait={'timeout': 1500}))
         self.assertNotIn('已传送', self.said)
+        self.assertIn('点击「传送」后没有开始加载', self.said)
+
+    def test_a_loading_page_that_never_ends_has_its_own_message(self):
+        game = Atlas(area='冰湖城东区')
+        game.loaded = float('inf')
+        self.assertFalse(self.run_task(game, '冰湖城东区', '丙桥', TeleportLoading={'timeout': 300}))
+        self.assertIn('90 秒内未返回大世界', self.said)
+
+    def test_an_anti_cheat_message_while_loading_stops_everything(self):
+        self.addCleanup(anticheat.tripped.clear)
+        game = Atlas(area='冰湖城东区')
+        game.loaded, screen_of = float('inf'), game.screen
+
+        def shown():
+            scr = screen_of()
+            if not game.gone or time.monotonic() - game.went < 0.6:
+                return scr
+            return Screen(255 - scr.img, [*scr.items, {'t': ALARM, 'x': 0.5, 'y': 0.5}])
+
+        game.screen = shown
+        self.assertFalse(self.run_task(game, '冰湖城东区', '丙桥', TeleportLoading={'timeout': 3000}))
+        self.assertTrue(self.locked)
+        self.assertIn('已停止并锁定所有任务', self.said)
+
+    def test_going_round_in_circles_ends(self):
+        """每次点击都有反应，但总是回到同一步：点区域名称或「区域地图」打开了标记，或者关掉说明后地图又放大了。"""
+        label, tab, zoom = Atlas(), Atlas(world=True), Atlas(area='冰湖城东区')
+        for game in (label, tab):
+            game.click = lambda x, y, game=game: vars(game).update(view='marker', clicks=game.clicks + 1)
+        tab.back = lambda: setattr(tab, 'view', 'world')
+        zoom.back = lambda: vars(zoom).update(view='map', far=False)
+        for name, game in (('list', label), ('tab', tab), ('zoom', zoom)):
+            with self.subTest(name):
+                self.assertFalse(self.run_task(game, '冰湖城东区', '戌坡岭', TeleportLoop={'timeout': 400}))
+                self.assertEqual(game.clicks, 10)
+                self.assertIn('在地图界面长时间没有进展', self.said)
+
+    def test_from_the_world_map(self):
+        game = Atlas(area='冰湖城东区', world=True)
+        self.assertTrue(self.run_task(game, '冰湖城东区', '甲镇'), self.said)
+        self.assertEqual(game.gone, '甲镇')
+
+    def test_a_map_that_cannot_be_read_ends_with_a_message(self):
+        game = Atlas()
+        game.click = lambda x, y: setattr(game, 'screen', lambda: Screen(np.zeros((720, 1280, 3), np.uint8), []))
+        self.assertFalse(self.run_task(game, '冰湖城东区', '甲镇', TeleportLoop={'timeout': 600}))
+        self.assertIn('在地图界面长时间没有进展', self.said)
 
     def test_fails_when_not_found(self):
         game = Atlas()

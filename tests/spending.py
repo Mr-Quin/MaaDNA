@@ -21,7 +21,7 @@ from custom import forge as desk  # noqa: E402
 from src.device import anticheat  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
 from tests.telling import Focus  # noqa: E402
-from tests.test_inventory_pipeline import OTHER, QUICK, Counter, Words, reading  # noqa: E402
+from tests.test_inventory_pipeline import OTHER, QUICK, Counter, Words, finished, on_the_way, reading, walking  # noqa: E402
 
 
 class Hands(Counter):
@@ -50,12 +50,14 @@ SEEN = tuple(f'__{pay}{part}' for pay in ('ForgePay', 'BatchPay', 'RecallPay', '
 
 
 class SpendCase(unittest.TestCase):
-    def run_task(self, page, entry, start, *cases, attach=None, tamper=None, saved=None, more=None, alarm=None):
+    def run_task(self, page, entry, start, *cases, attach=None, tamper=None, saved=None, alarm=None, patience=60000, **walk):
+        """walk 是从哪里开始，见 Walking。不写时已经在要去的界面，结束后也不离开。"""
         anticheat.tripped.clear()
         desk.bench.__init__()
         unlock.DESK.start(None)
         screen.look.key = None
-        game, said, override = Hands(page), [], {}
+        nodes = check.load([])[0]
+        game, said, override = walking(Hands, page, **walk) if walk else Hands(page), [], on_the_way(nodes) if walk else {}
         game.alarm = alarm
         with open(check.ASSETS / 'tasks' / 'Inventory.json', encoding='utf-8') as f:
             options = json.load(f)['option']
@@ -69,19 +71,17 @@ class SpendCase(unittest.TestCase):
         for option, case in cases:
             add(next(c for c in options[option]['cases'] if c['name'] == case).get('pipeline_override', {}))
         add({start: {'attach': attach or {}}})
-        nodes = check.load([])[0]
         for name in nodes:
             if name.startswith(('Forge', 'Unlock')):
-                override.setdefault(name, {}).update(QUICK, timeout=60000 if not tamper else 1000)
-        for node in SEEN:
-            override[node] = reading(nodes[node])
+                override.setdefault(name, {}).update(QUICK, timeout=1000 if tamper else patience, post_wait_freezes=0)
+        for node in (*SEEN, 'ForgeMakeClaim'):
+            override.setdefault(node, {}).update(reading(nodes[node]))
         if tamper:
             override[tamper] = reading(nodes[tamper], OTHER[tamper])
-        override['InForge'] = override['InLoadout'] = {'recognition': {'type': 'DirectHit'}}
-        for node in ('ForgeMakeFinish', 'UnlockFinish'):
-            override[node].update(next=[])
-        for node, what in (more or {}).items():
-            override.setdefault(node, {}).update(what)
+        if not walk:
+            override['InForge'] = override['InLoadout'] = {'recognition': {'type': 'DirectHit'}}
+            for node in ('ForgeMakeFinish', 'UnlockFinish'):
+                override[node].update(next=[])
         resource, tasker = Resource(), Tasker()
         resource.post_bundle(str(check.BASE)).wait()
         tell = lambda context, text, **_: said.append(text)
@@ -105,11 +105,11 @@ class SpendCase(unittest.TestCase):
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
             tasker.add_context_sink(Focus(said))
-            job = tasker.post_task(entry, override).wait()
+            done = finished(tasker, entry, override)
             self.saved = {}
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     self.saved = json.load(f)
             self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
-        self.said, self.keys, self.after = '\n'.join(said), game.keys, game.after
-        return job.succeeded
+        self.said, self.game, self.keys, self.after = '\n'.join(said), game, game.keys, game.after
+        return done

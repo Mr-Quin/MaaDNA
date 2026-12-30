@@ -18,16 +18,18 @@ import custom  # noqa: E402
 from custom import collect, forge, goal, inventory, mission, screen, unlock  # noqa: E402
 
 from src.device import anticheat  # noqa: E402
+from src.device.base import Screen  # noqa: E402
 from src.inventory import forge as F  # noqa: E402
 from src.inventory import letters as L  # noqa: E402
 from src.inventory.catalog import recipe  # noqa: E402
 from src.run.job import Played, job_from  # noqa: E402
 from tests import spending  # noqa: E402
-from tests.telling import Reports  # noqa: E402
+from tests.telling import Focus, Reports  # noqa: E402
 from tests.test_goals import held, offer, person  # noqa: E402
-from tests.test_inventory import Shop  # noqa: E402
-from tests.test_inventory_pipeline import OTHER, QUICK, Counter, Words, got_items, joined, reading  # noqa: E402
+from tests.test_inventory import Shop, item  # noqa: E402
+from tests.test_inventory_pipeline import OTHER, QUICK, Counter, Words, finished, got_items, joined, on_the_way, reading, walking  # noqa: E402
 from tests.test_pursuit import arm  # noqa: E402
+from tests.test_smith_pipeline import SPACE, Rewarding  # noqa: E402
 from tests.test_tree import Workshop  # noqa: E402
 from tests.test_unlock import Loadout, Person  # noqa: E402
 
@@ -38,14 +40,19 @@ NEITHER = held('roster', [arm(SWORD), arm(GUN)], read={'角色': 1, '近战武�
 
 
 class Hands(Counter):
-    """画面跟着现在该做的事走：商店、铸造页或整备页。"""
+    """画面跟着现在该做的事走：商店、铸造页或整备页。写了 at 时，要自己走到那一页，见 Walking。"""
 
-    def __init__(self, forge, shop, loadout):
+    at = None
+
+    def __init__(self, pages):
+        self.forge, shop, self.loadout = pages
+        self.visits = []
         super().__init__(shop)
-        self.forge, self.loadout, self.visits = forge, loadout, []
 
     @property
     def page(self):
+        if self.at:
+            return {'商店': self.shop, '铸造': self.forge, '整备': self.loadout}[self.at]
         step = goal.NOW.pursuit.step() if goal.NOW.pursuit else 'buy' if inventory.desk.job else 'forge'
         if goal.NOW.pursuit and step in ('forge', 'loadout', 'buy') and self.visits[-1:] != [step]:
             self.visits.append(step)
@@ -53,6 +60,8 @@ class Hands(Counter):
 
     def screencap(self):
         self.shown = self.taken(got_items() if self.got else self.page.screen())
+        if self.page is self.loadout and not self.inside():
+            self.shown = Screen(self.shown.img, [*self.shown.items, item('角色', 0.142, 0.075), item('魔之楔', 0.772, 0.753)])
         return self.shown.img
 
     def click(self, x, y):
@@ -67,19 +76,14 @@ class Hands(Counter):
         self.page.scroll(dy < 0)
         return True
 
+    def inside(self):
+        return self.page is self.loadout and (self.loadout.panel or self.loadout.portrait)
+
     def click_key(self, keycode):
         assert self.page is not self.shop, '在商店按了键'
+        self.keys.append(keycode)
         self.page.back()
         return True
-
-
-class Claiming(Workshop):
-    """按了领取以后，记下当时选好的目标。"""
-
-    claimed = ()
-
-    def back(self):
-        self.claimed = [*self.claimed, goal.NOW.pursuit]
 
 
 class GoalPipelineTest(unittest.TestCase):
@@ -88,8 +92,8 @@ class GoalPipelineTest(unittest.TestCase):
 
     REAL = ('GoalMode', '直接执行')
 
-    def go(self, *cases, workshop=None, shop=None, people=(), drops=(), saved=None, inputs=None, more=None, tamper=None):
-        """drops 是每一局的结果：Played，或者会改动假界面的函数。"""
+    def go(self, *cases, workshop=None, shop=None, people=(), drops=(), saved=None, inputs=None, more=None, tamper=None, **walk):
+        """drops 是每一局的结果：Played，或者会改动假界面的函数。walk 是从哪里开始，见 Walking。"""
         anticheat.tripped.clear()
         forge.bench.__init__()
         inventory.desk.__init__()
@@ -98,7 +102,8 @@ class GoalPipelineTest(unittest.TestCase):
         screen.look.key = None
         workshop = workshop or Workshop({'爆弹': 9}, weapons=(SWORD, GUN), owned=(SWORD,))
         shop = shop or Shop({L.CHARACTERS: [['止流', 2, 0, False]], L.WEAPONS: [[GUN, None, 0, False]]}, 999)
-        game, said, runs, drops = Hands(workshop, shop, Loadout(*people or [Person('止流', 3, 2)])), [], [], list(drops)
+        pages = workshop, shop, Loadout(*people or [Person('止流', 3, 2)])
+        game, said, runs, drops = walking(Hands, pages, **walk) if walk else Hands(pages), [], [], list(drops)
         with open(check.ASSETS / 'tasks' / 'Goal.json', encoding='utf-8') as f:
             options = json.load(f)['option']
         override = {}
@@ -113,17 +118,22 @@ class GoalPipelineTest(unittest.TestCase):
             add(next(c for c in options[option]['cases'] if c['name'] == case).get('pipeline_override', {}))
         add({'GoalStart': {'attach': inputs or {}}})
         nodes = check.load([])[0]
+        if walk:
+            add(on_the_way(nodes))
         for name in nodes:
             if name.startswith(('Goal', 'Letter', '__Letter', 'Forge', 'Unlock', '__Mission')):
                 override.setdefault(name, {}).update(QUICK, timeout=60000)
-        for node in (*spending.SEEN, '__LetterPayTitle', '__LetterPayButton'):
-            override[node] = reading(nodes[node])
+        for node in (*spending.SEEN, '__LetterPayTitle', '__LetterPayButton', 'ForgeMakeClaim'):
+            override.setdefault(node, {}).update(reading(nodes[node]), post_wait_freezes=0)
         if tamper:
             override[tamper] = reading(nodes[tamper], OTHER[tamper])
-        for node in ('InForge', 'InLoadout', 'InLetterShop'):
-            override.setdefault(node, {}).update(HERE)
-        for node in ('ForgeMakeFinish', 'UnlockFinish', 'LettersFinish', 'GoalRoster', 'GoalClaimed'):
-            override[node].update(next=[])
+        # 清单由 test_collection_pipeline.py 测，这里只看有没有去更新
+        override['RosterMain'] = {**QUICK, 'next': [], 'focus': {'Node.Action.Succeeded': '更新清单'}}
+        if not walk:
+            for node in ('InForge', 'InLoadout', 'InLetterShop'):
+                override.setdefault(node, {}).update(HERE)
+            for node in ('ForgeMakeFinish', 'UnlockFinish', 'LettersFinish'):
+                override[node].update(next=[])
         for node, what in (more or {}).items():
             override.setdefault(node, {}).update(what)
 
@@ -174,11 +184,13 @@ class GoalPipelineTest(unittest.TestCase):
             resource.register_custom_recognition('Words', Words(game))
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
-            job = tasker.post_task('GoalMain', override).wait()
+            self.notes = []
+            tasker.add_context_sink(Focus(self.notes))
+            done = finished(tasker, 'GoalMain', override)
             with open(path, encoding='utf-8') as f:
                 self.saved = json.load(f)
         self.said, self.runs, self.game, self.results = said, runs, game, self.told.clear()
-        return job.succeeded
+        return done
 
     def test_a_weapon_from_letters_to_the_forge(self):
         workshop = Workshop({'爆弹': 9, PART: 0}, weapons=(SWORD, GUN), owned=(SWORD,))
@@ -204,11 +216,37 @@ class GoalPipelineTest(unittest.TestCase):
         self.assertEqual((self.game.forge.runs, self.results), ({}, ['plan']))
         self.assertIn(f'为「{GUN}」铸造共用材料「爆弹」×2，共需铜币', self.said[-1])
 
-    def test_finished_weapons_are_claimed_before_choosing(self):
-        workshop = Claiming({'爆弹': 9}, weapons=(GUN,))
-        seen = {'ForgeMakeClaim': {'recognition': {'type': 'DirectHit'}, 'max_hit': 1, 'post_wait_freezes': 0}}
-        self.assertTrue(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, more=seen), self.said)
-        self.assertEqual(workshop.claimed, [None])
+    def test_a_weapon_from_the_world_and_back(self):
+        """开始时和打完一局后都有铸造好的东西，先领取。两次弹出的窗口不一样。"""
+        for first, second in (('领取', '确认'), ('确认', '领取')):
+            workshop = Rewarding(1, first, {'爆弹': 0, PART: 0}, weapons=(GUN,))
+            drops = [lambda bench=workshop, kind=second: (bench.held.update({PART: 1}), bench.finish(kind))]
+            with self.subTest(first):
+                self.assertTrue(self.go(self.REAL, ('GoalKinds', '武器'), workshop=workshop, drops=drops, at='大世界'), self.said)
+                self.assertEqual((workshop.making, workshop.held['爆弹'], self.game.keys.count(SPACE)), ([GUN], 2, 2))
+                self.assertEqual((self.game.at, self.game.opened, self.game.missed), ('大世界', ['铸造', '商店', '铸造'], []))
+                self.assertEqual(self.notes, ['更新清单'])
+
+    def test_a_character_from_the_world_and_back(self):
+        """只要角色时，铸造好的东西也先领取。"""
+        him, workshop = Person('止流', 25, 2), Rewarding(1, '领取', {'爆弹': 0}, weapons=(GUN,))
+        drops = [lambda: setattr(him, 'pieces', 31)]
+        self.assertTrue(self.go(self.REAL, ('GoalKinds', '角色'), workshop=workshop, people=[him], drops=drops, at='大世界'), self.said)
+        self.assertEqual((him.level, him.pieces, workshop.held['爆弹']), (3, 1, 2))
+        self.assertEqual((self.game.at, self.game.missed), ('大世界', []))
+        self.assertEqual(self.game.opened, ['铸造', '整备', '商店', '整备'])
+
+    def test_a_plan_opens_only_what_it_reads(self):
+        workshop = Rewarding(1, '领取', {'爆弹': 0}, weapons=(GUN,))
+        self.assertTrue(self.go(('GoalKinds', '角色'), workshop=workshop, at='大世界'), self.said)
+        self.assertEqual((self.game.at, self.game.opened, self.results), ('大世界', ['整备', '商店'], ['plan']))
+        self.assertTrue(self.go(workshop=workshop, at='大世界'), self.said)
+        self.assertEqual((self.game.opened, self.game.keys.count(SPACE), workshop.making), (['铸造'], 0, ['爆弹']))
+
+    def test_a_missing_name_is_asked_for_before_anything_is_opened(self):
+        self.assertFalse(self.go(self.REAL, ('GoalTarget', '指定名称'), at='大世界'))
+        self.assertIn('填写角色或武器的名称', self.said[-1])
+        self.assertEqual((self.game.keys, self.notes), ([], []))
 
     def test_the_shop_list_is_read_first_when_there_is_none(self):
         workshop = Workshop({'爆弹': 9, PART: 0}, weapons=(GUN,))

@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 
 import numpy as np
@@ -74,6 +75,8 @@ class Shop:
         for y, row in zip(ROWS, self.rows()[self.row :]):
             for n, s in enumerate(row):
                 items += [item(f'密函：{s[0]}', L.FIRST + L.GAP * n, y), item('10', L.FIRST + L.GAP * n, y + 0.042)]
+        # 文字没有画出来，但是读过的画面按像素认
+        img[-1, :4] = np.frombuffer(zlib.crc32(repr(items).encode()).to_bytes(4, 'little') * 3, np.uint8).reshape(4, 3)
         return Screen(img, items)
 
     def do(self, step, spot):

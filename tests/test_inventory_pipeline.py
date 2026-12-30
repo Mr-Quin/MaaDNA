@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from types import SimpleNamespace as NS
@@ -138,6 +139,10 @@ class Counter(CustomController):
     def inactive(self):
         return True
 
+    def inside(self):
+        """界面里还打开着一层，Esc 先关掉它。"""
+        return False
+
 
 class Words(CustomRecognition):
     """代替文字识别：roi 里有没有要找的字。写了 shown 时，roi 里的字都当作是它。"""
@@ -160,8 +165,111 @@ class Words(CustomRecognition):
 def reading(node, shown=None):
     """节点原来的范围和文字，改成在假的画面上找。"""
     look = node['recognition']['param']
-    want = {'custom_recognition': 'Words', 'custom_recognition_param': {'expected': look['expected'], 'shown': shown}, 'roi': look['roi']}
-    return {'recognition': {'type': 'Custom', 'param': want}}
+    if 'all_of' in look:
+        inside = lambda part: isinstance(part, dict) and part['recognition'] == 'OCR'
+        parts = [{'recognition': 'Custom', **sought(p, shown)} if inside(p) else p for p in look['all_of']]
+        return {'recognition': {'type': 'And', 'param': {**look, 'all_of': parts}}}
+    return {'recognition': {'type': 'Custom', 'param': sought(look, shown)}}
+
+
+def sought(look, shown):
+    return {'custom_recognition': 'Words', 'custom_recognition_param': {'expected': look['expected'], 'shown': shown}, 'roi': look['roi']}
+
+
+ESC = 27
+# 主菜单里各个入口的位置
+ENTRIES = {'商店': (195, 230), '铸造': (202, 421), '整备': (195, 500), '魔之匣': (120, 585), '地图': (202, 584)}
+# 弹窗上的字，第一个是标题，第二个是点了能关掉的
+POPUPS = {
+    '刷新': (('密函委托已刷新', 640, 330), ('确定', 640, 417)),
+    '领取': (('获得物品', 640, 150), ('点击空白区域关闭', 640, 641)),
+    '确认': (('获得物品', 640, 150), ('确认', 544, 586), ('使用消耗品', 740, 586)),
+}
+
+
+def texts(shade, *words):
+    return Screen(np.full((720, 1280, 3), shade, np.uint8), [item(t, x / 1280, y / 720) for t, x, y in words])
+
+
+class Walking:
+    """混入各个 Hands。从大世界按 Esc 打开主菜单，点入口进去，再按 Esc 一层层退回来。
+
+    at 是大世界、主菜单或某个入口的名称。popups 是进去以后依次盖上来的弹窗。
+    """
+
+    def __init__(self, page, at, popups=()):
+        self.at, self.popups, self.popup = at, list(popups), None
+        self.opened, self.missed, self.looks = [], [], 0
+        super().__init__(page)
+
+    def screencap(self):
+        if self.at in ENTRIES and not self.popup:
+            self.looks += 1
+            if self.looks % 6 == 0 and self.popups:
+                self.popup = self.popups.pop(0)
+        if self.popup:
+            self.shown = self.taken(texts(30 + list(POPUPS).index(self.popup), *POPUPS[self.popup]))
+        elif self.at == '大世界':
+            self.shown = self.taken(texts(60, ('Lv.80', 80, 691)))
+        elif self.at == '主菜单':
+            self.shown = self.taken(texts(70, ('UID', 100, 60), *((t, *spot) for t, spot in ENTRIES.items())))
+        else:
+            super().screencap()
+            if not self.inside():
+                self.shown = Screen(self.shown.img, [*self.shown.items, item('ESC返回', 0.965, 0.971)])
+        return self.shown.img
+
+    def click(self, x, y):
+        near = lambda spot: abs(x - spot[0]) < 25 and abs(y - spot[1]) < 15
+        if self.popup:
+            closed = near(POPUPS[self.popup][1][1:])
+            self.missed += [] if closed else [(self.popup, x, y)]
+            self.popup = None if closed else self.popup
+        elif self.at in ENTRIES:
+            return super().click(x, y)
+        elif self.at == '主菜单' and (name := next((n for n, spot in ENTRIES.items() if near(spot)), None)):
+            self.at = name
+            self.opened.append(name)
+        else:
+            self.missed.append((self.at, x, y))
+        return True
+
+    def click_key(self, keycode):
+        if keycode != ESC:
+            return super().click_key(keycode)
+        self.keys.append(keycode)
+        if self.at in ENTRIES and self.inside():
+            self.page.back()
+        elif not self.popup:
+            self.at = {'大世界': '主菜单', '主菜单': '大世界'}.get(self.at, '主菜单')
+        return True
+
+
+def walking(hands, page, at, popups=()):
+    return type('Walk', (Walking, hands), {})(page, at, popups)
+
+
+def on_the_way(nodes):
+    """从大世界到各个界面路上的节点：不等待，文字在假的画面上找。"""
+    scenes = ('InForge', 'InLetterShop', 'InWedgeBook', 'InLoadout', 'InLoading')
+    ways = ('Popup', 'SceneAny', '__Scene', '__ForgeMenu', '__ForgeOpen', '__Shop', '__WedgeBook', '__Loadout', *scenes)
+    more = {}
+    for name in nodes:
+        if name.startswith(ways):
+            look = nodes[name].get('recognition', {})
+            words = look.get('type') == 'OCR' or 'all_of' in look.get('param', {})
+            more[name] = {**QUICK, 'post_wait_freezes': 0, **(reading(nodes[name]) if words else {})}
+    return more
+
+
+def finished(tasker, entry, override):
+    """运行一个任务。一直停不下来时把它停掉，算作失败。"""
+    timer = threading.Timer(30, tasker.post_stop)
+    timer.start()
+    try:
+        return tasker.post_task(entry, override).wait().succeeded
+    finally:
+        timer.cancel()
 
 
 def got_items():
@@ -169,7 +277,7 @@ def got_items():
 
 
 class BuyPipelineTest(unittest.TestCase):
-    def run_task(self, shop, *cases, names='', buying=True, tamper=None, saved=None, more=None, game=None, **attach):
+    def run_task(self, shop, *cases, entry='LetterBuyMain', names='', buying=True, tamper=None, saved=None, more=None, game=None, **attach):
         anticheat.tripped.clear()
         inventory.desk.__init__()
         screen.look.key = None
@@ -191,9 +299,11 @@ class BuyPipelineTest(unittest.TestCase):
         for name in nodes:
             if name.startswith(('Letter', 'Inventory', '__Letter')):
                 override.setdefault(name, {}).update(QUICK, timeout=60000)
-        yes = {'recognition': {'type': 'DirectHit'}}
-        override['InLetterShop'] = yes
-        override['LettersFinish'].update(next=[])
+        if isinstance(game, Walking):
+            override |= on_the_way(nodes)
+        else:
+            override['InLetterShop'] = {'recognition': {'type': 'DirectHit'}}
+            override['LettersFinish'].update(next=[])
         for node in ('__LetterPayButton', '__LetterPayTitle'):
             override[node] = reading(nodes[node])
         if tamper:
@@ -221,15 +331,16 @@ class BuyPipelineTest(unittest.TestCase):
             self.assertTrue(game.post_connection().wait().succeeded)
             tasker.bind(resource, game)
             tasker.add_context_sink(Focus(said))
-            job = tasker.post_task('LetterBuyMain', override).wait()
+            done = finished(tasker, entry, override)
             self.locked = os.path.exists(os.path.join(data, 'config', 'anticheat_stop'))
             self.saved = {}
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     self.saved = json.load(f)
-        self.assertEqual(game.keys, [])
+        # 在商店里按空格等于点「购买」
+        self.assertEqual({*game.keys} - {ESC}, set())
         self.game, self.said = game, said
-        return job.succeeded
+        return done
 
 
 def joined(scr, region):
@@ -240,6 +351,9 @@ def shop():
     return Shop(
         {L.CHARACTERS: [['甲甲', 5, 3, False], ['乙乙', 2, 0, False]], L.WEAPONS: [['丙丙', None, 0, False], ['丁丁', 3, 0, False]]}, 999
     )
+
+
+MANY = [chr(0x4E10 + n) + chr(0x6E10 + n) for n in range(20)]
 
 
 class LettersTest(BuyPipelineTest):
@@ -278,6 +392,23 @@ class LettersTest(BuyPipelineTest):
         self.assertEqual((self.game.buys, s.clues), (2, 849))
         self.assertEqual(self.saved['characters']['items']['甲甲']['letters'], 6)
         self.assertEqual(len(self.saved['bought']), 2)
+
+    def test_from_the_world_and_back(self):
+        """中途弹出密函刷新的提示和获得物品的窗口。打开商店时已经选中「角色」，列表停在最下面。"""
+        for entry, paid in (('InventoryMain', {}), ('LetterBuyMain', {'乙乙': 12})):
+            s = Shop({L.CHARACTERS: [['乙乙', 2, 0, False], *([name, 5, 12, False] for name in MANY[:14])]}, 999)
+            s.tab, s.flags[L.UNFINISHED], s.row = L.CHARACTERS, True, 1
+            game = walking(Counter, s, '大世界', ['刷新', '领取'])
+            with self.subTest(entry):
+                self.assertTrue(self.run_task(s, ('LetterBuyKinds', '角色'), entry=entry, game=game), self.said)
+                self.assertEqual((len(self.saved['characters']['items']), dict(s.paid)), (15, paid))
+                self.assertEqual((game.at, game.opened, game.popups, game.missed), ('大世界', ['商店'], [], []))
+
+    def test_named_ones_at_both_ends_of_the_list(self):
+        s = Shop({L.CHARACTERS: [[name, 5, 0, False] for name in MANY]}, 999)
+        cases = ('LetterBuyTarget', '指定名称'), ('LetterBuyKinds', '角色')
+        self.assertTrue(self.run_task(s, *cases, names=f'{MANY[-1]}、{MANY[0]}', 每种补到='2'), self.said)
+        self.assertEqual(s.paid, [(MANY[-1], 2), (MANY[0], 2)])
 
     def test_the_icon_tells_the_level_when_the_text_does_not(self):
         """名称后面的罗马数字常常都读成 I，图标认得准。"""

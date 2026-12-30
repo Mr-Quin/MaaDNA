@@ -1,3 +1,4 @@
+import itertools
 import os
 import sys
 import tempfile
@@ -152,6 +153,38 @@ def materials():
 
 def forge(**k):
     return Forge({F.WEAPONS: weapons(), F.MATERIALS: materials()}, **k)
+
+
+def restless(page, after=0):
+    """名称每看一次都读得不一样，认不出列表已经停住。往下滚过 after 次以后才这样。"""
+    shown, scroll, looks, page.rolls = page.screen, page.scroll, itertools.count(), []
+    page.scroll = lambda down: (page.rolls.append(down), scroll(down))
+
+    def screen():
+        scr, n = shown(), next(looks)
+        if sum(page.rolls) < after:
+            return scr
+        img = scr.img.copy()
+        img[0, 0] = n // 256, n % 256, 0
+        return Screen(img, [{**i, 't': i['t'] + chr(0x4E00 + n)} if i['x'] == 0.15 else i for i in scr.items])
+
+    page.screen = screen
+    return page
+
+
+def astray(page):
+    """点分类时总是点开了材料说明，所以一直到不了要去的分类。"""
+    click, page.tabs = page.click, []
+
+    def clicked(x, y):
+        if page.tip:
+            click(x, y)
+        else:
+            page.tabs.append((x, y))
+            page.tip = ('别的材料', 1)
+
+    page.click = clicked
+    return page
 
 
 class PageTest(unittest.TestCase):

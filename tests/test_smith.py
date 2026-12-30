@@ -65,6 +65,8 @@ class Smithy(Forge):
                     if done
                     else [item('加速铸造', 0.541, y), item('2小时59分(0/1)', 0.386, y - 0.011)]
                 )
+        if {*self.making} & {*self.finished}:
+            items.append(item('全部领取', 0.883, 0.972))
         img[-1, 8:10] = len(self.making)
         return Screen(img, items)
 
