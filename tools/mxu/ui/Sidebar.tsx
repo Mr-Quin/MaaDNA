@@ -4,6 +4,7 @@ import {
   Backpack,
   ChevronDown,
   Clock,
+  Compass,
   Download,
   History,
   MoreHorizontal,
@@ -175,6 +176,7 @@ function Running() {
 
 export function Sidebar() {
   const { instances, activeInstanceId, currentPage, updateInfo } = useAppStore();
+  const guiding = useAppStore((s) => !s.onboardingCompleted || s.currentPage === 'guide');
   const listOpen = useUi((s) => s.listOpen);
   const narrow = useMediaQuery('(max-width: 1000px)');
   const [flying, setFlying] = useState(false);
@@ -232,6 +234,20 @@ export function Sidebar() {
     );
   };
 
+  const link = ([page, label, Icon]: (typeof PAGES)[number]) => (
+    <button
+      key={page}
+      type="button"
+      className={clsx('nav', currentPage === page && 'on')}
+      aria-current={currentPage === page ? 'page' : undefined}
+      title={label}
+      onClick={() => openPage(page)}
+    >
+      <Icon {...ICON} />
+      <span className="lab">{label}</span>
+    </button>
+  );
+
   const add = (
     <button
       type="button"
@@ -253,6 +269,7 @@ export function Sidebar() {
 
   return (
     <nav ref={side} className="side" aria-label="导航">
+      {guiding && link(['guide', '开始使用', Compass])}
       <div className="row flush">
         <button
           type="button"
@@ -278,19 +295,7 @@ export function Sidebar() {
           {instances.filter(isWorkflow).map(row)}
         </div>
       )}
-      {PAGES.map(([page, label, Icon]) => (
-        <button
-          key={page}
-          type="button"
-          className={clsx('nav', currentPage === page && 'on')}
-          aria-current={currentPage === page ? 'page' : undefined}
-          title={label}
-          onClick={() => openPage(page)}
-        >
-          <Icon {...ICON} />
-          <span className="lab">{label}</span>
-        </button>
-      ))}
+      {PAGES.map(link)}
       <span className="grow" />
       <Running />
       {updateInfo?.hasUpdate && (

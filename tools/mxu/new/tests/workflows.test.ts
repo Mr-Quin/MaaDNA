@@ -18,6 +18,7 @@ let steps: typeof import('../src/maadna/steps');
 let workflows: typeof import('../src/maadna/workflows');
 let progress: typeof import('../src/maadna/progress');
 let estimate: typeof import('../src/maadna/estimate');
+let check: typeof import('../src/maadna/check');
 let filter: typeof import('../src/utils/taskRunFilter');
 let sharing: typeof import('../src/utils/tabExportImport');
 let sonner: typeof import('sonner');
@@ -102,6 +103,7 @@ before(async () => {
   workflows = await load('/src/maadna/workflows.ts');
   progress = await load('/src/maadna/progress.ts');
   estimate = await load('/src/maadna/estimate.ts');
+  check = await load('/src/maadna/check.ts');
   filter = await load('/src/utils/taskRunFilter.ts');
   sharing = await load('/src/utils/tabExportImport.ts');
   sonner = await import('sonner');
@@ -942,4 +944,40 @@ test('the reason of a failed step comes from its own log, newest first', () => {
   );
   assert.equal(reason(log('focus', '别的步骤', 8), log('info', '开始'), error).text, error.message);
   assert.equal(reason().text, '');
+});
+
+test('the first check shows its own latest result, not that of another tool', () => {
+  const tools = workflow('tools', [step('a', 'Assist'), step('c', 'Check')]);
+  const ran = (id: string, stepId: string, status: RunHistoryTask['status'], logs: object[] = []) =>
+    record([{ stepId, status, maaTaskId: 7 }], { id, logs: logs as never });
+  const why = [{ type: 'focus', message: '游戏窗口的宽高比不是 16:9', taskId: 7 }];
+  const now = (...records: RunHistoryRecord[]) =>
+    check.checkOf(tools, undefined, undefined, check.latestCheck(tools, records));
+
+  assert.deepEqual(now(), { done: false });
+  assert.deepEqual(now(ran('2', 'a', 'failed'), ran('1', 'c', 'succeeded')), { done: true });
+  assert.deepEqual(now(ran('2', 'c', 'failed', why), ran('1', 'c', 'succeeded')), {
+    problem: '游戏窗口的宽高比不是 16:9',
+  });
+  assert.deepEqual(now(ran('2', 'c', 'failed')), { problem: '检查未通过，请重试' });
+  assert.deepEqual(now(ran('2', 'c', 'cancelled'), ran('1', 'c', 'succeeded')), { done: false });
+  assert.deepEqual(check.checkOf(undefined, undefined, undefined, undefined), {});
+});
+
+test('a check that is running or could not start says so instead of the last result', () => {
+  const tools = workflow('tools', [step('a', 'Assist'), step('c', 'Check')]);
+  const passed = record([{ stepId: 'c' }]);
+  const run = (id: string): InstanceRun => ({
+    began: NOW,
+    cleaning: false,
+    aborting: null,
+    steps: [going(id, { status: 'running' })],
+  });
+  const busy = { ...tools, isRunning: true };
+  assert.deepEqual(check.checkOf(busy, run('c'), undefined, passed), { running: true });
+  assert.deepEqual(check.checkOf(busy, run('a'), undefined, passed), { running: false });
+  const failed = (id: string) =>
+    check.checkOf(tools, undefined, { id, text: '未找到窗口' }, passed);
+  assert.deepEqual(failed('tools'), { problem: '未能开始检查：未找到窗口' });
+  assert.deepEqual(failed('flow'), { done: true });
 });

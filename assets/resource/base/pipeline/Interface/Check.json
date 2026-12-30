@@ -1,0 +1,23 @@
+{
+    "$comment": "第一次使用时确认能读到画面、按键有反应。",
+    "CheckMain": {
+        "desc": "检查运行环境",
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "CheckMenu",
+            "[JumpBack]SceneAnyEnterMainMenu"
+        ]
+    },
+    "CheckMenu": {
+        "desc": "已打开主菜单",
+        "recognition": {
+            "type": "And",
+            "param": { "all_of": ["InMainMenu"] }
+        },
+        "next": [
+            "[JumpBack]PopupAntiCheat",
+            "__SceneInWorld",
+            "[JumpBack]SceneAnyEnterWorld"
+        ]
+    }
+}

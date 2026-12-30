@@ -1,13 +1,16 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { useAppStore } from '@/stores/appStore';
 import { useLatch, useWatchGame, useWatchLatch } from './block';
+import { GuidePage } from './Guide';
 import { HistoryPage } from './History';
 import { InventoryPage } from './Inventory';
+import { useRemoteStore } from './remote';
 import { watchRuns } from './run';
 import { SchedulePage } from './Schedule';
 import { SettingsPage } from './Settings';
 import { Sidebar } from './Sidebar';
 import { ToolsPage, UnlockDialog } from './Tools';
+import { openPage } from './ui';
 import { isWorkflow } from './workflows';
 import { WorkflowPage } from './Workflow';
 
@@ -29,6 +32,8 @@ function Alarm() {
 function Page() {
   const { currentPage, instances, activeInstanceId } = useAppStore();
   switch (currentPage) {
+    case 'guide':
+      return <GuidePage />;
     case 'inventory':
       return <InventoryPage />;
     case 'schedule':
@@ -75,6 +80,10 @@ export function Shell() {
   useEffect(watchRuns, []);
   useWatchLatch();
   useWatchGame();
+  useEffect(() => {
+    const { onboardingCompleted } = useAppStore.getState();
+    if (!onboardingCompleted && !useRemoteStore.getState().target) openPage('guide');
+  }, []);
   const page = useAppStore((s) => `${s.currentPage} ${s.activeInstanceId}`);
   return (
     <>

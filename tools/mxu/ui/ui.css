@@ -1102,6 +1102,29 @@ body {
     .item > .select {
       width: 200px;
     }
+    .guide .item {
+      padding: 14px;
+    }
+    .mark {
+      align-self: flex-start;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--soft);
+      font-size: 12px;
+    }
+    .mark.done {
+      color: var(--ok);
+    }
+    .notes {
+      margin-top: 6px;
+      padding-left: 18px;
+      list-style: disc;
+      display: grid;
+      gap: 4px;
+    }
     .form {
       padding: 2px 14px 14px;
     }

@@ -366,9 +366,10 @@ class CleanupTest(unittest.TestCase):
         anticheat.tripped.clear()
         self.addCleanup(anticheat.tripped.clear)
         screen.look.key, screen.look.booting = None, False
+        self.quick = {}
 
-    def clean(self, at, *more, **settings):
-        """从画面 at 开始运行 AbortCleanup。"""
+    def clean(self, at, *more, entry='AbortCleanup', **settings):
+        """从画面 at 开始运行 entry。"""
         scenes, said = dict(HOME), []
         for scene in more:
             scenes.update(scene)
@@ -384,6 +385,7 @@ class CleanupTest(unittest.TestCase):
         # 点「退出」后要给确认弹窗留出时间
         quick['AbortCleanup'] = {'timeout': 3000}
         quick['AgentSettings'] = {'attach': settings}
+        quick |= self.quick
         resource, tasker = Resource(), Tasker()
         resource.post_bundle(str(check.BASE)).wait()
         tell = lambda context, text, *_, **__: said.append(text)
@@ -399,7 +401,7 @@ class CleanupTest(unittest.TestCase):
             tasker.bind(resource, game)
             tasker.add_context_sink(sink := Focus(said))
             began = time.monotonic()
-            job = tasker.post_task('AbortCleanup', quick).wait()
+            job = tasker.post_task(entry, quick).wait()
             self.assertLess(time.monotonic() - began, 60)
         del sink
         self.said = said
@@ -415,6 +417,18 @@ class CleanupTest(unittest.TestCase):
         self.home()
         self.assertTrue(self.clean('main'))
         self.assertEqual(self.game.path, ['main', 'world'])
+
+    def test_the_first_check_opens_and_closes_the_main_menu(self):
+        for at, path in (('world', ['world', 'main', 'world']), ('main', ['main', 'world'])):
+            with self.subTest(at):
+                self.assertTrue(self.clean(at, entry='CheckMain'), self.said)
+                self.assertEqual((self.game.path, self.game.sent), (path, [ESC] * (len(path) - 1)))
+
+    def test_the_first_check_fails_when_keys_do_not_reach_the_game(self):
+        deaf = {'world': (*HOME['world'][:2], {})}
+        with patch.dict(self.quick, SceneAnyEnterMainMenu={'timeout': 1500}):
+            self.assertFalse(self.clean('world', deaf, entry='CheckMain'))
+        self.assertIn('无法打开目标界面', ''.join(self.said))
 
     def test_a_run_is_given_up_at_once(self):
         self.assertTrue(self.clean('run', RUN), self.said)

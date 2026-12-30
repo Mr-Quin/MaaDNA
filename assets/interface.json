@@ -7,7 +7,6 @@
     "github": "https://github.com/Mr-Quin/MaaDNA",
     "license": "AGPL-3.0",
     "description": "《二重螺旋》自动化工具",
-    "welcome": "./welcome.md",
     "controller": [
         {
             "name": "Win32",
@@ -71,6 +70,7 @@
         "tasks/Session.json",
         "tasks/LiftStop.json",
         "tasks/TestNotice.json",
+        "tasks/Check.json",
         "tasks/Presets.json"
     ],
     "task": []
