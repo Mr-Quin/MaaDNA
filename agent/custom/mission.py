@@ -10,7 +10,7 @@ from maa.custom_action import CustomAction
 from steps import trace
 
 from custom.message import progress, result, say
-from custom.screen import failed, halt
+from custom.screen import CRASHED, failed, halt
 from custom.settings import attach, names_in
 from device import ContextDevice, Stopped
 from src.device.anticheat import AntiCheat
@@ -37,7 +37,7 @@ UNFINISHED, NAMED, ONLY = '未满级优先', '指定名称优先', '仅使用指
 
 
 def reported(run):
-    """出错时在界面上说明原因并让节点失败。异常传回框架只会变成一条没有说明的失败。"""
+    """出错时在界面上说明原因并让节点失败。"""
 
     @functools.wraps(run)
     def wrapped(self, context, argv):
@@ -52,7 +52,7 @@ def reported(run):
             failed(context, f'{e}')
         except Exception:
             trace.log(traceback.format_exc())
-            failed(context, '程序内部错误，任务已停止。请将运行记录反馈给开发者，分享前先遮挡个人信息')
+            failed(context, CRASHED)
         return False
 
     return wrapped

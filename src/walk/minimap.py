@@ -10,6 +10,8 @@ import os
 import cv2
 import numpy as np
 
+from src.device import picture
+
 # 小地图圆心（占画面宽、高的比例）和半径（占画面宽的比例），2560×1440 上量的
 CENTER_X, CENTER_Y, RADIUS = 0.0754, 0.1389, 0.0566
 SIZE = 96
@@ -54,7 +56,7 @@ class MapLibrary:
     def __init__(self, folder=MAPS_DIR):
         self.maps = {}
         for path in sorted(glob.glob(os.path.join(folder, '*.png'))):
-            self.maps[os.path.splitext(os.path.basename(path))[0]] = _layout(cv2.imread(path))
+            self.maps[os.path.splitext(os.path.basename(path))[0]] = _layout(picture.read(path))
 
     def identify(self, frame):
         """(图名, 相关系数)；和哪张图都不像时图名为 None。"""

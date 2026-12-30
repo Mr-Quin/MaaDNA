@@ -101,6 +101,17 @@ class GameWindowTest(unittest.TestCase):
                 game = Game((1920, 1200))
                 self.assertEqual((self.run_task(entry, game), game.inputs), ((FAILED, why), []))
 
+    def test_a_crash_while_reading_the_screen_fails_without_locking(self):
+        """看不了画面时不操作，也不当作反作弊。"""
+        broken = patch.object(screen.screens, 'classify', side_effect=AttributeError('no picture'))
+        locked = patch.object(screen.halt, 'lock')
+        for entry in sorted(ENTRIES - window.NO_GAME):
+            with self.subTest(entry), broken as classify, locked as lock:
+                game = Game((1280, 720))
+                self.assertEqual((self.run_task(entry, game), game.inputs), ((FAILED, screen.CRASHED), []))
+                classify.assert_called()
+                lock.assert_not_called()
+
     def test_a_step_without_the_game_runs_at_any_size(self):
         _, said = self.run_task('AdviceMain', Game((1920, 1200)))
         self.assertIn('更新', said)

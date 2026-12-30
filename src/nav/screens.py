@@ -8,6 +8,7 @@ import re
 import cv2
 import numpy as np
 
+from src.device import picture
 from src.nav import graph
 from src.nav import text_zh as T
 
@@ -35,7 +36,7 @@ ICON_MIN = 0.7
 
 @functools.cache
 def _icon(name):
-    return cv2.imread(os.path.join(os.path.dirname(__file__), f'{name}.png'), cv2.IMREAD_GRAYSCALE).astype(np.float32)
+    return picture.read(os.path.join(os.path.dirname(__file__), f'{name}.png'), cv2.IMREAD_GRAYSCALE).astype(np.float32)
 
 
 def icon_score(img, name, box):

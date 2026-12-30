@@ -184,6 +184,7 @@ class ScreenTest(Case):
             dev.before_input()
 
     def test_stop_everything_stops_the_tasker_and_fails(self):
+        anticheat.tripped.set()
         self.assertFalse(screen.StopEverything().run(self.context, None))
         self.context.tasker.post_stop.assert_called_once_with()
 
@@ -1009,6 +1010,14 @@ def node(*following, action=None, **more):
     return {'pre_delay': 0, 'post_delay': 0, 'rate_limit': 0, 'timeout': 300, 'next': list(following), **acts, **more}
 
 
+class Seen(screen.StopEverything):
+    """当作刚看到反作弊提示。"""
+
+    def run(self, context, argv):
+        anticheat.tripped.set()
+        return super().run(context, argv)
+
+
 class ScanTest(unittest.TestCase):
     """扫描任务由真正的 MaaFramework 在「智能体操作」里运行，节点是这里编的。"""
 
@@ -1024,7 +1033,7 @@ class ScanTest(unittest.TestCase):
         resource, self.game, self.tasker, self.paid = Resource(), Still(), Tasker(), Paid()
         for name, action in (
             ('ServeAgent', session.ServeAgent(folder.name)),
-            ('StopEverything', screen.StopEverything()),
+            ('StopEverything', Seen()),
             ('Fail', screen.Fail()),
             ('Told', Told()),
             ('Paid', self.paid),

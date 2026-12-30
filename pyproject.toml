@@ -16,12 +16,16 @@ target-version = "py312"
 line-length = 140
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP", "TID251"]
 # 去掉的几条只挑写法，不会查出问题
 ignore = ["E402", "B008", "B904", "B905", "E731", "UP031"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["B007", "B017", "B023"]
+"tests/*" = ["B007", "B017", "B023", "TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"cv2.imread".msg = "Windows 上打不开带中文的路径，请用 src.device.picture.read"
+"cv2.imwrite".msg = "Windows 上写不了带中文的路径，请用 src.session.files.save_jpg"
 
 [tool.ruff.format]
 quote-style = "preserve"

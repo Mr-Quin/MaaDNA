@@ -7,6 +7,7 @@
 import json
 import os
 import time
+import traceback
 import zlib
 
 import cv2
@@ -29,6 +30,8 @@ TARGETS = ('enter', 'confirm', 'back')
 
 # 左上角返回标记右边的界面标题
 TITLE = (0.04, 0, 0.16, 0.055)
+
+CRASHED = '程序内部错误，任务已停止。请将运行记录反馈给开发者，分享前先遮挡个人信息'
 
 
 class Look:
@@ -113,7 +116,12 @@ class ScreenIs(CustomRecognition):
         h, w = argv.image.shape[:2]
         name, info, scr = 'anticheat', {}, None
         if not anticheat.tripped.is_set():
-            name, info, scr = look.at(context, argv.image)
+            try:
+                name, info, scr = look.at(context, argv.image)
+            except Exception:
+                trace.log(traceback.format_exc())
+                # 看不了画面就不知道有没有反作弊提示，交给 StopEverything 结束任务
+                return self.AnalyzeResult(box=(0, 0, w, h), detail={}) if 'anticheat' in want['is'] else None
             if anticheat.tripped.is_set():
                 name, info = 'anticheat', {}
         if name not in want['is'] or any(info.get(k) != v for k, v in want.get('where', {}).items()):
@@ -190,10 +198,13 @@ halt = Halt()
 
 
 class StopEverything(CustomAction):
-    """反作弊报错后停下，用户解除之前，后面的任务一开始也会走到这里。"""
+    """反作弊报错后停下，用户解除之前，后面的任务一开始也会走到这里。只是看不了画面时不锁定。"""
 
     def run(self, context, argv):
-        halt.now(context)
+        if anticheat.tripped.is_set():
+            halt.now(context)
+        else:
+            failed(context, CRASHED)
         return False
 
 

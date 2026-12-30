@@ -11,6 +11,8 @@ import time
 
 import cv2
 
+from src.device import picture
+
 TEMPLATE = os.path.join(os.path.dirname(__file__), 'marker', 'objective.png')
 # 模板是从 2560 宽的画面上截的
 TEMPLATE_WIDTH = 2560
@@ -40,7 +42,7 @@ class MarkerWalk:
         """dodge：闪避键，冲刺也是它。"""
         self.dev, self.dodge = dev, dodge
         self.clock = clock
-        self.template = cv2.imread(TEMPLATE)
+        self.template = picture.read(TEMPLATE)
         self.last_y = None
         self.steps = []
         self.t0 = None

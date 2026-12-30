@@ -99,7 +99,7 @@ class ScanStep(CustomRecognition):
             if hasattr(job, 'progress') and not desk.brief and (parts := job.progress()):
                 progress(context, parts)
         except Exception:
-            # 框架把识别里的异常当作没有识别到，会一直等到超时
+            # 只当作没有识别到的话，会一直等到超时
             trace.log(traceback.format_exc())
             job.problem = '程序内部错误'
             return None

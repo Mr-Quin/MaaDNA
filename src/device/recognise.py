@@ -6,6 +6,8 @@ import os
 
 import cv2
 
+from src.device import picture
+
 ASSETS = os.path.join(os.path.dirname(__file__), 'templates', 'coco.json')
 THRESHOLD = 0.8
 # 不给区域时，模板可以偏离截取位置这么多，占画面宽高的比例
@@ -32,7 +34,7 @@ class Templates:
             if label not in self.marks:
                 raise ValueError(f'没有模板「{label}」')
             name, box = self.marks[label]
-            whole = cv2.imread(os.path.join(self.folder, name))
+            whole = picture.read(os.path.join(self.folder, name))
             x, y, w, h = (round(v) for v in box)
             H, W = whole.shape[:2]
             scale = min(width / W, height / H)

@@ -1,8 +1,43 @@
+import functools
+import traceback
+
+from steps import trace
+
 from custom import assist, claim, collect, farm, forge, goal, inventory, mission, notify, play, report, screen, session, teleport, unlock
+
+
+def caught(call, otherwise):
+    """回调里的异常只会被 ctypes 打印出来，框架拿到的返回值是随机的，多半算作识别到或成功。"""
+
+    @functools.wraps(call)
+    def run(context, argv):
+        try:
+            return call(context, argv)
+        except Exception:
+            trace.log(traceback.format_exc())
+            return otherwise
+
+    return run
+
+
+class Safe:
+    """登记到 server 之前，先接住每个识别和动作的异常。"""
+
+    def __init__(self, server):
+        self.server = server
+
+    def register_custom_recognition(self, name, one):
+        one.analyze = caught(one.analyze, None)
+        self.server.register_custom_recognition(name, one)
+
+    def register_custom_action(self, name, one):
+        one.run = caught(one.run, False)
+        self.server.register_custom_action(name, one)
 
 
 def register(server, data):
     """server 是 AgentServer，或者测试里直接用的 Resource。"""
+    server = Safe(server)
     screen.halt.set_up(data)
     server.register_custom_recognition('StuckOn', screen.StuckOn())
     server.register_custom_recognition('Screen', screen.ScreenIs())
