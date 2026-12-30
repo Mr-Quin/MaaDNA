@@ -338,6 +338,7 @@
                 },
                 {
                     "name": "直接铸造",
+                    "label": "直接铸造（实验性）",
                     "description": "核对确认窗口中的名称和数量后开始铸造。铸造完成后，可通过「领取奖励」或再次运行本任务领取。",
                     "pipeline_override": {
                         "ForgeMakeStart": {
@@ -461,6 +462,7 @@
                 },
                 {
                     "name": "直接解锁",
+                    "label": "直接解锁（实验性）",
                     "description": "核对思绪片段后解锁，解锁后无法撤销。",
                     "pipeline_override": {
                         "UnlockStart": {

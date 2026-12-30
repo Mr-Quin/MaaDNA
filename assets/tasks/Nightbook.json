@@ -3,7 +3,7 @@
         {
             "name": "Nightbook",
             "label": "挑战夜航手册",
-            "description": "重复挑战夜航手册中的一个关卡。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "重复挑战夜航手册中的一个关卡。\n\n驱逐关卡为实验性支持。技能在「设置 → 战斗」中配置。",
             "entry": "NightbookMain",
             "group": ["Mission"],
             "option": ["NightbookLevel", "NightbookCount", "RunLimit"]

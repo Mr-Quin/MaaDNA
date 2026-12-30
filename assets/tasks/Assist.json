@@ -17,7 +17,7 @@
             "cases": [
                 {
                     "name": "PickUp",
-                    "label": "自动拾取",
+                    "label": "自动拾取（实验性）",
                     "pipeline_override": {
                         "AssistRun": {
                             "attach": { "自动拾取": true }
@@ -26,7 +26,7 @@
                 },
                 {
                     "name": "Dialog",
-                    "label": "自动跳过肉鸽对话",
+                    "label": "自动跳过肉鸽对话（实验性）",
                     "pipeline_override": {
                         "AssistRun": {
                             "attach": { "自动跳过肉鸽对话": true }
@@ -35,7 +35,7 @@
                 },
                 {
                     "name": "Maze",
-                    "label": "自动解锁迷宫机关",
+                    "label": "自动解锁迷宫机关（实验性）",
                     "pipeline_override": {
                         "AssistRun": {
                             "attach": { "自动解锁迷宫机关": true }
@@ -44,7 +44,7 @@
                 },
                 {
                     "name": "Roulette",
-                    "label": "自动解锁轮盘机关",
+                    "label": "自动解锁轮盘机关（实验性）",
                     "pipeline_override": {
                         "AssistRun": {
                             "attach": { "自动解锁轮盘机关": true }

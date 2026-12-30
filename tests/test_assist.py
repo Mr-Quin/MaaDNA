@@ -623,7 +623,7 @@ class OptionTest(unittest.TestCase):
         cases = file['option']['AssistHelpers']['cases']
         asked = [name for c in cases for name in c['pipeline_override']['AssistRun']['attach']]
         self.assertEqual(asked, [helper.name for helper in assist.HELPERS])
-        self.assertEqual(asked, [c['label'] for c in cases])
+        self.assertEqual(asked, [c['label'].removesuffix('（实验性）') for c in cases])
 
 
 if __name__ == '__main__':
