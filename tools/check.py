@@ -21,7 +21,10 @@ JOBS = ASSETS.parent / 'tools' / 'mxu' / 'ui' / 'jobs.ts'
 # 预设会带到每台电脑上，不能运行某个人的程序，也不能有本机路径和网址
 PERSONAL = re.compile(r'__MXU_|[A-Za-z]:[\\/]|\.exe\b|https?:', re.I)
 LINKS = ('next', 'on_error')
-GUARD = '[JumpBack]PopupAntiCheat'
+JUMP = '[JumpBack]'
+GUARD = f'{JUMP}PopupAntiCheat'
+# 这些识别由 agent 决定还要不要再来一次，所以不需要 max_hit
+COUNTED = {'RedDot', 'FarmStep', 'GoalStep'}
 SPENDING = re.compile('购买|兑换|充值|签约|铸造确认|开始铸造|加速|追忆|根源|^\\^?解锁')
 # 会花掉东西的节点：点之前依次核对的三项，和唯一能走到它的节点
 PAYS = {
@@ -48,7 +51,11 @@ def many(value):
 def linked(node, links=LINKS):
     """node 能走到的节点。"""
     listed = [item for link in links for item in many(node.get(link, []))]
-    return [re.sub(r'^(\[[^\]]+\])+', '', item) if isinstance(item, str) else item['name'] for item in listed]
+    return [name_of(item) for item in listed]
+
+
+def name_of(item):
+    return re.sub(r'^(\[[^\]]+\])+', '', item) if isinstance(item, str) else item['name']
 
 
 def walk(value, key):
@@ -110,6 +117,26 @@ def check_nodes(nodes, where, problems):
             for image in many(template):
                 if not (BASE / 'image' / image).exists():
                     problems.append(f'{where[name]}: {name} 缺图片 {image}')
+
+
+def check_limits(nodes, where, problems):
+    """跳转后会回到原来的列表，timeout 也重新计时，没有 max_hit 就可能一直重复。SceneAnyEnter… 以识别不到为止，不点击。"""
+    jumps = {name_of(i) for node in nodes.values() for link in LINKS for i in many(node.get(link, [])) if JUMP in str(i)}
+    for name in sorted(jumps & nodes.keys() - {name_of(GUARD)}):
+        counted = COUNTED.intersection(walk(nodes[name], 'custom_recognition'))
+        if 'max_hit' not in nodes[name] and not counted and (is_input(nodes[name]) or not name.startswith('SceneAnyEnter')):
+            problems.append(f'{where[name]}: {name} 会跳转后返回，要有 max_hit')
+
+
+def check_reached(nodes, where, sources, problems):
+    """没有节点、任务和代码用到的节点，多半是从 next 里漏掉了。sources 是任务和代码的内容。"""
+    used = {n for node in nodes.values() for n in linked(node)}
+    used |= {n for node in nodes.values() for key in ('all_of', 'any_of') for group in walk(node, key) for n in group if isinstance(n, str)}
+    # 代码里的 LetterLevel{n} 这样的名字只有前半部分
+    named = set(re.findall(r'[\'"](\w+)', sources))
+    for name in nodes:
+        if name not in used and not {name, name.rstrip('0123456789')} & named:
+            problems.append(f'{where[name]}: 没有地方用到 {name}')
 
 
 def check_spending(nodes, where, problems):
@@ -337,11 +364,19 @@ def check_schema(tools, problems):
             problems.append(f'{file.name}: {"/".join(map(str, error.path))}: {error.message[:200]}')
 
 
+def read_sources():
+    root = ASSETS.parent
+    files = [*(ASSETS / 'tasks').glob('*.json'), *(f for d in ('agent', 'src') for f in (root / d).rglob('*.py'))]
+    return '\n'.join(f.read_text('utf-8') for f in files)
+
+
 def main():
     problems = []
     nodes, where = load(problems)
     check_nodes(nodes, where, problems)
     check_guard(nodes, where, problems)
+    check_limits(nodes, where, problems)
+    check_reached(nodes, where, read_sources(), problems)
     check_spending(nodes, where, problems)
     check_giving(nodes, where, problems)
     check_interface(nodes, problems)

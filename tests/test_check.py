@@ -1,4 +1,6 @@
 # tools/check.py 能放过现在的资源，也能发现改坏的
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -25,6 +27,126 @@ def problems(checked, change=lambda nodes: None):
 
 def swap(old, new):
     return lambda text: text.replace(old, new)
+
+
+class NodesTest(unittest.TestCase):
+    """节点引用的东西都要存在，否则要到运行时才会失败。"""
+
+    def test_what_does_not_exist_is_found(self):
+        self.assertEqual(problems(check.check_nodes), [])
+
+        def follow(nodes):
+            nodes['LettersLoop']['next'].append('[JumpBack]NoSuchNode')
+
+        def part(nodes):
+            nodes['LetterGot']['recognition']['param']['all_of'].append('NoSuchNode')
+
+        def forget(nodes):
+            nodes['ClaimRenownForget']['action']['param']['custom_action_param']['forget'].append('NoSuchNode')
+
+        def action(nodes):
+            nodes['LetterNext']['action']['param']['custom_action'] = 'NoSuchAction'
+
+        def look(nodes):
+            nodes['LetterPay']['recognition'] = {'type': 'Custom', 'param': {'custom_recognition': 'NoSuchLook'}}
+
+        def image(nodes):
+            nodes['LetterLevel6']['recognition']['param']['template'] = ['Inventory/NoSuchImage.png']
+
+        for change, told in (
+            (follow, 'Letters.json: LettersLoop 引用了不存在的节点 NoSuchNode'),
+            (part, 'Letters.json: LetterGot 引用了不存在的节点 NoSuchNode'),
+            (forget, 'ClaimPages.json: ClaimRenownForget 引用了不存在的节点 NoSuchNode'),
+            (action, 'Letters.json: LetterNext 用了没有注册的 NoSuchAction'),
+            (look, 'Letters.json: LetterPay 用了没有注册的 NoSuchLook'),
+            (image, 'Letters.json: LetterLevel6 缺图片 Inventory/NoSuchImage.png'),
+        ):
+            self.assertEqual(problems(check.check_nodes, change), [told], change.__name__)
+
+    def test_a_name_used_twice_is_found(self):
+        """后读到的会盖掉前面的，两个文件里就有一个不起作用。"""
+        with tempfile.TemporaryDirectory() as folder:
+            for file in ('A.json', 'B.json'):
+                path = Path(folder, 'pipeline', file)
+                path.parent.mkdir(exist_ok=True)
+                path.write_text('{"$comment": "说明", "Same": {}}', 'utf-8')
+            found = []
+            with patch.object(check, 'BASE', Path(folder)):
+                check.load(found)
+        self.assertEqual(found, ['B.json: 节点 Same 和 A.json 里的重名'])
+
+
+class LoopTest(unittest.TestCase):
+    """跳转后返回的节点要有次数上限，每个节点都要有地方用到。"""
+
+    def test_a_jump_that_could_repeat_for_ever_is_found(self):
+        self.assertEqual(problems(check.check_limits), [])
+
+        def click(nodes):
+            del nodes['PopupBlankClose']['max_hit']
+
+        def step(nodes):
+            del nodes['__GalleryMenu']['max_hit']
+
+        def scene(nodes):
+            nodes['SceneAnyEnterMap']['action'] = {'type': 'Click'}
+
+        for change in (click, step, scene):
+            found = problems(check.check_limits, change)
+            self.assertEqual(len(found), 1, change.__name__)
+            self.assertIn('要有 max_hit', found[0])
+
+    def test_a_node_dropped_from_its_only_list_is_found(self):
+        def unused(change=lambda nodes: None):
+            return problems(lambda *given: check.check_reached(*given[:2], check.read_sources(), given[2]), change)
+
+        self.assertEqual(unused(), [])
+        found = unused(lambda nodes: nodes['MoonHunterDone']['next'].remove('MoonHunterEnd'))
+        self.assertEqual(found, ['MoonHunter.json: 没有地方用到 MoonHunterEnd'])
+
+
+class MainTest(unittest.TestCase):
+    """运行一次要做全部检查，发现问题时返回失败，持续集成才会停下。"""
+
+    def run_main(self, change=lambda nodes: None):
+        nodes, where = check.load([])
+        change(nodes)
+        with (
+            patch.object(check, 'load', lambda problems: (nodes, where)),
+            patch.object(sys, 'argv', ['check.py']),
+            contextlib.redirect_stdout(io.StringIO()) as told,
+        ):
+            return check.main(), told.getvalue()
+
+    def test_a_problem_fails_the_run(self):
+        self.assertFalse(self.run_main()[0])
+
+        def broken(nodes):
+            nodes['LettersLoop']['next'][0] = 'NoSuchNode'
+            nodes['ForgePay']['enabled'] = True
+            nodes['ClaimRenown']['enabled'] = True
+            nodes['MoonHunterDone']['next'].remove('MoonHunterEnd')
+            del nodes['__GalleryMenu']['max_hit']
+            nodes['LetterBuyMain']['desc'] = '买密函'
+
+        failed, told = self.run_main(broken)
+        self.assertTrue(failed)
+        for each in (
+            '不存在的节点 NoSuchNode',
+            f'开头要加 {check.GUARD}',
+            'ForgePay 要默认关闭',
+            'ClaimRenown 要默认关闭',
+            '没有地方用到 MoonHunterEnd',
+            '__GalleryMenu 会跳转后返回',
+            '入口 LetterBuyMain',
+        ):
+            self.assertIn(each, told)
+
+    def test_results_that_differ_from_the_interface_fail_the_run(self):
+        with patch.object(check, 'reported_results', lambda code: {'surprise'}):
+            failed, told = self.run_main()
+        self.assertTrue(failed)
+        self.assertIn('Farm 的结果 surprise 没有写在 jobs.ts 的 results 中', told)
 
 
 class GuardTest(unittest.TestCase):
@@ -190,6 +312,10 @@ class InterfaceTest(unittest.TestCase):
             for task in ('LetterBuy', 'ForgeMake', 'Unlock'):
                 self.assertRegex(found, f'{task} 的「.*」会消耗物品，要在 jobs.ts 的 abortable', new)
 
+    def test_what_a_task_uses_must_be_written_in_the_interface(self):
+        found = self.problems('mxu/ui/jobs.ts', swap("'UnlockMode') === '直接解锁'", "'UnlockMode') === '直接铸造'"))
+        self.assertIn('Unlock 的「直接解锁」会消耗物品，要在 jobs.ts 的 uses 中写明', found)
+
     def test_an_option_that_spends_must_be_reset_by_the_import(self):
         found = self.problems('mxu/ui/jobs.ts', swap("'ForgeMakeMode', 'UnlockMode'", "'UnlockMode'"))
         self.assertEqual(len(found), 1)
@@ -202,6 +328,10 @@ class InterfaceTest(unittest.TestCase):
             ('assets/tasks/Letters.json', '"name": "一直等待"', '"name": "等待"', '一直等待'),
             ('assets/tasks/Settings.json', '"不使用"', '"关闭"', 'Manual 没有「不使用」'),
             ('assets/tasks/Inventory.json', '"直接铸造"', '"铸造"', '直接铸造'),
+            ('assets/tasks/Inventory.json', '"entry": "LetterBuyMain"', '"entry": "Buying"', '入口 Buying 不存在'),
+            ('assets/tasks/Inventory.json', '"LetterBuyTarget",', '"LetterBuyAim",', '不存在的选项 LetterBuyAim'),
+            ('assets/tasks/Inventory.json', '"LetterPay": {', '"LetterPays": {', '不存在的节点 LetterPays'),
+            ('assets/tasks/Inventory.json', '"default_case": "未拥有"', '"default_case": "没有的"', '默认值 没有的 不存在'),
             ('assets/tasks/LiftStop.json', '"LiftStop"', '"Lift"', 'LiftStop'),
             ('assets/tasks/TestNotice.json', '"TestNotice"', '"Notice"', 'TestNotice'),
             ('mxu/ui/Tools.tsx', "name: 'Session'", "name: 'Sessions'", 'Sessions'),
@@ -229,6 +359,13 @@ class InterfaceTest(unittest.TestCase):
             ('assets/tasks/Presets.json', swap(preset, preset + '"option": {"LetterBuyMode": "直接购买"},')),
         ):
             self.assertIn('不能是默认值', '\n'.join(self.problems(file, edit)))
+
+    def test_a_preset_holds_nothing_from_one_computer(self):
+        """预设会带到每台电脑上。"""
+        name = '"name": "LetterBuy",'
+        for text in ('C:/Games/start.exe', 'https://example.com', '__MXU_LAUNCH__'):
+            found = self.problems('assets/tasks/Presets.json', swap(name, f'{name} "note": "{text}",'))
+            self.assertIn('含有只属于某台电脑的内容', '\n'.join(found), text)
 
     def test_only_its_own_option_hands_in_items(self):
         claim, own = 'assets/tasks/Claim.json', '"ClaimRenown": { "enabled": true }'
@@ -272,7 +409,8 @@ class ResultsTest(unittest.TestCase):
         self.assertIn('agent 不会报告', self.problems(", results: { nothing: '无', plan: '计划', short: '少', more: '多' }")[0])
 
     def test_names_that_cannot_be_checked(self):
-        self.assertIn('直接写出名称', self.problems('', agent='from custom.message import result\nresult(context, name)\n')[0])
+        for name in ('name', '1', "'a' if short else name"):
+            self.assertIn('直接写出名称', self.problems('', agent=f'from custom.message import result\nresult(context, {name})\n')[0])
         self.assertIn('REPORTERS', self.problems('', file='claim')[0])
         self.assertIn(
             '不能叫 done',

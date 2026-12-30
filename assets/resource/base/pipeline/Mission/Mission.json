@@ -115,6 +115,7 @@
             "type": "And",
             "param": { "all_of": ["InBoot"] }
         },
+        "max_hit": 5,
         "next": ["__SceneInWorld", "[JumpBack]SceneAnyEnterWorld"]
     }
 }
