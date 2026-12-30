@@ -26,7 +26,7 @@ class PlayTest(unittest.TestCase):
     def test_no_commission_is_skipped_with_what_was_offered(self):
         played = play(LETTER, NotOffered(None, T.ENDLESS, {'角色': ['驱逐'], '武器': None, '魔之楔': None}))
         self.assertEqual((played.skipped, played.letters_left), (True, True))
-        self.assertEqual(played.note, '没有找到无尽委托。当前提供：角色（驱逐）。未持有武器、魔之楔密函')
+        self.assertEqual(played.note, '没有找到扼守或探险委托。当前提供：角色（驱逐）。未持有武器、魔之楔密函')
         played = play(LETTER, NotOffered('武器', J.MODE, ['驱逐', '探险/无尽']))
         self.assertEqual(played.note, '「武器」密函中没有找到「扼守」委托。当前提供：驱逐、探险/无尽')
 

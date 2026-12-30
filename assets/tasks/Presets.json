@@ -7,7 +7,10 @@
             "task": [
                 {
                     "name": "Letters",
-                    "enabled": true
+                    "enabled": true,
+                    "option": {
+                        "LettersUse": "未满级优先"
+                    }
                 },
                 {
                     "name": "Farm",

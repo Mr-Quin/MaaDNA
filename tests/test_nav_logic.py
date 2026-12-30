@@ -560,6 +560,22 @@ class TestStartScreen(unittest.TestCase):
             E.open_letter(nav, screen(*tab), 'commission', ('start', T.TABS[2]), {})
         self.assertEqual(backend.actions, [])
 
+    def test_an_endless_mission_that_cannot_be_played_is_passed_over(self):
+        tab = [('角色', 0.15, 0.4), ('勘察/无尽', 0.1, 0.62), ('探险/无尽', 0.1, 0.72), ('武器', 0.37, 0.4), ('勘察/无尽', 0.32, 0.72)]
+        nav, backend = navigator(Letter(T.ENDLESS))
+        self.assertFalse(E.open_letter(nav, screen(*tab), 'commission', ('start', T.TABS[2]), {}))
+        self.assertEqual(backend.actions, [('click', 0.1, 0.72)])
+        nav, backend = navigator(Letter(T.ENDLESS, column='武器'))
+        with self.assertRaises(NotOffered):
+            E.open_letter(nav, screen(*tab), 'commission', ('start', T.TABS[2]), {})
+        self.assertEqual(backend.actions, [])
+
+        # 刚打开这一栏时，选中的可能正是打不了的那个
+        entries = [{'mode': '勘察/无尽', 'y': 0.22}, {'mode': '扼守/无尽', 'y': 0.28}]
+        info = {'via': T.TABS[2], 'mode': '勘察/无尽', 'lv': 40, 'tiers': [], 'entries': entries, 'column': '武器'}
+        self.assertFalse(H.on_start(nav, screen(), info))
+        self.assertEqual(backend.actions, [('click', H.LETTER_ENTRY_X, 0.28)])
+
     def test_every_column_out_of_letters_is_reported_as_no_letters(self):
         tab = [
             ('角色', 0.15, 0.4),

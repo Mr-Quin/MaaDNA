@@ -45,7 +45,9 @@ SETTINGS = '设置'
 MANUAL_SKIP = '不使用'
 LETTER_TITLE = '选择密函'
 LETTER_GIVE_UP = '放弃'
+# 找密函时表示下面任意一种。勘察也是无尽委托，但还不会打
 ENDLESS = '/无尽'
+ENDLESS_MISSIONS = ('扼守/无尽', '探险/无尽')
 # 委托密函每栏名字下面的「持有数 111」
 LETTERS_HELD = r'持有数\s*(\d+)'
 # 商店里的密函和它的购买窗口

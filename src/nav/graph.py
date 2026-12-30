@@ -12,6 +12,8 @@ edge / handler 返回 True 表示到达目标，False 表示做了一步操作�
 NotImplemented 表示交给导航器的默认规则。
 """
 
+from src.nav import text_zh as T
+
 DETECTORS = []
 EDGES = {}
 SIDEWAYS = []
@@ -57,6 +59,11 @@ class NotOffered(NavError):
         super().__init__(
             '%s未找到%s，请在整点刷新后重试。' % ('「%s」栏' % column if column else '所有栏位', '「%s」委托' % mode.lstrip('/'))
         )
+
+
+def fits(mode, text):
+    """画面上写着 text 的密函委托是不是要找的 mode。"""
+    return any(m in text for m in T.ENDLESS_MISSIONS) if mode == T.ENDLESS else mode in text
 
 
 def detector(order):

@@ -60,7 +60,7 @@ def job_from(settings):
 
 def not_offered(e):
     """要找什么、现在有什么。offered 只看一栏时是委托名的列表，看所有栏时是 {栏: 委托名的列表}，没有密函的栏是 None。"""
-    kind = "无尽委托" if e.mode == T.ENDLESS else f"「{e.mode.removesuffix(T.ENDLESS)}」委托"
+    kind = "扼守或探险委托" if e.mode == T.ENDLESS else f"「{e.mode.removesuffix(T.ENDLESS)}」委托"
     listed = lambda names: '、'.join(names) or '未识别到委托'
     offered, note = e.offered, ''
     if isinstance(offered, dict):

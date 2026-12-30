@@ -258,9 +258,9 @@ def pick_letter_entry(nav, info):
         nav.log('  当前栏位「%s」与所选栏位不符，返回重新选择' % info['column'])
         nav.b.key('esc')
         return False
-    if info['mode'] and g['mode'] in info['mode']:
+    if info['mode'] and graph.fits(g['mode'], info['mode']):
         return True
-    entry = next((e for e in info['entries'] if g['mode'] in e['mode']), None)
+    entry = next((e for e in info['entries'] if graph.fits(g['mode'], e['mode'])), None)
     if entry is None:
         if g['column']:
             raise NotOffered(info['column'], g['mode'], [e['mode'] for e in info['entries']])

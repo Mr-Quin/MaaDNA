@@ -53,7 +53,7 @@
         "LettersMode": {
             "type": "select",
             "label": "委托类型",
-            "description": "仅支持无尽委托。",
+            "description": "仅支持扼守和探险的无尽委托。",
             "cases": [
                 {
                     "name": "任意",

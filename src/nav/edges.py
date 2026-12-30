@@ -155,7 +155,7 @@ def open_letter(nav, scr, here, nxt, info):
     for col in cols:
         if col not in heads or col in empty:
             continue
-        hit = next((e for e in letter_entries(scr, heads[col]) if nav.goal['mode'] in e['t']), None)
+        hit = next((e for e in letter_entries(scr, heads[col]) if graph.fits(nav.goal['mode'], e['t'])), None)
         if hit:
             nav.log('  打开「%s」栏中的「%s」' % (col, hit['t']))
             nav.click(hit)
