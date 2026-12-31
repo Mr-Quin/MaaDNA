@@ -1,0 +1,121 @@
+diff --git a/src/components/LogsPanel.tsx b/src/components/LogsPanel.tsx
+index 0a48f0e..36043a6 100644
+--- a/src/components/LogsPanel.tsx
++++ b/src/components/LogsPanel.tsx
+@@ -1,5 +1,4 @@
+ import { InspectorHeader } from './app/InspectorHeader';
+-import { BuiltinSkinDecor } from './skins/BuiltinSkinDecor';
+ import {
+   Fragment,
+   useRef,
+@@ -282,7 +281,6 @@ export function LogsPanel() {
+                 </button>
+               ))}
+             </span>
+-            <BuiltinSkinDecor slot="logs" />
+           </>
+         }
+         actions={
+diff --git a/src/components/ScreenshotPanel.tsx b/src/components/ScreenshotPanel.tsx
+index 5af4fa2..37c0feb 100644
+--- a/src/components/ScreenshotPanel.tsx
++++ b/src/components/ScreenshotPanel.tsx
+@@ -1,5 +1,4 @@
+ import { InspectorHeader } from './app/InspectorHeader';
+-import { BuiltinSkinDecor } from './skins/BuiltinSkinDecor';
+ import { useState, useEffect, useRef, useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import {
+@@ -453,7 +452,6 @@ export function ScreenshotPanel() {
+                 </>
+               ) : (
+                 <div className="flex flex-col items-center gap-2 text-text-muted">
+-                  <BuiltinSkinDecor slot="screenshot" />
+                   <Monitor className="w-10 h-10 opacity-30" />
+                   {captureFailed ? (
+                     <span className="text-xs text-error">{t('screenshot.streamFailed')}</span>
+diff --git a/src/components/TaskList.tsx b/src/components/TaskList.tsx
+index 2d1d0a6..e81856d 100644
+--- a/src/components/TaskList.tsx
++++ b/src/components/TaskList.tsx
+@@ -59,7 +59,6 @@ import { toast } from 'sonner';
+ import clsx from 'clsx';
+ import { getAllMxuSpecialTasks, getAllMxuSpecialTasksOptions } from '@/types/specialTasks.ts';
+ import { taskCollisionDetection } from '@/utils/taskSorting';
+-import { BuiltinSkinDecor } from './skins/BuiltinSkinDecor';
+ 
+ /** 单个预设卡片 */
+ function PresetCard({ preset, onApply }: { preset: PresetItem; onApply: () => void }) {
+@@ -594,7 +593,6 @@ export function TaskList() {
+           {hasPresets ? (
+             <>
+               <PresetSelector instanceId={instance.id} presets={presets} />
+-              <BuiltinSkinDecor slot="tasks" />
+             </>
+           ) : (
+             <div
+@@ -619,7 +617,6 @@ export function TaskList() {
+                 {t('taskList.addTask')}
+               </button>
+               <ImportConfigButton instanceId={instance.id} />
+-              <BuiltinSkinDecor slot="tasks" />
+             </div>
+           )}
+         </div>
+@@ -714,7 +711,6 @@ export function TaskList() {
+             </SortableContext>
+           </DndContext>
+         </div>
+-        <BuiltinSkinDecor slot="tasks" />
+       </div>
+       {menuState.isOpen && (
+         <ContextMenu items={menuState.items} position={menuState.position} onClose={hideMenu} />
+diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
+index 48a197c..c87b3ee 100644
+--- a/src/components/Toolbar.tsx
++++ b/src/components/Toolbar.tsx
+@@ -81,7 +81,6 @@ import { resolveI18nText } from '@/services/contentResolver';
+ import { getInterfaceLangKey } from '@/i18n';
+ import { PermissionModal } from './toolbar/PermissionModal';
+ import { ScheduleButton } from './toolbar/ScheduleButton';
+-import { BuiltinSkinCompanion } from './skins/BuiltinSkinCompanion';
+ import {
+   startGlobalCallbackListener,
+   waitForCtrlResult,
+@@ -194,7 +193,6 @@ export function Toolbar({ headless, showAddPanel, onToggleAddPanel, className }:
+   const { t } = useTranslation();
+   const {
+     getActiveInstance,
+-    currentPage,
+     selectAllTasks,
+     collapseAllTasks,
+     updateInstance,
+@@ -1895,7 +1893,6 @@ export function Toolbar({ headless, showAddPanel, onToggleAddPanel, className }:
+ 
+       {/* 右侧执行按钮组 */}
+       <div className="flex items-center gap-2 relative">
+-        {currentPage === 'main' && <BuiltinSkinCompanion />}
+         {/* 定时执行按钮和状态气泡 */}
+         <ScheduleButton
+           enabledCount={instance?.schedulePolicies?.filter((p) => p.enabled).length || 0}
+diff --git a/src/components/index.ts b/src/components/index.ts
+index 27b6d9d..e7df0f6 100644
+--- a/src/components/index.ts
++++ b/src/components/index.ts
+@@ -19,7 +19,6 @@ export { AddTaskPanel } from './AddTaskPanel';
+ export { Toolbar } from './Toolbar';
+ export { ScreenshotPanel } from './ScreenshotPanel';
+ export { LogsPanel } from './LogsPanel';
+-export { SettingsPage } from './SettingsPage';
+ export { AutoWelcomeDialog, ManualWelcomeDialog } from './WelcomeDialog';
+ export { DeviceSelector } from './DeviceSelector';
+ export { ResourceSelector } from './ResourceSelector';
+diff --git a/src/components/settings/index.ts b/src/components/settings/index.ts
+index 1d87f45..b984be5 100644
+--- a/src/components/settings/index.ts
++++ b/src/components/settings/index.ts
+@@ -1,4 +1,3 @@
+-export { AppearanceSection } from './AppearanceSection';
+ export { SortableAccentTile } from './SortableAccentTile';
+ export { HotkeySection } from './HotkeySection';
+ export { GeneralSection } from './GeneralSection';
