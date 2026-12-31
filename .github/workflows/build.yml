@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     tags: [ 'v*' ]
+    branches: [ master ]
+    paths: [ 'tools/install.py', '.github/workflows/build.yml' ]
   workflow_dispatch:
 
 permissions:
