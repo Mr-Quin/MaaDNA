@@ -146,7 +146,7 @@ function StepLines({
   const said = logLines(record, (id) => id === task.maaTaskId, Boolean(traced));
   return (
     <>
-      {!traced && <p className="s dim">没有这个步骤的截图，可能尚未保存或已被清理。</p>}
+      {!traced && <p className="s dim">这个步骤没有截图，可能还没保存，或已被清理。</p>}
       <Lines lines={inOrder([...(traced ?? []), ...said])} />
     </>
   );
@@ -182,7 +182,7 @@ export function RecordPage({ name, record }: { name: string; record: RunHistoryR
           <span className="num">
             ，{moment(began)} 开始，用时 {duration(ended.getTime() - began.getTime())}
           </span>
-          。截图可能包含角色名称和聊天内容，分享前请先检查。
+          。截图可能包含角色名称和聊天内容，分享前请检查。
         </p>
       </div>
       <div className="pg parts">

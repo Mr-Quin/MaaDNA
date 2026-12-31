@@ -106,7 +106,7 @@ export function AddPanel({ instance, at }: { instance: Instance; at: number }) {
             </p>
           </>
         ) : (
-          <p className="s dim">指向一个步骤可查看说明，点击即可添加。</p>
+          <p className="s dim">将鼠标移到步骤上查看说明，点击即可添加。</p>
         )}
       </footer>
     </aside>

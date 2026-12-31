@@ -3,7 +3,7 @@
         {
             "name": "Letters",
             "label": "挑战委托密函",
-            "description": "使用密函挑战无尽委托，密函用完后结束。\n\n技能和密函奖励在「设置 → 战斗」中配置。",
+            "description": "使用密函挑战无尽委托，达到「最多局数」或密函用完后结束。\n\n技能和密函奖励在「设置 → 战斗」中设置。",
             "entry": "LettersMain",
             "group": ["Mission"],
             "option": ["LettersColumn", "LettersMode", "LettersUse", "LettersCount", "LettersNone"]
@@ -13,7 +13,7 @@
         "LettersColumn": {
             "type": "select",
             "label": "密函类型",
-            "description": "选择「任意」时，依次查找角色、武器和魔之楔，使用第一个有合适委托的。",
+            "description": "选择「任意」时，按角色、武器、魔之楔的顺序查找合适的委托。",
             "cases": [
                 {
                     "name": "任意",
@@ -53,7 +53,7 @@
         "LettersMode": {
             "type": "select",
             "label": "委托类型",
-            "description": "仅支持扼守和探险的无尽委托。",
+            "description": "仅支持无尽委托中的扼守和探险。",
             "cases": [
                 {
                     "name": "任意",
@@ -85,7 +85,7 @@
         "LettersUse": {
             "type": "select",
             "label": "使用密函",
-            "description": "持有多种密函时，每局开始时先用哪一种。用完后，游戏会自动换用其他密函。",
+            "description": "选择每局开始时先用哪种密函，用完后游戏会自动换用其他密函。每栏只检查排在最前的 8 种。",
             "cases": [
                 {
                     "name": "游戏内顺序",
@@ -98,7 +98,7 @@
                 },
                 {
                     "name": "未满级优先",
-                    "description": "先用未满级的角色和武器的密函，都没有时使用其他密函。需要先运行过「更新密函清单」，或「目标」为「自动选择」的「购买密函」。",
+                    "description": "先用未满级的角色和武器的密函，没有时使用其他密函。需要先运行过「更新密函清单」，或「目标」为「自动选择」的「购买密函」。",
                     "pipeline_override": {
                         "LettersPlay": {
                             "attach": { "使用密函": "未满级优先" }
@@ -107,7 +107,7 @@
                 },
                 {
                     "name": "指定名称优先",
-                    "description": "在下方填写名称。按填写的顺序使用，都没有时使用其他密函。",
+                    "description": "按填写的顺序使用，都没有时使用其他密函。",
                     "option": ["LettersNames"],
                     "pipeline_override": {
                         "LettersPlay": {
@@ -118,7 +118,7 @@
                 {
                     "name": "仅使用指定名称",
                     "label": "仅指定名称",
-                    "description": "在下方填写名称。每局只使用一种指定的密函，用完即撤离，不会使用其他密函。每栏最多检查排在最前的 8 种密函。",
+                    "description": "每局只使用一种指定的密函，用完即撤离，不会使用其他密函。",
                     "option": ["LettersNames"],
                     "pipeline_override": {
                         "LettersPlay": {
@@ -136,7 +136,7 @@
                 {
                     "name": "names",
                     "label": "名称",
-                    "description": "多个名称用顿号隔开，例如：煜明、止流。请填写与游戏中一致的名称。",
+                    "description": "填写游戏中的名称，多个用顿号隔开，例如：煜明、止流。",
                     "default": "",
                     "pipeline_type": "string",
                     "verify": "\\S",
@@ -163,7 +163,7 @@
                 },
                 {
                     "name": "等到下次刷新",
-                    "description": "委托密函每小时整点刷新，最多等待约 1 小时。",
+                    "description": "每次最多等待约 1 小时。刷新后仍没有合适的委托时，任务结束。",
                     "pipeline_override": {
                         "LettersPlay": {
                             "attach": { "没有委托时": "等到下次刷新" }
@@ -172,7 +172,7 @@
                 },
                 {
                     "name": "一直等待",
-                    "description": "每次整点刷新后再次检查，直到出现合适的委托或你停止任务。排在后面的任务会一直等待。",
+                    "description": "每次整点刷新后再次检查，直到出现合适的委托。后面的步骤会一直等待。",
                     "pipeline_override": {
                         "LettersPlay": {
                             "attach": { "没有委托时": "一直等待" }
@@ -185,12 +185,10 @@
         "LettersCount": {
             "type": "input",
             "label": "挑战次数",
-            "description": "委托中的敌人会逐轮增强，请按队伍强度设置每局轮次。",
             "inputs": [
                 {
                     "name": "rounds",
                     "label": "每局轮次",
-                    "description": "完成指定轮次后撤离。",
                     "default": "10",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]?$",
@@ -199,7 +197,7 @@
                 {
                     "name": "runs",
                     "label": "最多局数",
-                    "description": "完成指定局数或密函用完后结束。",
+                    "description": "密函用完时会提前结束。",
                     "default": "5",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]{0,2}$",

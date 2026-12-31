@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        请尽量提供可复现的信息。提交前可先查看 `README.md` 的「出现问题时」，以及 `docs/usage.md`。
+        请尽量提供可复现的信息。提交前可先查看 `docs/install.md` 的「出现问题时」，以及 `docs/usage.md`。
 
   - type: input
     id: version

@@ -11,8 +11,8 @@ import { StepOptions } from './StepPanel';
 import { find, isBusy, toolStep } from './workflows';
 
 const TOOLS = [
-  { name: 'Assist', about: '在你操作游戏时自动拾取、跳过对话和解锁机关。', options: true },
-  { name: 'Session', about: '允许本机的智能体操作游戏，直到你停止。' },
+  { name: 'Assist', about: '在你玩游戏时自动拾取、跳过肉鸽对话和解锁机关。', options: true },
+  { name: 'Session', about: '让本机的智能体操作游戏，直到你停止。' },
 ];
 
 /** 返回没能开始的原因 */
@@ -35,7 +35,7 @@ export function UnlockDialog({ onClose }: { onClose: () => void }) {
     <ConfirmDialog
       open
       title="解除反作弊锁定"
-      message="解除后可以重新运行任务。请先在游戏中确认反作弊提示已消失，并且游戏运行正常。"
+      message="请先确认游戏中的反作弊提示已消失，且游戏运行正常。解除后可以重新运行任务。"
       cancelText="取消"
       confirmText="解除锁定"
       destructive
@@ -61,7 +61,7 @@ export function ToolsPage() {
 
   return (
     <main className="main">
-      <PageHead title="工具" about="不属于工作流的功能，可随时单独使用。" />
+      <PageHead title="工具" about="随时可以单独使用的功能，不需要加入工作流。" />
       <div className="pg">
         {block && !locked && <p className="s warn">{block.text}</p>}
         {tools && failed?.id === tools.id && (

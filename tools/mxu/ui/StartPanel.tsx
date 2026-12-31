@@ -72,7 +72,9 @@ export function StartPanel({ instance, locked }: { instance: Instance; locked: b
 
         <div className="sect wide">
           <h2>运行前打开的程序</h2>
-          <p className="s dim">在连接游戏之前依次打开，例如游戏启动器。已经打开的程序可以跳过。</p>
+          <p className="s dim">
+            连接游戏前依次打开。要自动启动游戏，请选择游戏程序，MaaDNA 不会点击启动器的开始按钮。
+          </p>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={move}>
             <SortableContext items={preActions.map((action) => action.id)}>
               {preActions.map((action, index) => (

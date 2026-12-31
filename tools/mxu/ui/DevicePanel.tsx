@@ -116,7 +116,7 @@ export function DevicePanel() {
               ))}
             </div>
           ) : (
-            <p className="s dim">运行后在这里显示进度。</p>
+            <p className="s dim">运行后，这里会显示进度。</p>
           )}
         </div>
       </div>

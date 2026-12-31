@@ -134,7 +134,7 @@ function RemoteNotice({ shown, opening }: { shown: boolean; opening: boolean }) 
         {text}
         {!shown && (
           <span className="dim">
-            {text && ' '}下面是本机的工作流，修改不会同步到「{target}」。
+            {text && ' '}下面是本机的工作流，在这里修改不会同步到「{target}」。
           </span>
         )}
       </span>

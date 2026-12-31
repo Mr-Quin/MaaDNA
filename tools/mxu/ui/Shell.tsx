@@ -20,7 +20,7 @@ function Alarm() {
   if (!locked) return null;
   return (
     <div className="alarm" role="alert">
-      <span className="grow">检测到反作弊提示，所有任务已停止并锁定。请先确认游戏正常。</span>
+      <span className="grow">检测到反作弊提示，所有任务已停止并锁定。请先检查游戏是否正常。</span>
       <button type="button" onClick={() => setAsking(true)}>
         解除锁定
       </button>

@@ -12,7 +12,7 @@
                 {
                     "name": "不限局数",
                     "label": "不限",
-                    "description": "一直挑战，直到你停止任务。列表中排在后面的任务不会运行。",
+                    "description": "一直挑战，直到挑战失败、无法继续或你停止任务。",
                     "pipeline_override": {
                         "CommissionPlay": {
                             "attach": { "刷几次": "不限" }

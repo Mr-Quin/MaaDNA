@@ -72,10 +72,7 @@ export function GeneralSection() {
                     onChange={(id) => s.setAutoStartInstanceId(id || undefined)}
                   />
                 </Row>
-                <Row
-                  title="手动打开时也运行"
-                  about="自己打开 MaaDNA 时，同样运行上面选择的工作流。"
-                >
+                <Row title="手动打开时也运行" about="手动打开 MaaDNA 时，也运行上面选择的工作流。">
                   <Switch
                     on={s.autoRunOnLaunch}
                     label="手动打开时也运行"
@@ -94,7 +91,7 @@ export function GeneralSection() {
             </Row>
           </>
         )}
-        <Row title="画面刷新频率" about="「设备状态」中的画面多久更新一次，不影响任务运行。">
+        <Row title="画面刷新频率" about="「设备状态」画面的更新频率，不影响任务运行。">
           <Select
             label="画面刷新频率"
             value={s.screenshotFrameRate}
@@ -102,7 +99,7 @@ export function GeneralSection() {
             onChange={(rate) => s.setScreenshotFrameRate(rate as ScreenshotFrameRate)}
           />
         </Row>
-        <Row title="打开时清理日志" about="每次打开 MaaDNA 时，删除旧的日志和调试文件。">
+        <Row title="打开时清理日志" about="每次打开 MaaDNA 时，自动清理旧的日志和调试文件。">
           <Switch
             on={s.autoClearLogsOnLaunch}
             label="打开时清理日志"

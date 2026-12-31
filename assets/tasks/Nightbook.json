@@ -3,7 +3,7 @@
         {
             "name": "Nightbook",
             "label": "挑战夜航手册",
-            "description": "重复挑战夜航手册中的一个关卡。\n\n驱逐关卡为实验性支持。技能在「设置 → 战斗」中配置。",
+            "description": "重复挑战夜航手册中的同一个关卡。\n\n驱逐关卡为实验性功能。技能在「设置 → 战斗」中设置。",
             "entry": "NightbookMain",
             "group": ["Mission"],
             "option": ["NightbookLevel", "NightbookCount", "RunLimit"]
@@ -100,7 +100,6 @@
         "NightbookCount": {
             "type": "input",
             "label": "挑战次数",
-            "description": "敌人强度不随轮次变化。",
             "inputs": [
                 {
                     "name": "row",
@@ -114,7 +113,6 @@
                 {
                     "name": "rounds",
                     "label": "每局轮次",
-                    "description": "完成指定轮次后撤离。",
                     "default": "20",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]?$",

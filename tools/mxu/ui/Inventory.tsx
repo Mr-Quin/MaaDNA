@@ -75,13 +75,13 @@ export function InventoryPage() {
     let active = true;
     const load = async () => {
       if (!(await localFileExists(PAGE)))
-        return setNote('还没有持有清单。点击「更新清单」后，程序会在游戏中读取，不会购买或铸造。');
+        return setNote('还没有持有清单。点击「更新清单」，从游戏中读取。不会购买或铸造。');
       const html = await readLocalTextFile(PAGE);
       if (active) setPage(html);
     };
     load().catch((e) => {
       loggers.ui.error('读取持有清单失败:', e);
-      if (active) setNote('读取持有清单失败。请重新更新清单。');
+      if (active) setNote('无法读取持有清单，请重新更新。');
     });
     return () => {
       active = false;

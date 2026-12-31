@@ -3,7 +3,7 @@
         {
             "name": "Claim",
             "label": "领取奖励",
-            "description": "打开主菜单中有红点的界面，领取奖励。",
+            "description": "打开有红点的界面，领取奖励。",
             "entry": "ClaimMain",
             "group": ["Daily"],
             "option": ["ClaimPages"]

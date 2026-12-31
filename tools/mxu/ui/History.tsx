@@ -29,7 +29,7 @@ export function HistoryPage() {
     <main className="main">
       <PageHead
         title="运行记录"
-        about="每个工作流保留最近 50 次运行。点击一条记录，查看每个步骤的过程和截图。"
+        about="保留每个工作流最近 50 次运行。点击记录可查看每个步骤的过程和截图。"
       />
       <div className="pg">
         {list.length ? (

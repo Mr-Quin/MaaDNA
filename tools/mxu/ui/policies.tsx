@@ -12,10 +12,10 @@ import { ICON } from './ui';
 export function PolicyAbout() {
   return useCannotRunHere() ? (
     <span className="warn">
-      这台电脑不能运行游戏，定时不会执行。请连接运行游戏的电脑，在它的界面中设置定时。
+      这台电脑不能运行游戏，定时不会生效。请连接运行游戏的电脑，在那里设置定时。
     </span>
   ) : (
-    '到达时间后自动运行。电脑需要开机，并保持 MaaDNA 打开。'
+    '到点自动运行。电脑需要开机，并保持 MaaDNA 打开。'
   );
 }
 

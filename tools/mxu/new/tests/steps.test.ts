@@ -449,7 +449,7 @@ test('steps that start from a screen the player opens can only be added first', 
 
 test('such a step warns on its card once another step runs before it', () => {
   const warnings = (...list: SelectedTask[]) => show(flow(list)).cards.map((one) => one.warning);
-  const misplaced = '此步骤需要提前进入指定界面，请移到第一步';
+  const misplaced = '此步骤需要先进入指定界面，请移到第一步';
   assert.deepEqual(warnings(step('Farm'), step('Fishing')), ['', misplaced]);
   assert.deepEqual(warnings(step('Farm', {}, { enabled: false }), step('Fishing')), ['', '']);
 });
@@ -585,7 +585,7 @@ test('a card without settings gives the first paragraph of the description inste
 
 test('a step that may never end warns, but only while that choice is in use', () => {
   const warning = (one: SelectedTask) => card(one).warning;
-  const endless = '此步骤可能一直运行，后面的步骤可能不会运行';
+  const endless = '此步骤可能一直运行，后面的步骤要等它结束';
   assert.equal(warning(step('MoonHunter', { RunLimit: pick('不限局数') })), endless);
   assert.equal(warning(step('Letters', { LettersNone: pick('一直等待') })), endless);
   assert.equal(warning(step('MoonHunter')), '');

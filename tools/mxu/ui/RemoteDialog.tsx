@@ -20,7 +20,7 @@ const FIELDS = [
   {
     key: 'folder',
     label: '程序目录',
-    hint: '一般无需填写。首次连接时会自动安装 MaaDNA，并创建一个用于启动它的计划任务。如需使用另行安装的 MaaDNA，请填写 MaaDNA.exe 所在文件夹的完整路径。',
+    hint: '一般不用填写。首次连接时会自动安装 MaaDNA，并创建一个用于启动它的计划任务。如果要使用已安装在别处的 MaaDNA，请填写 MaaDNA.exe 所在文件夹的完整路径。',
     placeholder: '自动安装',
   },
 ] as const;

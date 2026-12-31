@@ -3,7 +3,7 @@
         {
             "name": "Farm",
             "label": "刷取魔之楔",
-            "description": "挑战夜航手册，刷取缺少的魔之楔。\n\n根据魔之楔清单选择关卡，在首局开始前和每局结束后打开「魔之匣」核对目标魔之楔的持有数。全部获得或达到「最多局数」时结束。不会铸造或购买。\n\n首次运行时会先读取魔之楔清单，约需 10 至 20 分钟。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "挑战夜航手册，刷取还缺的魔之楔。\n\n根据魔之楔清单选择关卡，每局结束后核对持有数，刷齐或达到「最多局数」时结束。不会铸造或购买。\n\n首次运行会先读取魔之楔清单，约需 10 至 20 分钟。\n\n技能在「设置 → 战斗」中设置。",
             "entry": "FarmMain",
             "group": ["Mission"],
             "option": ["FarmTarget", "FarmLevel", "FarmCopies", "FarmCount"]
@@ -17,11 +17,11 @@
             "cases": [
                 {
                     "name": "自动选择",
-                    "description": "优先选择能掉落最多种所缺魔之楔的关卡，可通过铸造补足的不计在内。该关卡中所缺的魔之楔全部获得后，改选其他关卡。无法挑战的关卡会跳过。"
+                    "description": "优先挑战能掉落最多种所缺魔之楔的关卡，刷齐后换下一个。能通过铸造补足的不计在内，无法挑战的关卡会跳过。"
                 },
                 {
                     "name": "指定名称",
-                    "description": "在下方填写名称。程序只刷取指定的魔之楔。若夜航手册关卡不掉落指定的魔之楔，程序会在日志中列出其获取途径。",
+                    "description": "只刷取下方填写的魔之楔。夜航手册不掉落的，会在日志中列出获取途径。",
                     "pipeline_override": {
                         "FarmStart": {
                             "attach": { "指定": true }
@@ -38,7 +38,7 @@
                 {
                     "name": "names",
                     "label": "名称",
-                    "description": "请填写游戏中的完整名称，多个名称用顿号隔开，例如「换生灵之盛怒、人面狮之不息」。",
+                    "description": "填写游戏中的完整名称，多个用顿号隔开，例如：换生灵之盛怒、人面狮之不息。",
                     "default": "",
                     "pipeline_type": "string",
                     "verify": "\\S",
@@ -54,12 +54,11 @@
         "FarmCopies": {
             "type": "select",
             "label": "金色魔之楔数量",
-            "description": "只有金色魔之楔可以升到 +10，+5 之后需要消耗同名魔之楔。其他颜色每种持有 1 个即可。",
+            "description": "金色魔之楔从 +5 升到 +10 需要消耗同名魔之楔。其他颜色持有 1 个即可。已经足够的不再刷取。",
             "default_case": "1 个",
             "cases": [
                 {
                     "name": "1 个",
-                    "description": "持有 1 个即可。",
                     "pipeline_override": {
                         "FarmStart": {
                             "attach": { "金色魔之楔": 1 }
@@ -68,7 +67,7 @@
                 },
                 {
                     "name": "10 个",
-                    "description": "升到 +10 共需约 10 个同名魔之楔。",
+                    "description": "大约够升到 +10。",
                     "pipeline_override": {
                         "FarmStart": {
                             "attach": { "金色魔之楔": 10 }
@@ -80,7 +79,7 @@
         "FarmLevel": {
             "type": "select",
             "label": "等级上限",
-            "description": "只挑战此等级及以下的关卡，选择 Lv.80 即不限制。挑战失败后，本次任务不再挑战同等级和更高等级的关卡。",
+            "description": "选择 Lv.80 即不限制。挑战失败后，本次任务改为只挑战等级更低的关卡。",
             "default_case": "Lv.65",
             "cases": [
                 {
@@ -168,12 +167,10 @@
         "FarmCount": {
             "type": "input",
             "label": "挑战次数",
-            "description": "敌人强度不随轮次变化。魔之楔随机掉落，达到「最多局数」时仍可能未获得目标魔之楔。",
             "inputs": [
                 {
                     "name": "rounds",
                     "label": "每局轮次",
-                    "description": "完成指定轮次后撤离。",
                     "default": "20",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]?$",
@@ -182,7 +179,7 @@
                 {
                     "name": "runs",
                     "label": "最多局数",
-                    "description": "达到「最多局数」或获得全部目标魔之楔后，任务结束。挑战失败的局不计入，之后会改为挑战更低等级的关卡。",
+                    "description": "刷齐后会提前结束。挑战失败的局不计入。",
                     "default": "5",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]{0,2}$",

@@ -3,7 +3,7 @@
         {
             "name": "Roster",
             "label": "更新角色和武器清单",
-            "description": "读取角色和武器的持有情况和等级。\n\n在陈列室读取全部角色和武器的名称、是否拥有、溯源和熔炼等级，在日志中列出未拥有的。只查看。",
+            "description": "查看角色和武器的拥有情况和等级。\n\n在陈列室读取全部角色的溯源等级和武器的熔炼等级，并在日志中列出未拥有的。只查看。",
             "entry": "RosterMain",
             "group": [
                 "Lists"
@@ -12,7 +12,7 @@
         {
             "name": "WedgeList",
             "label": "更新魔之楔清单",
-            "description": "读取魔之楔的持有数和增幅，约 20 分钟。\n\n在魔之匣逐个查看全部魔之楔，保存持有数、可铸造数量和获取途径，再到整备界面读取金色魔之楔的增幅，约需 15 至 25 分钟。只查看，不会铸造、购买或改动装备。",
+            "description": "查看魔之楔的持有数和增幅，约 20 分钟。\n\n在魔之匣读取全部魔之楔的持有数、可铸造数量和获取途径，再到整备界面读取金色魔之楔的增幅。只查看，不会铸造、购买或改动装备。",
             "entry": "WedgeUpdate",
             "group": [
                 "Lists"
@@ -24,7 +24,7 @@
         {
             "name": "ForgeList",
             "label": "更新铸造清单",
-            "description": "读取武器和材料的配方，以及所缺材料。\n\n读取并保存武器和材料的配方，在日志中列出可铸造的未拥有武器、共用材料够铸造几把及所缺材料。只查看，不会铸造。",
+            "description": "查看能铸造哪些武器，还缺哪些材料。\n\n读取武器和材料的配方，在日志中列出可铸造的未拥有武器、共用材料够铸造几把，以及还缺的材料。只查看，不会铸造。",
             "entry": "ForgeListMain",
             "group": [
                 "Lists"
@@ -33,7 +33,7 @@
         {
             "name": "Inventory",
             "label": "更新密函清单",
-            "description": "读取商店中各种密函的持有数。\n\n读取商店中各密函的持有数，以及对应角色的溯源等级和武器的熔炼等级，保存在本机。只查看，不会购买。",
+            "description": "查看未满级角色和武器的密函持有数。\n\n在商店读取密函持有数，以及对应角色的溯源等级和武器的熔炼等级。只查看，不会购买。",
             "entry": "InventoryMain",
             "group": [
                 "Lists"
@@ -42,7 +42,7 @@
         {
             "name": "Advice",
             "label": "生成获取建议",
-            "description": "根据已保存的清单，列出可以铸造的武器和魔之楔、适合挑战的夜航手册关卡和缺少的材料，并更新持有清单页面。不会操作游戏。",
+            "description": "根据已保存的清单，列出可铸造的武器和魔之楔、适合挑战的夜航手册关卡和还缺的材料，并更新「持有清单」页面。不会操作游戏。",
             "entry": "AdviceMain",
             "group": [
                 "Tools"
@@ -54,7 +54,7 @@
         {
             "name": "LetterBuy",
             "label": "购买密函",
-            "description": "用委托密函线索购买密函，不使用月石。\n\n补充未拥有和未满级的角色、武器的密函，每张 10 个线索。不会使用月石、月石晶胚或付费。",
+            "description": "用委托密函线索购买密函，不使用月石。\n\n为未拥有和未满级的角色、武器补充密函，每张 10 个线索。不会使用月石、月石晶胚，也不会付费。",
             "entry": "LetterBuyMain",
             "group": [
                 "Daily"
@@ -69,7 +69,7 @@
         {
             "name": "ForgeMake",
             "label": "铸造武器",
-            "description": "铸造材料已齐的武器，可补齐共用材料。\n\n先领取已完成的铸造，再铸造材料已齐的武器。只缺共用材料时，会按配方逐级铸造所缺的材料，待材料完成后再次运行即可继续，直至铸造武器。会消耗材料和铜币，不会使用加速道具。",
+            "description": "铸造材料已齐的武器，也能补齐共用材料。\n\n先领取已完成的铸造，再开始新的。只缺共用材料时，会按配方逐级铸造材料，完成后再次运行即可继续。会消耗设计稿、材料和铜币，不会使用加速道具。",
             "entry": "ForgeMakeMain",
             "group": [
                 "Daily"
@@ -107,7 +107,7 @@
                 },
                 {
                     "name": "仅增幅",
-                    "description": "只更新已持有金色魔之楔的增幅，约需 5 分钟。需要先运行一次「全部」。",
+                    "description": "只更新已持有的金色魔之楔的增幅，约需 5 分钟。需要先运行过一次「全部」。",
                     "pipeline_override": {
                         "WedgeUpdateList": {
                             "enabled": false
@@ -123,7 +123,6 @@
             "cases": [
                 {
                     "name": "1 个",
-                    "description": "持有 1 个即可。",
                     "pipeline_override": {
                         "AdviceMake": {
                             "attach": {
@@ -134,7 +133,7 @@
                 },
                 {
                     "name": "10 个",
-                    "description": "升到 +10 共需约 10 个同名魔之楔。",
+                    "description": "大约够升到 +10。",
                     "pipeline_override": {
                         "AdviceMake": {
                             "attach": {
@@ -152,11 +151,11 @@
             "cases": [
                 {
                     "name": "只列出计划",
-                    "description": "读取持有数，逐个打开要购买的密函并调好数量，然后取消，不会购买。"
+                    "description": "打开要购买的密函，核对数量后取消，不会购买。"
                 },
                 {
                     "name": "直接购买",
-                    "description": "按计划购买，每买一种都会核对持有数和线索。",
+                    "description": "按计划购买，每买一种都会核对持有数和剩余线索。",
                     "pipeline_override": {
                         "LetterBuyStart": {
                             "attach": {
@@ -221,14 +220,14 @@
             "cases": [
                 {
                     "name": "自动选择",
-                    "description": "优先购买未拥有的角色和武器的密函，其次是离满级最近的。24 小时内运行过「更新铸造清单」时，不再购买设计稿和专用部件已齐的武器的密函，并优先购买缺得较少的。",
+                    "description": "先购买未拥有的角色和武器的密函，再购买最接近满级的。24 小时内运行过「更新铸造清单」时，未拥有的武器中，设计稿和专用部件已齐的不再购买，其余缺得少的优先。",
                     "option": [
                         "LetterBuyWeapons"
                     ]
                 },
                 {
                     "name": "指定名称",
-                    "description": "在下方填写名称。按填写的顺序购买指定角色和武器的密函，包括已拥有的，已满级的除外。",
+                    "description": "按填写的顺序购买，已拥有的也会购买，已满级的除外。",
                     "pipeline_override": {
                         "LetterBuyStart": {
                             "attach": {
@@ -248,12 +247,11 @@
             "default_case": "未拥有",
             "cases": [
                 {
-                    "name": "未拥有",
-                    "description": "只购买还未拥有的武器的密函。"
+                    "name": "未拥有"
                 },
                 {
                     "name": "未达到五级熔炼",
-                    "description": "未拥有和未达到五级熔炼的武器都会购买。",
+                    "description": "包括未拥有的武器。",
                     "pipeline_override": {
                         "LetterBuyStart": {
                             "attach": {
@@ -271,7 +269,7 @@
                 {
                     "name": "names",
                     "label": "名称",
-                    "description": "多个名称用顿号隔开，例如：煜明、止流。请填写与游戏中一致的名称。",
+                    "description": "填写游戏中的名称，多个用顿号隔开，例如：煜明、止流。",
                     "default": "",
                     "pipeline_type": "string",
                     "verify": "\\S",
@@ -289,7 +287,7 @@
         "LetterBuyLimits": {
             "type": "input",
             "label": "购买上限",
-            "description": "每种密函补充到指定张数，线索达到使用上限后停止购买。",
+            "description": "每种密函补充到指定张数，线索用到上限后停止购买。",
             "inputs": [
                 {
                     "name": "stock",
@@ -334,12 +332,12 @@
             "cases": [
                 {
                     "name": "只列出计划",
-                    "description": "逐个打开铸造确认窗口核对，然后取消，不会铸造或领取。"
+                    "description": "打开铸造确认窗口，核对后取消，不会铸造或领取。"
                 },
                 {
                     "name": "直接铸造",
                     "label": "直接铸造（实验性）",
-                    "description": "核对确认窗口中的名称和数量后开始铸造。铸造完成后，可通过「领取奖励」或再次运行本任务领取。",
+                    "description": "核对名称和数量后开始铸造。完成后，可通过「领取奖励」或再次运行此步骤领取。",
                     "pipeline_override": {
                         "ForgeMakeStart": {
                             "attach": {
@@ -366,11 +364,11 @@
             "cases": [
                 {
                     "name": "未拥有的武器",
-                    "description": "只铸造还未拥有的武器。共用材料不够全部武器使用时，按铸造列表的顺序铸造。"
+                    "description": "共用材料不够时，按铸造列表的顺序铸造。"
                 },
                 {
                     "name": "指定名称",
-                    "description": "在下方填写名称。每种武器铸造一把，包括已拥有的。",
+                    "description": "每种铸造一把，已拥有的也会铸造。",
                     "pipeline_override": {
                         "ForgeMakeStart": {
                             "attach": {
@@ -391,7 +389,7 @@
             "cases": [
                 {
                     "name": "铸造所缺材料",
-                    "description": "按配方逐级铸造，例如用「金砂」和「排斥结晶」铸造「爆弹」。仅当一把武器所缺的材料都能通过铸造补齐时才会开始。"
+                    "description": "按配方逐级铸造，例如用「金砂」和「排斥结晶」铸造「爆弹」。一把武器所缺的材料都能铸造补齐时，才会开始。"
                 },
                 {
                     "name": "跳过",
@@ -414,7 +412,7 @@
                 {
                     "name": "names",
                     "label": "名称",
-                    "description": "多个名称用顿号隔开。请填写与游戏中一致的武器名称。",
+                    "description": "填写游戏中的武器名称，多个用顿号隔开。",
                     "default": "",
                     "pipeline_type": "string",
                     "verify": "\\S",
@@ -458,12 +456,12 @@
             "cases": [
                 {
                     "name": "只列出计划",
-                    "description": "只查看并列出可以解锁的角色和溯源，不会解锁。"
+                    "description": "列出可以解锁的角色和溯源，不会解锁。"
                 },
                 {
                     "name": "直接解锁",
                     "label": "直接解锁（实验性）",
-                    "description": "核对思绪片段后解锁，解锁后无法撤销。",
+                    "description": "核对思绪片段后解锁，无法撤销。",
                     "pipeline_override": {
                         "UnlockStart": {
                             "attach": {

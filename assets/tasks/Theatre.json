@@ -3,7 +3,7 @@
         {
             "name": "Theatre",
             "label": "挑战沉浸式戏剧",
-            "description": "挑战「勇者征程」，请先打开其阵容页。\n\n也可以在结算页开始运行。\n\n技能在「设置 → 战斗」中配置。",
+            "description": "挑战「勇者征程」，请先打开它的阵容页。\n\n也可以从结算页开始运行。\n\n技能在「设置 → 战斗」中设置。",
             "entry": "TheatreMain",
             "group": ["Mission"],
             "option": ["TheatreLimit", "TheatreCount", "TheatreAfterTrial"]
@@ -22,7 +22,7 @@
                 {
                     "name": "不限层数",
                     "label": "不限",
-                    "description": "一直挑战，直到你停止任务。列表中排在后面的任务不会运行。",
+                    "description": "一直挑战，直到没有下一层、重试次数用完或你停止任务。",
                     "pipeline_override": {
                         "TheatreWon": {
                             "attach": { "层数": "不限" }
@@ -58,7 +58,7 @@
                 {
                     "name": "lost",
                     "label": "挑战失败重试（次）",
-                    "description": "同一层挑战失败后，最多再次挑战这么多次。",
+                    "description": "同一层挑战失败后，最多重试的次数。",
                     "default": "3",
                     "pipeline_type": "int",
                     "verify": "^(0|[1-9][0-9]{0,2})$",
@@ -67,7 +67,7 @@
                 {
                     "name": "restart",
                     "label": "开战失败重试（次）",
-                    "description": "同一层未能启动机关或未进入战斗时，最多重新开始这么多次。",
+                    "description": "同一层未能启动机关或未进入战斗时，最多重新开始的次数。",
                     "default": "3",
                     "pipeline_type": "int",
                     "verify": "^(0|[1-9][0-9]{0,2})$",

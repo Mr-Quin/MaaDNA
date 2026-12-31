@@ -3,7 +3,7 @@
         {
             "name": "Check",
             "label": "检查运行环境",
-            "description": "打开并关闭一次主菜单，确认 MaaDNA 能读取画面并操作游戏。不消耗任何物品。",
+            "description": "打开并关闭一次主菜单，确认 MaaDNA 能正常操作游戏。不消耗任何物品。",
             "entry": "CheckMain",
             "group": ["Tools"],
             "option": []

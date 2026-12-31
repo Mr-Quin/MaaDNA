@@ -3,7 +3,7 @@
         {
             "name": "LiftStop",
             "label": "解除反作弊锁定",
-            "description": "检测到游戏的反作弊提示后，所有任务都会锁定。确认游戏正常后，单独运行一次此任务即可解锁。",
+            "description": "确认游戏正常后，单独运行一次此任务即可解锁。\n\n检测到游戏的反作弊提示后，所有任务都会锁定。",
             "entry": "LiftStopMain",
             "group": ["Tools"],
             "option": []

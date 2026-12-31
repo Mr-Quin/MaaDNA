@@ -108,13 +108,13 @@ export const ENDLESS = ['不限局数', '不限层数', '一直等待'];
 
 /** 界面自带的步骤的说明 */
 export const ABOUT: Record<string, string> = {
-  __MXU_SLEEP__: '等待指定的时间后继续。',
-  __MXU_WAITUNTIL__: '到达指定时间后继续，最长 24 小时。',
+  __MXU_SLEEP__: '等待一段时间后继续。',
+  __MXU_WAITUNTIL__: '到指定时间后继续，最长等待 24 小时。',
   __MXU_LAUNCH__: '运行指定的程序或脚本。',
   __MXU_KILLPROC__: '关闭 MaaDNA 或指定的程序，例如游戏。',
   __MXU_NOTIFY__: '在运行游戏的电脑上显示系统通知。',
-  __MXU_WEBHOOK__: '访问指定的网址，用于通知其他程序。',
-  __MXU_POWER__: '关机、睡眠、关闭屏幕或静音，请作为最后一步。',
+  __MXU_WEBHOOK__: '访问指定的网址，可用来通知其他程序。',
+  __MXU_POWER__: '关机、睡眠、关闭屏幕或静音，请放在最后一步。',
 };
 
 /** 「更新清单」中的任务 */

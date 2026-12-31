@@ -52,7 +52,7 @@ export function WebAccess() {
         <div>
           <span className="font-medium text-text-primary">访问码</span>
           <p className="text-xs text-text-muted mt-0.5">
-            其他设备首次打开网页时需要输入。通过复制的链接打开时，无需手动输入。
+            其他设备首次打开网页时需要输入。用复制的链接打开则不需要。
           </p>
           {said && (
             <p className="text-xs text-text-muted mt-0.5" role="status">
@@ -67,7 +67,7 @@ export function WebAccess() {
           <button
             type="button"
             className="chip"
-            onClick={() => void copy(access.link!, '链接已复制，请仅发送给自己的设备。')}
+            onClick={() => void copy(access.link!, '链接已复制，请只发给自己的设备。')}
           >
             复制链接
           </button>

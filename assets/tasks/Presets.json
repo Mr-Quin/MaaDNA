@@ -3,7 +3,7 @@
         {
             "name": "Daily",
             "label": "日常",
-            "description": "挑战委托密函、刷取魔之楔并领取奖励，最后传送到冰湖城外围广场。",
+            "description": "挑战委托密函、刷取魔之楔、领取奖励，最后传送到冰湖城外围广场。",
             "task": [
                 {
                     "name": "Letters",

@@ -3,7 +3,7 @@
         {
             "name": "Fishing",
             "label": "自动钓鱼",
-            "description": "自动抛竿和收竿，请先走到钓鱼点旁。\n\n出现「钓鱼」提示后再运行，无需「悠闲」。每次抛竿消耗一个鱼饵，没钓上来的鱼不计入次数。",
+            "description": "自动抛竿和收竿，请先走到钓鱼点旁。\n\n出现「钓鱼」提示后再运行，不需要「悠闲」。每次抛竿消耗一个鱼饵，没钓上来的鱼不计入次数。",
             "entry": "FishingMain",
             "group": ["Daily"],
             "option": ["FishingCount"]
@@ -13,12 +13,12 @@
         "FishingCount": {
             "type": "input",
             "label": "钓鱼次数",
-            "description": "鱼塘每日最多可钓 100 次。",
+            "description": "鱼塘每天最多可钓 100 次。",
             "inputs": [
                 {
                     "name": "catches",
                     "label": "次数",
-                    "description": "使用「授渔以鱼」时，用作鱼饵的鱼不计入次数。",
+                    "description": "使用「授渔以鱼」时，当作鱼饵的鱼不计入次数。",
                     "default": "100",
                     "pipeline_type": "string",
                     "verify": "^[1-9][0-9]{0,2}$",

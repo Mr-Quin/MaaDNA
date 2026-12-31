@@ -131,7 +131,7 @@ function Abort({
         setAsking(false);
       }}
     >
-      <span className="s grow">中止后将退出当前玩法，未结算的奖励会丢失。随后{then}。</span>
+      <span className="s grow">中止后会退出当前玩法，未结算的奖励会丢失。随后{then}。</span>
       <button
         type="button"
         className="chip danger"
@@ -211,9 +211,9 @@ export function StepCard({
     step.enabled &&
     !look &&
     (misplaced
-      ? '此步骤需要提前进入指定界面，请移到第一步'
+      ? '此步骤需要先进入指定界面，请移到第一步'
       : shutNeed(step, instance.selectedTasks) ||
-        (isEndless(step) && '此步骤可能一直运行，后面的步骤可能不会运行'));
+        (isEndless(step) && '此步骤可能一直运行，后面的步骤要等它结束'));
 
   useEffect(() => {
     if (look === 'running') box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
