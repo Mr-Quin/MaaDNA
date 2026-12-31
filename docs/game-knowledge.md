@@ -103,6 +103,10 @@ A material's tooltip lists its 获取途径, and each row links to the place it 
 
 The daily reward task (日常领奖) handles the 活动 option: 全部领取, badged buttons, and the login cards. It never taps 升华天赋, 编织, 前往, 购买 or 解锁.
 
+## 吟游诗集
+
+Points wait under 转述见闻, rewards under 见闻报酬; Space claims all in either tab. Claiming points can raise the level: a 「吟游诗集等级提升」 banner then dims the whole page for a moment, red dots included, and 见闻报酬 has a new reward.
+
 ## 声名 (reputation)
 
 Each activated region has its own 声名 page; Q and E switch region. The page holds 庶务, 惠赠 and 扬名, plus a gift icon at the bottom left for 声名 level rewards. A ! on that gift means a level reward is waiting: the gift opens 回馈, whose 全部领取 button has no Space hint. 惠赠 shows three and a half commission cards, so the fourth card's 提交物品 button and its ! are cut off until the cards are scrolled right. Sub-pages are titled 扬名 or 回馈, the region page 声名.

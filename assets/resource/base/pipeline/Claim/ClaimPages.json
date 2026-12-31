@@ -208,7 +208,7 @@
         "post_delay": 500
     },
     "ClaimPoems": {
-        "desc": "打开「吟游诗集」",
+        "desc": "打开「吟游诗集」。升级提示会盖住里面的红点，退出后红点还在就再进一次",
         "enabled": false,
         "max_hit": 2,
         "recognition": {
@@ -219,7 +219,7 @@
                 "custom_recognition_param": {
                     "offset": [-34, 25],
                     "need": ["吟游诗集"],
-                    "times": 1
+                    "times": 2
                 }
             }
         },

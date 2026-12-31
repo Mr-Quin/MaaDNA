@@ -116,6 +116,23 @@ class Tabs(Page):
         return partial(self.gain, self.at) if self.ready(self.at) else None
 
 
+class Poems(Tabs):
+    """领完见闻点数会升级，升级提示盖着画面，看不到红点，退出去才消失。"""
+
+    levelled = False
+
+    def ready(self, name):
+        return super().ready(name) and not self.levelled
+
+    def gain(self, what):
+        super().gain(what)
+        self.levelled = what == '转述见闻'
+
+    def back(self):
+        self.levelled = False
+        return super().back()
+
+
 class Collected(Page):
     """陈列室和魔之匣。两处的收集进度是同一个窗口，盖住了标题，Esc 关不掉。"""
 
@@ -391,7 +408,7 @@ class Game:
         return Screen(img, [{'t': t, 'x': x / 1280, 'y': y / 720} for t, x, y in words])
 
     def enter(self, name):
-        if self.taps[name] == self.opens.get(name, 1):
+        if self.taps[name] >= self.opens.get(name, 1):
             self.at = name
 
     def leave(self):
@@ -620,6 +637,11 @@ class EveryPageTest(ClaimPipelineTest):
     def test_items_that_show_up_after_leaving_the_page(self):
         game = Game(*everything(), popups=('确认', '空白'), late=2)
         self.assertEqual((self.claim(game), game.left()), (ALL, {}))
+
+    def test_a_level_up_that_hides_the_red_dots(self):
+        poems = tabs()[2]
+        game = Game(Poems(poems.title, poems.rows, poems.dot), tabs()[3])
+        self.assertEqual((self.claim(game), game.left(), game.taps['吟游诗集']), (ALL, {}, 2))
 
     def test_the_letters_refresh_while_the_main_menu_is_open(self):
         for refresh in range(8):
