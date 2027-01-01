@@ -17,6 +17,7 @@ import {
 } from './remote';
 import { RemoteDialog } from './RemoteDialog';
 import { ICON } from './ui';
+import { UpdateButton, UpdateDialog } from './UpdateDialog';
 import './ui.css';
 
 const system = isTauri() ? (/Mac|Windows/.exec(navigator.userAgent)?.[0] ?? '') : '';
@@ -180,6 +181,7 @@ export function Frame({ children, toaster }: { children: ReactNode; toaster: Rea
           <span className="s grow" data-tauri-drag-region>
             MaaDNA
           </span>
+          <UpdateButton />
           {isTauri() && <ComputerPicker />}
           {system === 'Windows' && <WindowButtons />}
         </header>
@@ -201,6 +203,7 @@ export function Frame({ children, toaster }: { children: ReactNode; toaster: Rea
         />
       )}
       {managing && <RemoteDialog />}
+      <UpdateDialog />
       {toaster}
     </div>
   );

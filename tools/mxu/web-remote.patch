@@ -23,6 +23,18 @@ diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
      "Win32_System_Com_StructuredStorage",
      "Win32_System_Variant",
      "Win32_System_Threading",
+diff --git a/src-tauri/src/commands/download.rs b/src-tauri/src/commands/download.rs
+--- a/src-tauri/src/commands/download.rs
++++ b/src-tauri/src/commands/download.rs
+@@ -183,7 +183,7 @@ pub async fn download_file(
+     // 构建 HTTP 客户端和请求
+     let mut client_builder = reqwest::Client::builder()
+         .user_agent(build_user_agent())
+-        .timeout(std::time::Duration::from_secs(1800)) // 30 分钟超时，足够下载大文件但防止无限挂起
++        .read_timeout(std::time::Duration::from_secs(60)) // 只限制没有数据的时间，网速慢时也能下载完
+         .connect_timeout(std::time::Duration::from_secs(10));
+ 
+     // 配置代理（如果提供）
 diff --git a/src-tauri/src/commands/maa_agent.rs b/src-tauri/src/commands/maa_agent.rs
 --- a/src-tauri/src/commands/maa_agent.rs
 +++ b/src-tauri/src/commands/maa_agent.rs
@@ -1253,6 +1265,45 @@ diff --git a/src-tauri/src/commands/types.rs b/src-tauri/src/commands/types.rs
  }
  
  /// 当前 controller 描述（前端传入，仅用于遥测埋点）
+diff --git a/src-tauri/src/commands/update.rs b/src-tauri/src/commands/update.rs
+--- a/src-tauri/src/commands/update.rs
++++ b/src-tauri/src/commands/update.rs
+@@ -113,7 +113,7 @@ fn zip_read_error(message: String, e: &zip::result::ZipError) -> ExtractError {
+ }
+ 
+ /// 解压压缩文件到指定目录，支持 zip 和 tar.gz/tgz 格式
+-#[tauri::command]
++#[tauri::command(async)]
+ pub fn extract_zip(zip_path: String, dest_dir: String) -> Result<(), ExtractError> {
+     ensure_update_path(std::path::Path::new(&dest_dir)).map_err(ExtractError::other)?;
+     info!("extract_zip called: {} -> {}", zip_path, dest_dir);
+@@ -581,7 +581,7 @@ fn overlay_entry(src: &Path, dst: &Path, journal: &mut UpdateJournal) -> Result<
+ ///
+ /// 任何一步失败都会回滚：删除已复制的新文件，并把移走的旧文件挪回原位，
+ /// 保证安装目录要么全部是新版本，要么保持更新前的状态
+-#[tauri::command]
++#[tauri::command(async)]
+ pub fn apply_full_update(extract_dir: String, target_dir: String) -> Result<(), ApplyUpdateError> {
+     ensure_update_path(std::path::Path::new(&target_dir)).map_err(|message| ApplyUpdateError {
+         message,
+@@ -904,7 +904,7 @@ pub fn cleanup_update_artifacts(target_dir: String, cache_dir: String) -> Result
+ }
+ 
+ /// 清理临时解压目录
+-#[tauri::command]
++#[tauri::command(async)]
+ pub fn cleanup_extract_dir(extract_dir: String) -> Result<(), String> {
+     ensure_update_path(std::path::Path::new(&extract_dir))?;
+     info!("cleanup_extract_dir: {}", extract_dir);
+@@ -920,7 +920,7 @@ pub fn cleanup_extract_dir(extract_dir: String) -> Result<(), String> {
+ 
+ /// 兜底更新：当正常更新失败时，将新文件解压到 v版本号 文件夹
+ /// 并复制 config 文件夹，让用户可以临时使用新版本
+-#[tauri::command]
++#[tauri::command(async)]
+ pub fn fallback_update(
+     extract_dir: String,
+     target_dir: String,
 diff --git a/src-tauri/src/commands/utils.rs b/src-tauri/src/commands/utils.rs
 --- a/src-tauri/src/commands/utils.rs
 +++ b/src-tauri/src/commands/utils.rs
@@ -1649,9 +1700,14 @@ diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
          .on_window_event(|window, event| {
              match event {
                  #[cfg(target_os = "macos")]
-@@ -480,6 +511,10 @@ pub fn run() {
+@@ -479,7 +510,15 @@ pub fn run() {
+         // 退出前收尾遥测（结束 Session 与悬挂 Transaction 并 flush）
          if matches!(event, tauri::RunEvent::Exit) {
              log::info!("[exit] Event loop exiting, running final cleanup");
++            // 正在替换程序文件时等它完成，中途退出会缺少文件，无法再打开
++            let _replacing = commands::update::OLD_DIR_LOCK
++                .lock()
++                .unwrap_or_else(|e| e.into_inner());
              commands::focus::cancel_all();
 +            // 从托盘退出时窗口不会收到 Destroyed
 +            if let Some(state) = _app_handle.try_state::<Arc<MaaState>>() {
@@ -2400,7 +2456,15 @@ diff --git a/src/App.tsx b/src/App.tsx
  import { isAllowedSettingsHotkey } from '@/components/FormControls';
  import type { BadPathType } from '@/components';
  import {
-@@ -75,15 +69,19 @@ async function getGlobalShortcut() {
+@@ -57,6 +51,7 @@ import {
+   hasInstallFailedInSession,
+   clearPendingUpdateInfo,
+   isDebugVersion,
++  peekUpdateCompleteInfo,
+ } from '@/services/updateService';
+ import { initTelemetry, isTelemetryBlockedByBuild } from '@/services/telemetryService';
+ import { scheduleService } from '@/services/scheduleService';
+@@ -75,15 +70,19 @@ async function getGlobalShortcut() {
    return _globalShortcutModule;
  }
  import { loggers } from '@/utils/logger';
@@ -2422,7 +2486,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  import { getCurrentLogFileName } from '@/utils/logger';
  import {
    isTauri,
-@@ -95,15 +93,10 @@ import {
+@@ -95,15 +94,10 @@ import {
    getWindowPosition,
    focusWindow,
    showWindow,
@@ -2438,7 +2502,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  import { defaultConfig, defaultWindowSize, isValidMxuConfig } from '@/types/config';
  
  const log = loggers.app;
-@@ -128,6 +121,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
+@@ -128,6 +122,20 @@ function dispatchAutoStartTasks(onSettled?: (started: boolean) => void) {
    );
  }
  
@@ -2459,7 +2523,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  /**
   * 是否有实例正在运行或处于启动流程中（pretask、连接、加载资源期间 isRunning 尚未置位）。
   * 自动安装更新会替换程序文件，两种状态下都不能进行。
-@@ -141,24 +148,6 @@ function isAnyInstanceBusy(state: ReturnType<typeof useAppStore.getState>): bool
+@@ -141,24 +149,6 @@ function isAnyInstanceBusy(state: ReturnType<typeof useAppStore.getState>): bool
  
  type LoadingState = 'loading' | 'success' | 'error';
  
@@ -2484,7 +2548,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  const LazyInstallConfirmModal = lazy(async () => {
    const module = await import('@/components/InstallConfirmModal');
    return { default: module.InstallConfirmModal };
-@@ -169,11 +158,6 @@ const LazyVCRedistModal = lazy(async () => {
+@@ -169,11 +159,6 @@ const LazyVCRedistModal = lazy(async () => {
    return { default: module.VCRedistModal };
  });
  
@@ -2496,7 +2560,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  const LazyBadPathModal = lazy(async () => {
    const module = await import('@/components/BadPathModal');
    return { default: module.BadPathModal };
-@@ -193,19 +177,7 @@ function AppContent() {
+@@ -193,19 +178,7 @@ function AppContent() {
    const [showVCRedistModal, setShowVCRedistModal] = useState(false);
    const [showBadPathModal, setShowBadPathModal] = useState(false);
    const [badPathType, setBadPathType] = useState<BadPathType>('root');
@@ -2516,7 +2580,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  
    // 启用 MAA 回调日志监听
    useMaaCallbackLogger();
-@@ -216,7 +188,10 @@ function AppContent() {
+@@ -216,7 +189,10 @@ function AppContent() {
    }, []);
  
    useEffect(() => {
@@ -2528,7 +2592,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      removeLegacyPersistedRuntimeLogs();
    }, []);
  
-@@ -229,16 +204,11 @@ function AppContent() {
+@@ -229,16 +205,11 @@ function AppContent() {
      setConfigPersistenceReady,
      basePath,
      importConfig,
@@ -2545,7 +2609,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      setWindowSize: setWindowSizeStore,
      setWindowPosition: setWindowPositionStore,
      setUpdateInfo,
-@@ -252,13 +222,6 @@ function AppContent() {
+@@ -252,13 +223,6 @@ function AppContent() {
      updateInfo,
      downloadStatus,
      setShowUpdateDialog,
@@ -2559,7 +2623,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      scheduledUpdateCheckEnabled,
      scheduledUpdateCheckTime,
    } = useAppStore(
-@@ -271,16 +234,11 @@ function AppContent() {
+@@ -271,16 +235,11 @@ function AppContent() {
        setConfigPersistenceReady: state.setConfigPersistenceReady,
        basePath: state.basePath,
        importConfig: state.importConfig,
@@ -2576,7 +2640,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        setWindowSize: state.setWindowSize,
        setWindowPosition: state.setWindowPosition,
        setUpdateInfo: state.setUpdateInfo,
-@@ -294,181 +252,31 @@ function AppContent() {
+@@ -294,181 +253,31 @@ function AppContent() {
        updateInfo: state.updateInfo,
        downloadStatus: state.downloadStatus,
        setShowUpdateDialog: state.setShowUpdateDialog,
@@ -2771,7 +2835,7 @@ diff --git a/src/App.tsx b/src/App.tsx
  
    const initialized = useRef(false);
    const downloadStartedRef = useRef(false);
-@@ -755,7 +563,9 @@ function AppContent() {
+@@ -755,7 +564,9 @@ function AppContent() {
        setBasePath(result.basePath);
        setDataPath(result.dataPath);
        // 缓存后端真实 OS/架构，供控制器过滤、更新资产匹配、useCmd 开关等消费
@@ -2782,7 +2846,17 @@ diff --git a/src/App.tsx b/src/App.tsx
  
        // 设置翻译
        for (const [lang, trans] of Object.entries(result.translations)) {
-@@ -911,20 +721,7 @@ function AppContent() {
+@@ -886,7 +697,8 @@ function AppContent() {
+         }
+       }
+ 
+-      if (!isAutoStart && !startsInTray) {
++      // 更新是用户在窗口中点击的，重启后仍然显示窗口
++      if ((!isAutoStart && !startsInTray) || peekUpdateCompleteInfo()) {
+         showWindow();
+       } else if (isTauri()) {
+         try {
+@@ -911,20 +723,7 @@ function AppContent() {
  
        // 从后端恢复运行日志（跨页面刷新持久化）
        try {
@@ -2804,7 +2878,7 @@ diff --git a/src/App.tsx b/src/App.tsx
            if (isTauri()) {
              try {
                const deleted = await invoke<number>('clear_log_files', {
-@@ -937,17 +734,7 @@ function AppContent() {
+@@ -937,17 +736,7 @@ function AppContent() {
            }
            log.info('Restored runtime logs: skipped (auto-clear on launch enabled)');
          } else {
@@ -2823,7 +2897,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          }
        } catch (err) {
          log.warn('恢复运行日志失败:', err);
-@@ -995,30 +782,9 @@ function AppContent() {
+@@ -995,30 +784,9 @@ function AppContent() {
        // 检查是否缺少 VC++ 运行库
        checkVCRedistMissing();
  
@@ -2856,7 +2930,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        }, 0);
  
        // 检查是否为开机自启动，若配置了自动执行的实例则激活并启动任务
-@@ -1036,24 +802,24 @@ function AppContent() {
+@@ -1036,24 +804,24 @@ function AppContent() {
  
            // 检查 -i/--instance 命令行参数指定的实例（仅 autostart 模式生效）
            let cliInstanceId: string | undefined;
@@ -2887,7 +2961,7 @@ diff --git a/src/App.tsx b/src/App.tsx
            // 开机自启动 或 手动启动且勾选了"手动启动时也自动执行"
            const shouldAutoRun =
              isAutoStart ||
-@@ -1381,6 +1147,8 @@ function AppContent() {
+@@ -1381,6 +1149,8 @@ function AppContent() {
              showDraft(recovered, projectName);
          if (retry) retryConfigSync();
          useAppStore.getState().setConfigPersistenceReady(true);
@@ -2896,7 +2970,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          flushSaveConfig();
          // 运行态刷新是独立的尽力同步；失败不能令配置一直无法保存。
          try {
-@@ -1475,7 +1243,11 @@ function AppContent() {
+@@ -1475,7 +1245,11 @@ function AppContent() {
      } else {
        const unlisten = wsService.onConfigChanged(handleConfigChanged);
        const unlistenConnection = wsService.onConnectionStatus((connected) => {
@@ -2909,7 +2983,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        });
        cleanup = () => {
          unlisten();
-@@ -1503,8 +1275,20 @@ function AppContent() {
+@@ -1503,8 +1277,20 @@ function AppContent() {
      let debounceTimer: ReturnType<typeof setTimeout> | null = null;
      // 追踪防抖窗口内是否收到过任务相关事件（需要同步 isRunning 的事件）
      let pendingTaskKind = false;
@@ -2930,7 +3004,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      const isTaskKind = (kind: string) =>
        kind === 'task-started' ||
        kind === 'task-stopped' ||
-@@ -1513,7 +1297,17 @@ function AppContent() {
+@@ -1513,7 +1299,17 @@ function AppContent() {
  
      const handleStateChanged = (instanceId: string, kind: string) => {
        if (isTaskKind(kind)) pendingTaskKind = true;
@@ -2949,7 +3023,7 @@ diff --git a/src/App.tsx b/src/App.tsx
        if (kind === 'tasks-completed') {
          useAppStore.getState().clearAllTaskRunOnce(instanceId);
          useAppStore.getState().clearScheduleExecution(instanceId);
-@@ -1522,6 +1316,8 @@ function AppContent() {
+@@ -1522,6 +1318,8 @@ function AppContent() {
        const shouldSyncRunning = pendingTaskKind;
        debounceTimer = setTimeout(async () => {
          pendingTaskKind = false;
@@ -2958,7 +3032,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          try {
            const backendStates = await maaService.getAllStates();
            if (backendStates) {
-@@ -1531,10 +1327,13 @@ function AppContent() {
+@@ -1531,10 +1329,13 @@ function AppContent() {
              restoreBackendStates(backendStates, {
                skipRunningState: !shouldSyncRunning,
              });
@@ -2972,7 +3046,7 @@ diff --git a/src/App.tsx b/src/App.tsx
          }
        }, 300);
      };
-@@ -1570,6 +1369,7 @@ function AppContent() {
+@@ -1570,6 +1371,7 @@ function AppContent() {
      return () => {
        if (debounceTimer) clearTimeout(debounceTimer);
        cleanup?.();
@@ -2980,7 +3054,7 @@ diff --git a/src/App.tsx b/src/App.tsx
      };
    }, [restoreBackendStates]);
  
-@@ -2044,62 +1844,6 @@ function AppContent() {
+@@ -2044,62 +1846,6 @@ function AppContent() {
      </>
    );
  
@@ -3043,7 +3117,7 @@ diff --git a/src/App.tsx b/src/App.tsx
    // 计算显示标题（根据 ProjectInterface V2 协议）
    const getDisplayTitle = () => {
      if (!projectInterface) return { title: 'MXU', subtitle: 'MaaFramework 下一代通用 GUI' };
-@@ -2130,255 +1874,42 @@ function AppContent() {
+@@ -2130,255 +1876,42 @@ function AppContent() {
      const { title: displayTitle, subtitle: displaySubtitle } = getDisplayTitle();
  
      return (
@@ -3492,7 +3566,7 @@ diff --git a/src/components/RunHistoryView.tsx b/src/components/RunHistoryView.t
 diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 --- a/src/components/Toolbar.tsx
 +++ b/src/components/Toolbar.tsx
-@@ -12,6 +12,20 @@ import {
+@@ -12,6 +12,21 @@ import {
    Loader2,
  } from 'lucide-react';
  import { useAppStore } from '@/stores/appStore';
@@ -3504,6 +3578,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +  useStartBlocked,
 +} from '@/maadna/remote';
 +import { isLocked } from '@/maadna/block';
++import { isReplacing } from '@/maadna/update';
 +import { NOT_FOUND, noticeMissed } from '@/maadna/notice';
 +import { engine, missRun, useRun, whyFailed } from '@/maadna/run';
 +import { badNeeds, canAbort, jobOf } from '@/maadna/steps';
@@ -3513,7 +3588,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  import { maaService, controllerErrorMessage } from '@/services/maaService';
  import { preservesTaskRun } from '@/utils/taskErrors';
  import { ControllerConnectionSupersededError } from '@/utils/controllerErrors';
-@@ -36,7 +50,12 @@ import {
+@@ -36,7 +51,12 @@ import {
    resolveCompatTaskDef,
    isQueueTaskVisible,
  } from '@/types/pretasks';
@@ -3527,7 +3602,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  import { normalizeAgentConfigs } from '@/types/interface';
  import {
    buildDesktopWindowControllerConfig,
-@@ -70,9 +89,12 @@ import {
+@@ -70,9 +90,12 @@ import {
  } from '@/components/connection/callbackCache';
  import { scheduleService } from '@/services/scheduleService';
  import { stopInstanceTasks } from '@/services/taskStopService';
@@ -3541,7 +3616,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  import { isTauri } from '@/utils/paths';
  import { buildPiEnvVars } from '@/utils/piEnv';
  import {
-@@ -82,6 +104,13 @@ import {
+@@ -82,6 +105,13 @@ import {
  
  const log = loggers.task;
  const PRE_ACTION_CANCELLED_ERROR = 'MXU_PRE_ACTION_CANCELLED';
@@ -3555,7 +3630,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
  /**
   * 发现 Linux 控制器所需的全部设备并构建运行时配置。
-@@ -151,6 +180,8 @@ async function discoverLinuxControllerConfig(
+@@ -151,6 +181,8 @@ async function discoverLinuxControllerConfig(
  }
  
  interface ToolbarProps {
@@ -3564,7 +3639,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    showAddPanel: boolean;
    onToggleAddPanel: () => void;
    className?: string;
-@@ -159,7 +190,7 @@ interface ToolbarProps {
+@@ -159,7 +191,7 @@ interface ToolbarProps {
  // 自动连接阶段
  type AutoConnectPhase = 'idle' | 'searching' | 'connecting' | 'loading_resource';
  
@@ -3573,7 +3648,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const { t } = useTranslation();
    const {
      getActiveInstance,
-@@ -185,8 +216,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -185,8 +217,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
      registerCtrlIdName,
      registerResIdName,
      registerResBatch,
@@ -3582,7 +3657,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
      // 日志
      addLog,
      // 添加任务面板
-@@ -214,8 +243,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -214,8 +244,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    const [preActionControlledInstanceId, setPreActionControlledInstanceId] = useState<string | null>(
      null,
    );
@@ -3591,7 +3666,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const lastStartCancelledRef = useRef(false);
    const startingRef = useRef(false);
  
-@@ -229,7 +256,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -229,7 +257,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    const instanceId = instance?.id || '';
    const isPreActionControlledInstance =
      Boolean(instanceId) && preActionControlledInstanceId === instanceId;
@@ -3602,7 +3677,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    // 检查是否有保存的设备和资源配置（用于权限检查等）
    const currentControllerName =
-@@ -257,6 +286,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -257,6 +287,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    );
    const allEnabled = compatibleTasks.length > 0 && compatibleTasks.every((task) => task.enabled);
    const canRun = compatibleTasks.some(isTaskSelectedForRun);
@@ -3610,7 +3685,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    const handleSelectAll = () => {
      if (!instance) return;
-@@ -305,8 +335,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -305,8 +336,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
    const throwIfPreActionStopped = useCallback((targetInstanceId: string) => {
      if (
@@ -3622,7 +3697,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
      ) {
        throw new Error(PRE_ACTION_CANCELLED_ERROR);
      }
-@@ -340,11 +371,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -340,11 +372,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
        const targetId = targetInstance.id;
        const targetTasks = targetInstance.selectedTasks || [];
        lastStartCancelledRef.current = false;
@@ -3634,7 +3709,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        const failStart = (reason: string): false => {
          const message = `${t('taskList.autoConnect.startFailed')}: ${reason}`;
          log.warn(`实例 ${targetInstance.name}: ${message}`);
-@@ -353,7 +379,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -353,7 +380,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          return false;
        };
  
@@ -3644,7 +3719,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (tasksToRun.length === 0) {
          if (singleTaskId || startFromTaskId) {
            return failStart(t('taskList.autoConnect.taskNotFound'));
-@@ -361,6 +388,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -361,6 +389,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          return failStart(t('dashboard.noEnabledTasks'));
        }
  
@@ -3655,7 +3730,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        // 检查是否正在运行
        if (targetInstance.isRunning || preActionControlledInstanceIdRef.current === targetId) {
          return failStart(t('taskList.autoConnect.alreadyRunning'));
-@@ -651,11 +682,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -651,11 +683,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
                    } else if (isDesktopWindowControllerType(controllerType)) {
                      const { classRegex, titleRegex } = getDesktopWindowFilters(controller);
                      const windows = await maaService.findWin32Windows(classRegex, titleRegex);
@@ -3668,7 +3743,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
                    } else {
                      deviceFound = true;
                    }
-@@ -817,7 +844,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -817,7 +845,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
              } else if (isDesktopWindowControllerType(controllerType) && savedDevice.windowName) {
                const { classRegex, titleRegex } = getDesktopWindowFilters(controller);
                const windows = await maaService.findWin32Windows(classRegex, titleRegex);
@@ -3679,7 +3754,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
                if (!matchedWindow) {
                  return failStart(
                    t('taskList.autoConnect.windowNotFound', { name: savedDevice.windowName }),
-@@ -953,6 +982,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -953,6 +983,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
              }
            }
  
@@ -3687,7 +3762,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
            if (!connectResult) {
              return failStart(t('taskList.autoConnect.connectFailed'));
            }
-@@ -1049,35 +1079,58 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1049,35 +1080,58 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
          log.info(`实例 ${targetInstance.name}: 开始执行任务, 数量: ${runnableTasks.length}`);
  
@@ -3770,7 +3845,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
          // 准备 Agent 配置（支持单个或多个 Agent）
          const agentConfigs = normalizeAgentConfigs(projectInterface?.agent);
-@@ -1094,6 +1147,36 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1094,6 +1148,36 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
              })
            : undefined;
  
@@ -3807,7 +3882,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
          updateInstance(targetId, { isRunning: true });
          setInstanceTaskStatus(targetId, 'Running');
          setShowAddTaskPanel(false);
-@@ -1126,23 +1209,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1126,23 +1210,9 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
              projectInterface?.option ?? {},
            ),
            startupRun,
@@ -3832,7 +3907,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
          log.info(`实例 ${targetInstance.name}: 任务已提交, task_ids:`, startedTaskIds);
  
          // 开始任务时折叠所有任务
-@@ -1167,8 +1236,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1167,8 +1237,10 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          }
  
          const errMsg = controllerErrorMessage(err);
@@ -3845,7 +3920,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
            const localizedErrMsg = errMsg
              .replace('UINPUT_SCREEN_SIZE_REQUIRED', t('controller.uinputDimensionsRequired'))
              .replace(
-@@ -1187,12 +1258,16 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1187,12 +1259,16 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
          if (preservesTaskRun(err)) {
            const backendStates = await maaService.getAllStates();
@@ -3864,7 +3939,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
            for (let i = 0; i < failedAgentConfigs.length; i++) {
              const agentCfg = failedAgentConfigs[i];
              const args = agentCfg.child_args?.join(' ') ?? '';
-@@ -1216,7 +1291,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1216,7 +1292,6 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          clearScheduleExecution(targetId);
          if (cancelled) {
            lastStartCancelledRef.current = true;
@@ -3872,7 +3947,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
          }
  
          return false;
-@@ -1249,15 +1323,59 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1249,15 +1324,61 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    // 启动流程中 isRunning 尚未置位，从第一个异步检查起就标记启动中，阻止自动安装更新替换文件
    const startTasksForInstance = useCallback(
      async (targetInstance: Instance, options?: TaskStartOptions): Promise<boolean> => {
@@ -3884,16 +3959,18 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
 +        toast.info(startBlocked());
 +        return false;
 +      }
-+      const refuse = (message: string) => {
++      const refuse = (message: string, notify = options?.unattended) => {
 +        toast.info(message);
 +        addLog(id, { type: 'warning', message });
 +        missRun(id, message);
-+        if (options?.unattended) void noticeMissed(targetInstance.name, message);
++        if (notify) void noticeMissed(targetInstance.name, message);
 +        return false;
 +      };
 +      const other = instances.find((i) => i.id !== id && (i.isRunning || instanceStarting[i.id]));
 +      if (isTauri() && other)
 +        return refuse(`正在运行「${other.name}」，未运行「${targetInstance.name}」。`);
++      // 发送通知的程序会占用正在替换的文件
++      if (isReplacing()) return refuse(`正在安装更新，未运行「${targetInstance.name}」。`, false);
 +
 +      lastStartCancelledRef.current = false;
 +      if (!instanceStarting[id]) stopAsked.delete(id);
@@ -3936,7 +4013,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    );
  
    // 调度服务：使用 ref 保持回调始终指向最新闭包
-@@ -1265,7 +1383,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1265,7 +1386,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    scheduleTriggerRef.current = startTasksForInstance;
  
    useEffect(() => {
@@ -3950,7 +4027,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
      return () => taskStartService.setHandler(null);
    }, [startTasksForInstance]);
  
-@@ -1278,39 +1401,42 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1278,39 +1404,42 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    useEffect(() => {
      if (!isTauri()) return;
  
@@ -4022,7 +4099,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    }, []); // eslint-disable-line react-hooks/exhaustive-deps
  
    /**
-@@ -1355,33 +1481,100 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1355,33 +1484,100 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    const performStop = async (targetInstanceId: string): Promise<boolean> => {
      if (isStopping) return false;
      setIsStopping(true);
@@ -4136,7 +4213,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    const handleStartStop = async () => {
      if (!instance) return;
  
-@@ -1399,47 +1592,73 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1399,47 +1595,73 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          return;
        }
  
@@ -4246,7 +4323,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    const hotkeyStartingRef = useRef(false);
  
-@@ -1457,6 +1676,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1457,6 +1679,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          detail?.onSettled?.(started);
        };
  
@@ -4259,7 +4336,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (hotkeyStartingRef.current) {
          notifySettled(false);
          return;
-@@ -1484,6 +1709,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1484,6 +1712,8 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          const success = await startTasksForInstance(currentInstance, {
            onPhaseChange: setAutoConnectPhase,
            startupRun: detail?.source === 'autostart',
@@ -4268,7 +4345,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
          });
          if (isHotkey && success) {
            addLog(currentInstance.id, {
-@@ -1501,11 +1728,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1501,11 +1731,12 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
      const handleStopTasks = async (evt: Event) => {
        const storeState = useAppStore.getState();
        const runningInstance =
@@ -4286,7 +4363,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
        if (isStopping) return;
  
        const detail = (evt as CustomEvent | undefined)?.detail as
-@@ -1554,7 +1782,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1554,7 +1785,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
    }, [instance?.id, instance?.isRunning, isStopping]);
  
    // canRun 只检查是否有启用的任务；运行中时按钮用于停止，不应禁用
@@ -4295,7 +4372,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
  
    // 获取启动按钮的文本
    const getStartButtonText = () => {
-@@ -1575,12 +1803,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1575,12 +1806,24 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
  
    // 获取按钮的 title 提示
    const getButtonTitle = () => {
@@ -4320,7 +4397,7 @@ diff --git a/src/components/Toolbar.tsx b/src/components/Toolbar.tsx
    return (
      <div
        data-skin-slot="toolbar"
-@@ -1670,12 +1910,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
+@@ -1670,12 +1913,7 @@ export function Toolbar({ showAddPanel, onToggleAddPanel, className }: ToolbarPr
          )}
  
          {/* 权限提示弹窗 */}
@@ -5340,6 +5417,21 @@ diff --git a/src/services/taskStartService.ts b/src/services/taskStartService.ts
    /** 定时策略名称（定时执行时传入） */
    schedulePolicyName?: string;
    /** 自动连接阶段变化回调（用于 UI 状态更新） */
+diff --git a/src/services/updateService.ts b/src/services/updateService.ts
+--- a/src/services/updateService.ts
++++ b/src/services/updateService.ts
+@@ -1260,7 +1260,10 @@ export async function installUpdate(options: InstallUpdateOptions): Promise<bool
+       onProgress?.('cleanup');
+       log.info('清理临时文件...');
+ 
+-      await invoke('cleanup_extract_dir', { extractDir });
++      // 文件已经替换，清理失败不能当作安装失败。下次安装前还会清理
++      await invoke('cleanup_extract_dir', { extractDir }).catch((e) => {
++        log.warn('清理解压目录失败（忽略）:', e);
++      });
+ 
+       // 将下载的 zip 文件归档到数据目录的 old 文件夹
+       await moveUpdatePackageToOld(zipPath);
 diff --git a/src/services/wsService.ts b/src/services/wsService.ts
 --- a/src/services/wsService.ts
 +++ b/src/services/wsService.ts

@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Clock,
   Compass,
-  Download,
   History,
   MoreHorizontal,
   Plus,
@@ -25,7 +24,7 @@ import { engine, useRun } from './run';
 import { nameOf } from './steps';
 import { progressOf } from './progress';
 import { activePolicy, moment, ticking, useNow } from './time';
-import { ICON, openPage, openSettings, openWorkflow, useUi } from './ui';
+import { ICON, openPage, openWorkflow, useUi } from './ui';
 import {
   copyWorkflow,
   createWorkflow,
@@ -175,7 +174,7 @@ function Running() {
 }
 
 export function Sidebar() {
-  const { instances, activeInstanceId, currentPage, updateInfo } = useAppStore();
+  const { instances, activeInstanceId, currentPage } = useAppStore();
   const guiding = useAppStore((s) => !s.onboardingCompleted || s.currentPage === 'guide');
   const listOpen = useUi((s) => s.listOpen);
   const narrow = useMediaQuery('(max-width: 1000px)');
@@ -298,17 +297,6 @@ export function Sidebar() {
       {PAGES.map(link)}
       <span className="grow" />
       <Running />
-      {updateInfo?.hasUpdate && (
-        <button
-          type="button"
-          className="nav accent"
-          title="有新版本"
-          onClick={() => openSettings('update')}
-        >
-          <Download {...ICON} />
-          <span className="lab">有新版本</span>
-        </button>
-      )}
       <button
         type="button"
         className={clsx('nav', currentPage === 'settings' && 'on')}

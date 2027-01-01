@@ -13,6 +13,7 @@ const NO_WINDOW = '未检测到游戏，请先打开并登录';
 let server: ViteDevServer;
 let appStore: typeof import('../src/stores/appStore');
 let run: typeof import('../src/maadna/run');
+let updater: typeof import('../src/maadna/update');
 let schedule: typeof import('../src/services/scheduleService');
 let unmount: () => void;
 
@@ -107,6 +108,7 @@ before(async () => {
   await config.loadConfig('.', 'MaaDNA');
   appStore = await load('/src/stores/appStore.ts');
   run = await load('/src/maadna/run.ts');
+  updater = await load('/src/maadna/update.ts');
   schedule = await load('/src/services/scheduleService.ts');
   const { Toolbar } = await load<typeof import('../src/components/Toolbar')>(
     '/src/components/Toolbar.tsx',
@@ -225,6 +227,16 @@ test('a scheduled run without a game window leaves a record and tells the player
   assert.ok(!submitted);
   assert.deepEqual(reasons(), [NO_WINDOW]);
   assert.deepEqual(notices, [notice(NO_WINDOW)]);
+});
+
+test('nothing starts while a new version is being installed', async () => {
+  updater.useUpdate.setState({ stage: 'installing' });
+  await runOnSchedule();
+  updater.useUpdate.setState({ stage: undefined });
+  assert.ok(!submitted);
+  assert.deepEqual(reasons(), ['正在安装更新，未运行「日常」。']);
+  // 发送通知的程序会占用正在替换的文件
+  assert.deepEqual(notices, []);
 });
 
 async function connect() {

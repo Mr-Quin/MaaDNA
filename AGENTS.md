@@ -67,6 +67,6 @@ Tests run one file per process, as in `.github/workflows/tests.yml`. A change un
 
 ## Releases
 
-Set the same version in `assets/interface.json` and `pyproject.toml`, run `uv lock`, commit all three, then push the tag `v<version>`. Connecting to a computer without MaaDNA downloads the Windows package and its `.json` from the release with its own version, so publish both files. `.github/workflows/build.yml` builds MXU with our patches and packages MaaDNA for Windows and Mac, and leaves a draft release for the owner to publish.
+Set the same version in `assets/interface.json` and `pyproject.toml`, run `uv lock`, commit all three, then push the tag `v<version>`. Connecting to a computer without MaaDNA downloads the Windows package and its `.json` from the release with its own version, so publish both files. The window offers the newest release on GitHub that is neither a draft nor a prerelease, and installs the package named `MaaDNA-win-x86_64-<tag>.zip` (`update.ts`). `.github/workflows/build.yml` builds MXU with our patches and packages MaaDNA for Windows and Mac, and leaves a draft release for the owner to publish.
 
 The package leaves out `config/`: MXU's updater replaces every top-level folder the package contains, so shipping it would erase the player's settings. Defaults go in `tools/mxu/defaults.patch`.

@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'react';
 import { OptionEditor } from '@/components/OptionEditor';
-import {
-  AboutSection,
-  DebugSection,
-  HotkeySection,
-  UpdateSection,
-  WebServerSection,
-} from '@/components/settings';
+import { AboutSection, DebugSection, HotkeySection, WebServerSection } from '@/components/settings';
 import { useAppStore } from '@/stores/appStore';
 import type { Theme } from '@/stores/types';
 import { isTauri } from '@/utils/paths';
@@ -82,7 +76,6 @@ export function SettingsPage() {
   }, [ready, settingsTargetSection, setSettingsTargetSection]);
 
   const ours = projectInterface?.setting ?? [];
-  const updates = Boolean(projectInterface?.mirrorchyan_rid);
   const contents = [
     ...ours.map(({ name, label }) => [name, label ?? name]),
     ['general', '通用'],
@@ -90,7 +83,6 @@ export function SettingsPage() {
     ...(isTauri() ? [['remote', '远程电脑']] : []),
     ['webserver', 'Web 服务'],
     ['appearance', '外观'],
-    ...(updates ? [['update', '更新']] : []),
     ['debug', '调试'],
     ['about', '关于'],
   ];
@@ -159,7 +151,6 @@ export function SettingsPage() {
             </Row>
           </div>
         </section>
-        {updates && <UpdateSection />}
         <DebugSection />
         <AboutSection />
       </div>

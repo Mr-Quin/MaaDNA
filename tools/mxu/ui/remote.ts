@@ -6,6 +6,7 @@ import { persist } from 'zustand/middleware';
 import { isTauri } from '@/utils/paths';
 import { loggers } from '@/utils/logger';
 import { useAppStore } from '@/stores/appStore';
+import { isReplacing } from './update';
 
 export interface Machine {
   name: string;
@@ -86,6 +87,7 @@ async function follow() {
     let got: Pick<RemoteState, 'machines' | 'link'>;
     for (;;) {
       got = await call('state');
+      if (isReplacing()) return;
       const { target } = get();
       if (!target) {
         got.link = IDLE;
@@ -116,6 +118,8 @@ let following: Promise<void> | undefined;
 
 /** 读取连接状态。连着的不是所选的电脑时，改连所选的。同时只进行一次，否则会重复连接 */
 export function refreshRemote() {
+  // 后台的程序会占用正在替换的文件
+  if (isReplacing()) return Promise.resolve();
   following ??= follow().finally(() => {
     following = undefined;
   });

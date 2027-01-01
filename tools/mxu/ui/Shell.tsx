@@ -11,6 +11,7 @@ import { SettingsPage } from './Settings';
 import { Sidebar } from './Sidebar';
 import { ToolsPage, UnlockDialog } from './Tools';
 import { openPage } from './ui';
+import { watchUpdates } from './update';
 import { isWorkflow } from './workflows';
 import { WorkflowPage } from './Workflow';
 
@@ -78,6 +79,7 @@ class Guard extends Component<{ children: ReactNode }, { error?: Error }> {
 /** 加载完成后的界面 */
 export function Shell() {
   useEffect(watchRuns, []);
+  useEffect(watchUpdates, []);
   useWatchLatch();
   useWatchGame();
   useEffect(() => {

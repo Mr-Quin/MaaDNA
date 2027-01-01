@@ -16,6 +16,7 @@ import {
 } from './remote';
 import { badNeeds, nameOf, unfilled } from './steps';
 import { openPage, openPanel, openWorkflow } from './ui';
+import { isReplacing, useUpdate } from './update';
 import { isBusy } from './workflows';
 
 /** 检测到反作弊提示后，由 src/ 写入。只有玩家能解除 */
@@ -75,7 +76,9 @@ export function useBlock(id?: string): Block | undefined {
   useAppStore((s) => s.instanceStarting);
   useAppStore((s) => s.startingElsewhere);
   const { locked } = useLatch();
+  const replacing = useUpdate(isReplacing);
 
+  if (replacing) return { text: '正在安装更新，完成后将自动重启' };
   if (locked) return { text: '检测到反作弊提示，任务已锁定', bad: true };
   if (remote || (!isTauri() && cannotRunHere(os))) {
     if (!isTauri()) return { text: '游戏只能在 Windows 电脑上运行' };
