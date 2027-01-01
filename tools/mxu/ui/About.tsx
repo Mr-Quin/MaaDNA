@@ -26,6 +26,9 @@ export function AboutLinks() {
       <a className="link" href={`${github}/releases`} target="_blank" rel="noopener noreferrer">
         查看所有版本
       </a>
+      <a className="link" href={github} target="_blank" rel="noopener noreferrer">
+        源代码
+      </a>
       {isTauri() ? (
         <button type="button" className="link" onClick={() => void openNotice()}>
           声明和许可

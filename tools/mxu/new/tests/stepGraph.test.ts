@@ -656,7 +656,7 @@ test('the card of a finished step shows what the job said last, otherwise its se
   assert.ok(shown().includes(settings));
 });
 
-test('the version in 关于 links to the releases, and the web page to the notice on GitHub', () => {
+test('the version in 关于 links to the releases and the source, and the web page to the notice on GitHub', () => {
   const github = 'https://github.com/Mr-Quin/MaaDNA';
   const projectInterface = { ...PROJECT, version: 'v0.3.0', github };
   Object.assign(appStore.useAppStore.getInitialState(), { projectInterface });
@@ -664,7 +664,7 @@ test('the version in 关于 links to the releases, and the web page to the notic
   assert.ok(links.includes('v0.3.0'));
   assert.deepEqual(
     [...links.matchAll(/href="([^"]*)"/g)].map(([, url]) => url),
-    [`${github}/releases`, `${github}/blob/master/NOTICE.md`],
+    [`${github}/releases`, github, `${github}/blob/master/NOTICE.md`],
   );
 });
 

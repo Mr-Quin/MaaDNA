@@ -29,8 +29,6 @@ The 流光形象 cosmetic banner has a 90 pull pity. Its pull-count rewards are 
 
 The 礼箱 and 月石晶胚 tabs sell for real money. Space is bound to 购买, so an automation in the shop must never send Space and never click 购买, 签约订单, 前往购买 or 寻觅.
 
-Cheapest 晶胚 per dollar, best first: 周礼箱 ($0.49, weekly), the first-purchase-doubled 晶胚 tiers, the 万华礼箱 and 装饰礼箱 packs, then plain 晶胚 tiers.
-
 ## 委托密函 letters
 
 A letter is the entry ticket to one run of a character or weapon commission. A run's tier I reward is the gold drop: 10 character fragments (思绪片段), or the weapon's blueprint. It drops 10% of the time for character and weapon letters. For 魔之楔 letters it is 4%, and 2% for 海妖.

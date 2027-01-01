@@ -39,7 +39,7 @@ jobs:
       - if: steps.built.outputs.cache-hit != 'true'
         run: python tools/mxu/prepare.py mxu
       - if: steps.built.outputs.cache-hit != 'true'
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: mxu/package.json
       - if: steps.built.outputs.cache-hit != 'true'
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install uv
+      - run: pip install uv==0.14.0
       - if: runner.os == 'Windows'
         run: uv run --managed-python --no-project --python 3.12 python tools/install.py --mxu mxu.zip --ocr common/OCR/ppocr_v5/zh_cn --package dist
       - if: runner.os == 'macOS'

@@ -20,6 +20,8 @@ PRIVATE = {
 # 程序运行时写在这里，里面有画面上读到的名字和聊天，还有会话的令牌
 RUNTIME = {'config', 'inventory', 'traces', 'recordings', 'debug', 'install'}
 EXAMPLES = {'me@192.168.1.5', '192.168.1.5'}
+# licenses/ 里的许可证原文带有作者的邮箱
+AUTHORS = {'jseward@acm.org', 'Todd.Miller@courtesan.com'}
 
 
 def tracked():
@@ -42,7 +44,7 @@ def main():
             continue
         for number, line in enumerate(text.splitlines(), 1):
             for what, pattern in PRIVATE.items():
-                found += [f'{path.as_posix()}:{number} {what}：{hit}' for hit in pattern.findall(line) if hit not in EXAMPLES]
+                found += [f'{path.as_posix()}:{number} {what}：{hit}' for hit in pattern.findall(line) if hit not in EXAMPLES | AUTHORS]
     if '--accept' in sys.argv:
         LIST.write_text(''.join(f'{digest}  {name}\n' for name, digest in sorted(binary.items())), encoding='utf-8', newline='\n')
         return 0

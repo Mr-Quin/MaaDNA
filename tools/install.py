@@ -76,6 +76,7 @@ def mac(mxu, out, to):
     copy(ROOT / 'src', inside / 'src')
     copy(ROOT / 'LICENSE', inside / 'LICENSE')
     copy(ROOT / 'NOTICE.md', inside / 'NOTICE.md')
+    copy(ROOT / 'licenses', inside / 'licenses')
     shutil.copytree(sys.base_prefix, inside / 'python', symlinks=True, ignore=SKIP)
     # 苹果芯片的 Mac 不运行没有签名的程序。这里没有开发者证书，只能做本机签名
     subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(app)], check=True)
@@ -129,13 +130,14 @@ def main():
     if missing := [name for name in ('det.onnx', 'rec.onnx', 'keys.txt') if not (args.ocr / name).is_file()]:
         sys.exit(f'{args.ocr} 里缺少 {"、".join(missing)}')
 
-    for name in ('agent', 'resource', 'tasks', 'src', 'assets'):
+    for name in ('agent', 'resource', 'tasks', 'src', 'assets', 'licenses'):
         shutil.rmtree(out / name, ignore_errors=True)
     copy(ROOT / 'assets', out)
     copy(ROOT / 'agent', out / 'agent')
     copy(ROOT / 'src', out / 'src')
     copy(ROOT / 'LICENSE', out / 'LICENSE')
     copy(ROOT / 'NOTICE.md', out / 'NOTICE.md')
+    copy(ROOT / 'licenses', out / 'licenses')
     copy(args.ocr, out / 'resource' / 'base' / 'model' / 'ocr')
     if args.version:
         file = out / 'interface.json'
@@ -156,6 +158,9 @@ def main():
     # 用来控制安卓设备，MaaDNA 用不到
     for unused in exe.parent.glob('Lib/site-packages/[Mm]aa[Aa]gent[Bb]inary*'):
         shutil.rmtree(unused)
+    # OpenCV 读写视频用的 FFmpeg，30 MB，MaaDNA 用不到
+    for unused in exe.parent.glob('Lib/site-packages/cv2/opencv_videoio_ffmpeg*.dll'):
+        unused.unlink()
     (out / 'MaaDNA.exe').write_bytes(window[0])
     if licenses:
         (out / LICENSES).write_bytes(licenses)
